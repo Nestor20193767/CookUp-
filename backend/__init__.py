@@ -1,0 +1,1 @@
+"""CookUp FastAPI Backend package."""

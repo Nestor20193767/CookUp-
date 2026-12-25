@@ -1,0 +1,130 @@
+"""
+Pydantic v2 Schemas for CookUp REST API.
+Strict validation for ratings, dates, names, and optional geolocation/photo data.
+"""
+
+from datetime import date
+from typing import Optional
+from pydantic import BaseModel, Field, field_validator
+
+
+class CategoryCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    icon: str = Field(default="✨", max_length=12)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, v: str) -> str:
+        clean = v.strip()
+        if not clean:
+            raise ValueError("El nombre de la categoría no puede estar vacío.")
+        return clean
+
+
+class CategoryUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    icon: Optional[str] = Field(default=None, max_length=12)
+
+    @field_validator("name")
+    @classmethod
+    def strip_optional_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        clean = v.strip()
+        if not clean:
+            raise ValueError("El nombre de la categoría no puede estar vacío.")
+        return clean
+
+
+class CategoryOut(BaseModel):
+    id: int
+    name: str
+    icon: str
+    count: int = 0
+    avg_score: float = 0.0
+
+
+class ExperienceBase(BaseModel):
+    category_id: int
+    nombre: str = Field(..., min_length=1, max_length=180)
+    puntaje: float = Field(..., ge=1.0, le=10.0)
+    fecha: str = Field(default_factory=lambda: date.today().strftime("%Y-%m-%d"))
+    direccion: str = Field(default="", max_length=250)
+    lat: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
+    lon: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
+    razon_especial: str = Field(default="Casual / Salida cotidiana", max_length=120)
+    comentarios: str = Field(default="", max_length=3000)
+    compania: str = Field(default="En Pareja", max_length=80)
+    rango_costo: str = Field(default="$$", max_length=16)
+    volveria: str = Field(default="¡Sin duda!", max_length=40)
+    etiquetas: str = Field(default="", max_length=300)
+    foto: str = Field(default="", max_length=500000)  # Supports compressed WebP/JPEG data URI
+
+    @field_validator("nombre")
+    @classmethod
+    def clean_nombre(cls, v: str) -> str:
+        clean = v.strip()
+        if not clean:
+            raise ValueError("El nombre es obligatorio.")
+        return clean
+
+    @field_validator("fecha")
+    @classmethod
+    def validate_fecha(cls, v: str) -> str:
+        clean = v.strip()
+        if not clean:
+            return date.today().strftime("%Y-%m-%d")
+        # Accept YYYY-MM-DD
+        date.fromisoformat(clean[:10])
+        return clean[:10]
+
+    @field_validator("puntaje")
+    @classmethod
+    def round_puntaje(cls, v: float) -> float:
+        return round(float(v), 1)
+
+
+class ExperienceCreate(ExperienceBase):
+    pass
+
+
+class ExperienceUpdate(BaseModel):
+    category_id: Optional[int] = None
+    nombre: Optional[str] = Field(default=None, min_length=1, max_length=180)
+    puntaje: Optional[float] = Field(default=None, ge=1.0, le=10.0)
+    fecha: Optional[str] = None
+    direccion: Optional[str] = Field(default=None, max_length=250)
+    lat: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
+    lon: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
+    razon_especial: Optional[str] = Field(default=None, max_length=120)
+    comentarios: Optional[str] = Field(default=None, max_length=3000)
+    compania: Optional[str] = Field(default=None, max_length=80)
+    rango_costo: Optional[str] = Field(default=None, max_length=16)
+    volveria: Optional[str] = Field(default=None, max_length=40)
+    etiquetas: Optional[str] = Field(default=None, max_length=300)
+    foto: Optional[str] = Field(default=None, max_length=500000)
+
+
+class ExperienceOut(BaseModel):
+    id: str
+    category_id: int
+    categoria: str
+    category_icon: str
+    nombre: str
+    puntaje: float
+    fecha: str
+    direccion: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    razon_especial: str
+    comentarios: str
+    compania: str
+    rango_costo: str
+    volveria: str
+    etiquetas: str
+    foto: str
+    fecha_registro: str
+
+
+class AuthVerifyRequest(BaseModel):
+    code: str

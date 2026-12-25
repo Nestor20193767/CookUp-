@@ -1,0 +1,161 @@
+import type {
+  AnalyticsData,
+  Category,
+  Experience,
+  ExperiencePayload,
+  HealthInfo,
+  RecapData,
+  ZoneOption,
+} from './types';
+
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const PIN_STORAGE_KEY = 'cookup_access_pin';
+
+export function getSavedPin(): string {
+  return localStorage.getItem(PIN_STORAGE_KEY) || '';
+}
+
+export function savePin(pin: string): void {
+  if (pin) {
+    localStorage.setItem(PIN_STORAGE_KEY, pin);
+  } else {
+    localStorage.removeItem(PIN_STORAGE_KEY);
+  }
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers || {});
+  const pin = getSavedPin();
+  if (pin) {
+    headers.set('X-CookUp-Code', pin);
+  }
+  if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+  });
+
+  if (!res.ok) {
+    let detail = `Error ${res.status}`;
+    try {
+      const data = await res.json();
+      if (data?.detail) {
+        detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
+      }
+    } catch {
+      // ignore json parse failure
+    }
+    throw new ApiError(detail, res.status);
+  }
+
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  health: () => request<HealthInfo>('/api/health'),
+  authStatus: () => request<{ auth_required: boolean }>('/api/auth/status'),
+  verifyPin: (code: string) =>
+    request<{ valid: boolean }>('/api/auth/verify', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+  zones: () => request<ZoneOption[]>('/api/zones'),
+
+  // Categories
+  listCategories: () => request<Category[]>('/api/categories'),
+  createCategory: (name: string, icon = '✨') =>
+    request<Category>('/api/categories', {
+      method: 'POST',
+      body: JSON.stringify({ name, icon }),
+    }),
+  updateCategory: (id: number, payload: { name?: string; icon?: string }) =>
+    request<Category>(`/api/categories/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteCategory: (id: number) =>
+    request<{ deleted: boolean; id: number }>(`/api/categories/${id}`, {
+      method: 'DELETE',
+    }),
+
+  // Experiences
+  listExperiences: (params?: {
+    category_id?: number | null;
+    min_score?: number;
+    razon_especial?: string;
+    compania?: string;
+    rango_costo?: string;
+    search?: string;
+    sort_by?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.category_id != null) qs.set('category_id', String(params.category_id));
+    if (params?.min_score != null) qs.set('min_score', String(params.min_score));
+    if (params?.razon_especial && params.razon_especial !== 'Todas') qs.set('razon_especial', params.razon_especial);
+    if (params?.compania && params.compania !== 'Todas') qs.set('compania', params.compania);
+    if (params?.rango_costo && params.rango_costo !== 'Todos') qs.set('rango_costo', params.rango_costo);
+    if (params?.search?.trim()) qs.set('search', params.search.trim());
+    if (params?.sort_by) qs.set('sort_by', params.sort_by);
+    const query = qs.toString();
+    return request<Experience[]>(`/api/experiences${query ? `?${query}` : ''}`);
+  },
+  createExperience: (payload: ExperiencePayload) =>
+    request<Experience>('/api/experiences', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateExperience: (id: string, payload: Partial<ExperiencePayload>) =>
+    request<Experience>(`/api/experiences/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteExperience: (id: string) =>
+    request<{ deleted: boolean; id: string }>(`/api/experiences/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  // Analytics & Wrapped
+  analytics: () => request<AnalyticsData>('/api/analytics'),
+  recap: (mode: 'monthly' | 'annual', period?: string) => {
+    const qs = new URLSearchParams({ mode });
+    if (period) qs.set('period', period);
+    return request<RecapData>(`/api/recap?${qs.toString()}`);
+  },
+
+  // Excel Backup
+  exportExcel: async () => {
+    const headers = new Headers();
+    const pin = getSavedPin();
+    if (pin) headers.set('X-CookUp-Code', pin);
+    const res = await fetch(`${API_BASE}/api/export/excel`, { headers });
+    if (!res.ok) throw new ApiError('No se pudo descargar el respaldo Excel.', res.status);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `CookUp_Database_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+  importExcel: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<{ imported: boolean; categories: number; experiences: number; message: string }>(
+      '/api/import/excel',
+      { method: 'POST', body: form }
+    );
+  },
+};

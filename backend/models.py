@@ -1,0 +1,70 @@
+"""
+CookUp SQLAlchemy Models (Azure SQL + SQLite compatible)
+Uses Unicode / UnicodeText columns so accents & emojis persist cleanly in Azure SQL NVARCHAR.
+Designed with space_id so scaling from 2 users (couple) to public multi-tenant is seamless.
+"""
+
+from datetime import datetime, timezone
+from sqlalchemy import Column, Float, ForeignKey, Index, Integer, Unicode, UnicodeText
+from sqlalchemy.orm import relationship
+
+from backend.database import Base
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+class Category(Base):
+    __tablename__ = "categories"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    space_id = Column(Unicode(64), nullable=False, default="default", index=True)
+    name = Column(Unicode(80), nullable=False)
+    icon = Column(Unicode(16), nullable=False, default="✨")
+    created_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+    experiences = relationship(
+        "Experience",
+        back_populates="category",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    __table_args__ = (
+        Index("ix_categories_space_name", "space_id", "name", unique=True),
+    )
+
+
+class Experience(Base):
+    __tablename__ = "experiences"
+
+    id = Column(Unicode(32), primary_key=True)
+    space_id = Column(Unicode(64), nullable=False, default="default", index=True)
+    category_id = Column(
+        Integer,
+        ForeignKey("categories.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    nombre = Column(Unicode(180), nullable=False)
+    puntaje = Column(Float, nullable=False, default=9.0)
+    fecha = Column(Unicode(16), nullable=False)  # YYYY-MM-DD
+    direccion = Column(Unicode(250), nullable=False, default="")
+    lat = Column(Float, nullable=True)
+    lon = Column(Float, nullable=True)
+    razon_especial = Column(Unicode(120), nullable=False, default="Casual / Salida cotidiana")
+    comentarios = Column(UnicodeText, nullable=False, default="")
+    compania = Column(Unicode(80), nullable=False, default="En Pareja")
+    rango_costo = Column(Unicode(16), nullable=False, default="$$")
+    volveria = Column(Unicode(40), nullable=False, default="¡Sin duda!")
+    etiquetas = Column(Unicode(300), nullable=False, default="")
+    foto = Column(UnicodeText, nullable=False, default="")  # Compressed data URL or Blob URL
+    fecha_registro = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+    category = relationship("Category", back_populates="experiences")
+
+    __table_args__ = (
+        Index("ix_experiences_space_score", "space_id", "puntaje"),
+        Index("ix_experiences_space_fecha", "space_id", "fecha"),
+    )

@@ -1,0 +1,468 @@
+import React, { useEffect, useState } from 'react';
+import { Camera, Plus, Star, Trash2, X } from 'lucide-react';
+import type { Category, Experience, ExperiencePayload, ZoneOption } from '../types';
+import { compressImageToDataUrl } from '../utils/imageCompress';
+
+interface ExperienceModalProps {
+  isOpen: boolean;
+  categories: Category[];
+  zones: ZoneOption[];
+  editing: Experience | null;
+  onClose: () => void;
+  onSave: (payload: ExperiencePayload, editingId?: string) => Promise<void>;
+  onQuickCreateCategory: (name: string) => Promise<Category | null>;
+}
+
+const REASONS = [
+  'Casual / Salida cotidiana',
+  'Cita Romántica',
+  'Aniversario',
+  'Cumpleaños',
+  'Viaje / Vacaciones',
+  'Celebración de Logro',
+  'Antojo Especial',
+  'Salida con Amigos',
+  'Reunión Familiar',
+  'Otra razón...',
+];
+
+const COMPANIONS = ['En Pareja', 'Con Amigos', 'En Familia', 'Solo', 'Trabajo'];
+const COSTS = ['$', '$$', '$$$', '$$$$'];
+const WOULD_RETURN = ['¡Sin duda!', 'Tal vez', 'No volvería'];
+
+function getScoreFeedback(score: number): { stars: string; label: string } {
+  if (score >= 9.5) return { stars: '⭐⭐⭐⭐⭐', label: '¡10/10 Legendario!' };
+  if (score >= 8.5) return { stars: '⭐⭐⭐⭐☆', label: 'Excelente, para repetir' };
+  if (score >= 7.0) return { stars: '⭐⭐⭐☆☆', label: 'Notable / Muy bueno' };
+  if (score >= 5.0) return { stars: '⭐⭐☆☆☆', label: 'Regular, detalles a mejorar' };
+  return { stars: '⭐☆☆☆☆', label: 'No recomendado' };
+}
+
+export const ExperienceModal: React.FC<ExperienceModalProps> = ({
+  isOpen,
+  categories,
+  zones,
+  editing,
+  onClose,
+  onSave,
+  onQuickCreateCategory,
+}) => {
+  const today = new Date().toISOString().slice(0, 10);
+
+  const [categoryId, setCategoryId] = useState<number>(categories[0]?.id ?? 0);
+  const [nombre, setNombre] = useState('');
+  const [puntaje, setPuntaje] = useState(9.0);
+  const [fecha, setFecha] = useState(today);
+  const [direccion, setDireccion] = useState('');
+  const [lat, setLat] = useState<number | null>(null);
+  const [lon, setLon] = useState<number | null>(null);
+  const [razonChoice, setRazonChoice] = useState('Cita Romántica');
+  const [razonCustom, setRazonCustom] = useState('');
+  const [compania, setCompania] = useState('En Pareja');
+  const [rangoCosto, setRangoCosto] = useState('$$');
+  const [volveria, setVolveria] = useState('¡Sin duda!');
+  const [comentarios, setComentarios] = useState('');
+  const [etiquetas, setEtiquetas] = useState('');
+  const [foto, setFoto] = useState('');
+
+  const [showNewCat, setShowNewCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setError('');
+    setShowNewCat(false);
+    setNewCatName('');
+
+    if (editing) {
+      setCategoryId(editing.category_id);
+      setNombre(editing.nombre);
+      setPuntaje(editing.puntaje);
+      setFecha(editing.fecha || today);
+      setDireccion(editing.direccion || '');
+      setLat(editing.lat);
+      setLon(editing.lon);
+      if (REASONS.includes(editing.razon_especial)) {
+        setRazonChoice(editing.razon_especial);
+        setRazonCustom('');
+      } else {
+        setRazonChoice('Otra razón...');
+        setRazonCustom(editing.razon_especial || '');
+      }
+      setCompania(editing.compania || 'En Pareja');
+      setRangoCosto(editing.rango_costo || '$$');
+      setVolveria(editing.volveria || '¡Sin duda!');
+      setComentarios(editing.comentarios || '');
+      setEtiquetas(editing.etiquetas || '');
+      setFoto(editing.foto || '');
+    } else {
+      setCategoryId(categories[0]?.id ?? 0);
+      setNombre('');
+      setPuntaje(9.0);
+      setFecha(today);
+      setDireccion('');
+      setLat(null);
+      setLon(null);
+      setRazonChoice('Cita Romántica');
+      setRazonCustom('');
+      setCompania('En Pareja');
+      setRangoCosto('$$');
+      setVolveria('¡Sin duda!');
+      setComentarios('');
+      setEtiquetas('');
+      setFoto('');
+    }
+  }, [isOpen, editing, categories, today]);
+
+  if (!isOpen) return null;
+
+  const feedback = getScoreFeedback(puntaje);
+
+  const handleZonePick = (zoneLabel: string) => {
+    const z = zones.find((item) => item.label === zoneLabel);
+    if (!z) return;
+    if (z.lat !== null && z.lon !== null) {
+      setLat(z.lat);
+      setLon(z.lon);
+      if (!direccion.trim()) {
+        setDireccion(z.nombre);
+      } else if (!direccion.toLowerCase().includes(z.nombre.split(',')[0].toLowerCase())) {
+        setDireccion(`${direccion.trim()}, ${z.nombre}`);
+      }
+    }
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      setFoto(compressed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo procesar la foto.');
+    }
+  };
+
+  const handleAddQuickCat = async () => {
+    if (!newCatName.trim()) return;
+    const created = await onQuickCreateCategory(newCatName.trim());
+    if (created) {
+      setCategoryId(created.id);
+      setNewCatName('');
+      setShowNewCat(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nombre.trim()) {
+      setError('Ingresa el nombre del lugar, evento o experiencia.');
+      return;
+    }
+    if (!categoryId) {
+      setError('Selecciona una categoría.');
+      return;
+    }
+
+    const finalReason =
+      razonChoice === 'Otra razón...'
+        ? razonCustom.trim() || 'Especial'
+        : razonChoice;
+
+    setSaving(true);
+    setError('');
+    try {
+      await onSave(
+        {
+          category_id: categoryId,
+          nombre: nombre.trim(),
+          puntaje: Number(puntaje.toFixed(1)),
+          fecha,
+          direccion: direccion.trim(),
+          lat,
+          lon,
+          razon_especial: finalReason,
+          comentarios: comentarios.trim(),
+          compania,
+          rango_costo: rangoCosto,
+          volveria,
+          etiquetas: etiquetas.trim(),
+          foto,
+        },
+        editing?.id
+      );
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al guardar la experiencia.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-handle" />
+        <header className="modal-header">
+          <div>
+            <h2>{editing ? '✏️ Editar Experiencia' : '✨ Nueva Experiencia'}</h2>
+            <p>Guarda un momento, restaurante o escapada en segundos</p>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
+            <X size={20} />
+          </button>
+        </header>
+
+        <form onSubmit={handleSubmit} className="modal-form">
+          {error && <div className="inline-error">{error}</div>}
+
+          {/* Nombre */}
+          <div className="form-group">
+            <label>Nombre del lugar, evento o cosa *</label>
+            <input
+              type="text"
+              placeholder="Ej: Maido, Atardecer en Barranco, Concierto..."
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              required
+            />
+          </div>
+
+          {/* Categoría + Quick Add */}
+          <div className="form-group">
+            <div className="label-row">
+              <label>Categoría *</label>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => setShowNewCat((v) => !v)}
+              >
+                <Plus size={14} /> Nueva categoría
+              </button>
+            </div>
+
+            {showNewCat && (
+              <div className="quick-cat-row">
+                <input
+                  type="text"
+                  placeholder="Ej: Cafeterías, Hoteles, Películas..."
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                />
+                <button type="button" className="btn-gold btn-sm" onClick={handleAddQuickCat}>
+                  Crear
+                </button>
+              </div>
+            )}
+
+            <div className="pill-selector">
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={`select-pill ${categoryId === cat.id ? 'active' : ''}`}
+                  onClick={() => setCategoryId(cat.id)}
+                >
+                  {cat.icon} {cat.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Puntaje VIP Slider */}
+          <div className="form-group score-box">
+            <div className="score-box-top">
+              <label>Puntaje</label>
+              <div className="score-big">
+                <Star size={18} fill="currentColor" />
+                <span>{puntaje.toFixed(1)}</span>
+                <small>/ 10</small>
+              </div>
+            </div>
+            <input
+              type="range"
+              min={1}
+              max={10}
+              step={0.1}
+              value={puntaje}
+              onChange={(e) => setPuntaje(parseFloat(e.target.value))}
+              className="gold-slider"
+            />
+            <div className="score-feedback">
+              <span>{feedback.stars}</span>
+              <span>{feedback.label}</span>
+            </div>
+          </div>
+
+          {/* Fecha & Ubicación */}
+          <div className="form-row-2">
+            <div className="form-group">
+              <label>Fecha 📅</label>
+              <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+            </div>
+
+            <div className="form-group">
+              <label>Zona rápida (opcional)</label>
+              <select defaultValue="" onChange={(e) => handleZonePick(e.target.value)}>
+                <option value="">Elegir zona...</option>
+                {zones.map((z) => (
+                  <option key={z.label} value={z.label}>
+                    {z.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label>Dirección o Ubicación 📍</label>
+            <input
+              type="text"
+              placeholder="Ej: Calle San Martín 399, Miraflores"
+              value={direccion}
+              onChange={(e) => setDireccion(e.target.value)}
+            />
+          </div>
+
+          {/* Razón Especial */}
+          <div className="form-group">
+            <label>Razón Especial ✨</label>
+            <div className="pill-selector">
+              {REASONS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`select-pill ${razonChoice === r ? 'active' : ''}`}
+                  onClick={() => setRazonChoice(r)}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            {razonChoice === 'Otra razón...' && (
+              <input
+                type="text"
+                className="mt-8"
+                placeholder="Escribe la ocasión especial (ej: Primer mes, Graduación...)"
+                value={razonCustom}
+                onChange={(e) => setRazonCustom(e.target.value)}
+              />
+            )}
+          </div>
+
+          {/* Compañía, Costo, ¿Volverías? */}
+          <div className="form-group">
+            <label>¿Con quién fuiste? 👥</label>
+            <div className="pill-selector">
+              {COMPANIONS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`select-pill ${compania === c ? 'active' : ''}`}
+                  onClick={() => setCompania(c)}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="form-row-2">
+            <div className="form-group">
+              <label>Costo 💵</label>
+              <div className="segmented-control">
+                {COSTS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={rangoCosto === c ? 'active' : ''}
+                    onClick={() => setRangoCosto(c)}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label>¿Volverías? 🔄</label>
+              <div className="segmented-control">
+                {WOULD_RETURN.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    className={volveria === w ? 'active' : ''}
+                    onClick={() => setVolveria(w)}
+                  >
+                    {w}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Comentarios */}
+          <div className="form-group">
+            <label>Reseña y Comentarios ✍️</label>
+            <textarea
+              rows={3}
+              placeholder="¿Qué fue lo mejor? ¿Qué plato o detalle recordar?"
+              value={comentarios}
+              onChange={(e) => setComentarios(e.target.value)}
+            />
+          </div>
+
+          {/* Etiquetas */}
+          <div className="form-group">
+            <label>Etiquetas (separadas por comas) 🏷️</label>
+            <input
+              type="text"
+              placeholder="Ej: Romántico, Vista al mar, Postres, Terraza"
+              value={etiquetas}
+              onChange={(e) => setEtiquetas(e.target.value)}
+            />
+          </div>
+
+          {/* Foto Recuerdo (comprimida en cliente) */}
+          <div className="form-group">
+            <label>Foto del recuerdo 📸 (opcional)</label>
+            {foto ? (
+              <div className="photo-preview-box">
+                <img src={foto} alt="Vista previa" />
+                <button
+                  type="button"
+                  className="btn-danger-sm"
+                  onClick={() => setFoto('')}
+                >
+                  <Trash2 size={14} /> Quitar foto
+                </button>
+              </div>
+            ) : (
+              <label className="photo-dropzone">
+                <Camera size={20} />
+                <span>Toca para elegir o tomar una foto</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoUpload}
+                  hidden
+                />
+              </label>
+            )}
+          </div>
+
+          <div className="modal-footer">
+            <button type="button" className="btn-ghost" onClick={onClose}>
+              Cancelar
+            </button>
+            <button type="submit" className="btn-gold" disabled={saving}>
+              {saving ? 'Guardando...' : editing ? 'Guardar Cambios' : 'Guardar Experiencia'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

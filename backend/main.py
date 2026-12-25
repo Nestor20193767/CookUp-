@@ -1,0 +1,731 @@
+"""
+CookUp REST API — FastAPI Backend for Azure Container Apps + Azure SQL Database
+"""
+
+import os
+import uuid
+from collections import defaultdict
+from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Optional
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from backend.database import Base, DB_ENGINE_KIND, SessionLocal, engine, get_db, wait_for_database_ready
+from backend.models import Category, Experience, utc_now_iso
+from backend.schemas import (
+    AuthVerifyRequest,
+    CategoryCreate,
+    CategoryOut,
+    CategoryUpdate,
+    ExperienceCreate,
+    ExperienceOut,
+    ExperienceUpdate,
+)
+from backend.seed import (
+    export_db_to_excel_bytes,
+    import_excel_into_db,
+    pick_category_icon,
+    seed_database_if_empty,
+)
+from backend.constants import POPULAR_ZONES
+
+APP_ACCESS_CODE = os.getenv("APP_ACCESS_CODE", "").strip()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    wait_for_database_ready()
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        seed_database_if_empty(db)
+    finally:
+        db.close()
+    yield
+
+
+app = FastAPI(
+    title="CookUp API",
+    description="API REST para CookUp — Rankings, Experiencias, Analytics & Wrapped (Azure SQL)",
+    version="2.0.0",
+    lifespan=lifespan,
+)
+
+# Dynamic CORS: supports local dev, custom domains, and Azure Static Web Apps (prod + preview URLs)
+raw_origins = os.getenv(
+    "ALLOWED_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173",
+)
+allowed_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_origin_regex=r"^https://.*\.azurestaticapps\.net$",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def verify_access(
+    x_cookup_code: Optional[str] = Header(default=None),
+    x_cookup_space: Optional[str] = Header(default=None),
+) -> str:
+    """
+    Validates optional shared access PIN (for private couple deployment)
+    and resolves tenant space_id for future multi-user scaling.
+    """
+    if APP_ACCESS_CODE and x_cookup_code != APP_ACCESS_CODE:
+        raise HTTPException(status_code=401, detail="Código de acceso inválido o requerido.")
+    space = (x_cookup_space or "default").strip()[:64] or "default"
+    return space
+
+
+def _serialize_experience(exp: Experience) -> ExperienceOut:
+    return ExperienceOut(
+        id=exp.id,
+        category_id=exp.category_id,
+        categoria=exp.category.name if exp.category else "Sin categoría",
+        category_icon=exp.category.icon if exp.category else "✨",
+        nombre=exp.nombre,
+        puntaje=round(float(exp.puntaje), 1),
+        fecha=exp.fecha,
+        direccion=exp.direccion or "",
+        lat=exp.lat,
+        lon=exp.lon,
+        razon_especial=exp.razon_especial or "Casual / Salida cotidiana",
+        comentarios=exp.comentarios or "",
+        compania=exp.compania or "En Pareja",
+        rango_costo=exp.rango_costo or "$$",
+        volveria=exp.volveria or "¡Sin duda!",
+        etiquetas=exp.etiquetas or "",
+        foto=exp.foto or "",
+        fecha_registro=exp.fecha_registro or "",
+    )
+
+
+# ==============================================================================
+# HEALTH & AUTH
+# ==============================================================================
+
+
+@app.get("/api/health")
+def health_check():
+    return {
+        "status": "ok",
+        "service": "cookup-api",
+        "database": DB_ENGINE_KIND,
+        "auth_required": bool(APP_ACCESS_CODE),
+        "timestamp": utc_now_iso(),
+    }
+
+
+@app.get("/api/auth/status")
+def auth_status():
+    return {"auth_required": bool(APP_ACCESS_CODE)}
+
+
+@app.post("/api/auth/verify")
+def auth_verify(payload: AuthVerifyRequest):
+    if not APP_ACCESS_CODE:
+        return {"valid": True}
+    if payload.code.strip() != APP_ACCESS_CODE:
+        raise HTTPException(status_code=401, detail="PIN incorrecto. Inténtalo de nuevo.")
+    return {"valid": True}
+
+
+@app.get("/api/zones")
+def list_zones():
+    return [
+        {"label": label, "nombre": info["nombre"], "lat": info["lat"], "lon": info["lon"]}
+        for label, info in POPULAR_ZONES.items()
+    ]
+
+
+# ==============================================================================
+# CATEGORIES CRUD
+# ==============================================================================
+
+
+@app.get("/api/categories", response_model=list[CategoryOut])
+def list_categories(
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(
+            Category,
+            func.count(Experience.id).label("cnt"),
+            func.avg(Experience.puntaje).label("avg_score"),
+        )
+        .outerjoin(Experience, Experience.category_id == Category.id)
+        .filter(Category.space_id == space_id)
+        .group_by(Category.id, Category.space_id, Category.name, Category.icon, Category.created_at)
+        .order_by(Category.id.asc())
+        .all()
+    )
+    return [
+        CategoryOut(
+            id=cat.id,
+            name=cat.name,
+            icon=cat.icon,
+            count=int(cnt or 0),
+            avg_score=round(float(avg_score or 0.0), 2),
+        )
+        for cat, cnt, avg_score in rows
+    ]
+
+
+@app.post("/api/categories", response_model=CategoryOut, status_code=201)
+def create_category(
+    payload: CategoryCreate,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    exists = (
+        db.query(Category)
+        .filter(Category.space_id == space_id, func.lower(Category.name) == payload.name.lower())
+        .first()
+    )
+    if exists:
+        raise HTTPException(status_code=409, detail="Ya existe una categoría con ese nombre.")
+
+    icon = payload.icon.strip() or pick_category_icon(payload.name)
+    cat = Category(space_id=space_id, name=payload.name, icon=icon)
+    db.add(cat)
+    db.commit()
+    db.refresh(cat)
+    return CategoryOut(id=cat.id, name=cat.name, icon=cat.icon, count=0, avg_score=0.0)
+
+
+@app.patch("/api/categories/{category_id}", response_model=CategoryOut)
+def update_category(
+    category_id: int,
+    payload: CategoryUpdate,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    cat = (
+        db.query(Category)
+        .filter(Category.id == category_id, Category.space_id == space_id)
+        .first()
+    )
+    if not cat:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada.")
+
+    if payload.name and payload.name.lower() != cat.name.lower():
+        conflict = (
+            db.query(Category)
+            .filter(
+                Category.space_id == space_id,
+                func.lower(Category.name) == payload.name.lower(),
+                Category.id != category_id,
+            )
+            .first()
+        )
+        if conflict:
+            raise HTTPException(status_code=409, detail="Ya existe otra categoría con ese nombre.")
+        cat.name = payload.name
+
+    if payload.icon is not None and payload.icon.strip():
+        cat.icon = payload.icon.strip()
+
+    db.commit()
+    db.refresh(cat)
+
+    cnt, avg_score = (
+        db.query(func.count(Experience.id), func.avg(Experience.puntaje))
+        .filter(Experience.category_id == cat.id)
+        .first()
+    )
+    return CategoryOut(
+        id=cat.id,
+        name=cat.name,
+        icon=cat.icon,
+        count=int(cnt or 0),
+        avg_score=round(float(avg_score or 0.0), 2),
+    )
+
+
+@app.delete("/api/categories/{category_id}")
+def delete_category(
+    category_id: int,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    total = db.query(Category).filter(Category.space_id == space_id).count()
+    if total <= 1:
+        raise HTTPException(status_code=400, detail="Debe existir al menos una categoría activa.")
+
+    cat = (
+        db.query(Category)
+        .filter(Category.id == category_id, Category.space_id == space_id)
+        .first()
+    )
+    if not cat:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada.")
+
+    db.delete(cat)
+    db.commit()
+    return {"deleted": True, "id": category_id}
+
+
+# ==============================================================================
+# EXPERIENCES CRUD
+# ==============================================================================
+
+
+@app.get("/api/experiences", response_model=list[ExperienceOut])
+def list_experiences(
+    category_id: Optional[int] = Query(default=None),
+    min_score: float = Query(default=1.0, ge=1.0, le=10.0),
+    razon_especial: Optional[str] = Query(default=None),
+    compania: Optional[str] = Query(default=None),
+    rango_costo: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None),
+    sort_by: str = Query(default="score_desc"),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    q = (
+        db.query(Experience)
+        .join(Category, Experience.category_id == Category.id)
+        .filter(Experience.space_id == space_id, Experience.puntaje >= min_score)
+    )
+
+    if category_id is not None:
+        q = q.filter(Experience.category_id == category_id)
+    if razon_especial and razon_especial != "Todas":
+        q = q.filter(Experience.razon_especial == razon_especial)
+    if compania and compania != "Todas":
+        q = q.filter(Experience.compania == compania)
+    if rango_costo and rango_costo != "Todos":
+        q = q.filter(Experience.rango_costo == rango_costo)
+
+    if sort_by == "date_desc":
+        q = q.order_by(Experience.fecha.desc(), Experience.puntaje.desc())
+    elif sort_by == "date_asc":
+        q = q.order_by(Experience.fecha.asc(), Experience.puntaje.desc())
+    elif sort_by == "score_asc":
+        q = q.order_by(Experience.puntaje.asc(), Experience.fecha.desc())
+    else:
+        q = q.order_by(Experience.puntaje.desc(), Experience.fecha.desc())
+
+    items = q.all()
+
+    if search and search.strip():
+        needle = search.strip().lower()
+        items = [
+            e
+            for e in items
+            if needle in (e.nombre or "").lower()
+            or needle in (e.direccion or "").lower()
+            or needle in (e.etiquetas or "").lower()
+            or needle in (e.comentarios or "").lower()
+            or needle in (e.razon_especial or "").lower()
+        ]
+
+    return [_serialize_experience(e) for e in items]
+
+
+@app.post("/api/experiences", response_model=ExperienceOut, status_code=201)
+def create_experience(
+    payload: ExperienceCreate,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    cat = (
+        db.query(Category)
+        .filter(Category.id == payload.category_id, Category.space_id == space_id)
+        .first()
+    )
+    if not cat:
+        raise HTTPException(status_code=404, detail="La categoría seleccionada no existe.")
+
+    exp = Experience(
+        id=f"exp-{uuid.uuid4().hex[:8]}",
+        space_id=space_id,
+        category_id=cat.id,
+        nombre=payload.nombre,
+        puntaje=payload.puntaje,
+        fecha=payload.fecha,
+        direccion=payload.direccion.strip(),
+        lat=payload.lat,
+        lon=payload.lon,
+        razon_especial=payload.razon_especial.strip() or "Casual / Salida cotidiana",
+        comentarios=payload.comentarios.strip(),
+        compania=payload.compania.strip() or "En Pareja",
+        rango_costo=payload.rango_costo.strip() or "$$",
+        volveria=payload.volveria.strip() or "¡Sin duda!",
+        etiquetas=payload.etiquetas.strip(),
+        foto=payload.foto.strip(),
+        fecha_registro=utc_now_iso(),
+    )
+    db.add(exp)
+    db.commit()
+    db.refresh(exp)
+    return _serialize_experience(exp)
+
+
+@app.put("/api/experiences/{exp_id}", response_model=ExperienceOut)
+def update_experience(
+    exp_id: str,
+    payload: ExperienceUpdate,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    exp = (
+        db.query(Experience)
+        .filter(Experience.id == exp_id, Experience.space_id == space_id)
+        .first()
+    )
+    if not exp:
+        raise HTTPException(status_code=404, detail="Experiencia no encontrada.")
+
+    update_data = payload.model_dump(exclude_unset=True)
+    if "category_id" in update_data and update_data["category_id"] is not None:
+        cat = (
+            db.query(Category)
+            .filter(Category.id == update_data["category_id"], Category.space_id == space_id)
+            .first()
+        )
+        if not cat:
+            raise HTTPException(status_code=404, detail="Categoría destino no encontrada.")
+
+    for field, value in update_data.items():
+        if isinstance(value, str):
+            value = value.strip()
+        if field == "puntaje" and value is not None:
+            value = round(float(value), 1)
+        setattr(exp, field, value)
+
+    db.commit()
+    db.refresh(exp)
+    return _serialize_experience(exp)
+
+
+@app.delete("/api/experiences/{exp_id}")
+def delete_experience(
+    exp_id: str,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    exp = (
+        db.query(Experience)
+        .filter(Experience.id == exp_id, Experience.space_id == space_id)
+        .first()
+    )
+    if not exp:
+        raise HTTPException(status_code=404, detail="Experiencia no encontrada.")
+
+    db.delete(exp)
+    db.commit()
+    return {"deleted": True, "id": exp_id}
+
+
+# ==============================================================================
+# ANALYTICS & COOKUP WRAPPED RECAP
+# ==============================================================================
+
+
+@app.get("/api/analytics")
+def get_analytics(
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    experiences = (
+        db.query(Experience)
+        .join(Category, Experience.category_id == Category.id)
+        .filter(Experience.space_id == space_id)
+        .all()
+    )
+    categories = db.query(Category).filter(Category.space_id == space_id).all()
+
+    if not experiences:
+        return {
+            "summary": {
+                "total": 0,
+                "avg_score": 0.0,
+                "categories_count": len(categories),
+                "top_experience": None,
+                "top_category": None,
+                "top_reason": None,
+                "latest_date": None,
+                "would_return_pct": 0,
+            },
+            "monthly": [],
+            "category_names": [c.name for c in categories],
+            "reasons": [],
+            "locations": [],
+            "score_distribution": [],
+            "company_stats": [],
+            "cost_stats": [],
+            "cost_scatter": [],
+        }
+
+    total = len(experiences)
+    avg_score = round(sum(e.puntaje for e in experiences) / total, 2)
+    top_exp = max(experiences, key=lambda e: (e.puntaje, e.fecha))
+
+    cat_counter = defaultdict(int)
+    reason_counter = defaultdict(int)
+    monthly_map: dict[str, dict] = defaultdict(lambda: defaultdict(int))
+    loc_scores: dict[str, list[float]] = defaultdict(list)
+    comp_scores: dict[str, list[float]] = defaultdict(list)
+    cost_scores: dict[str, list[float]] = defaultdict(list)
+    score_buckets = {f"{i}-{i+1}": 0 for i in range(1, 10)}
+    would_return = 0
+
+    for e in experiences:
+        cat_name = e.category.name if e.category else "Otros"
+        cat_counter[cat_name] += 1
+        reason_counter[e.razon_especial or "Casual"] += 1
+
+        if e.fecha and len(e.fecha) >= 7:
+            ym = e.fecha[:7]
+            monthly_map[ym][cat_name] += 1
+            monthly_map[ym]["total"] += 1
+
+        if e.direccion and e.direccion.strip():
+            # Extract concise zone/district if comma separated (e.g. "Av. ..., Miraflores" -> "Miraflores")
+            parts = [p.strip() for p in e.direccion.split(",") if p.strip()]
+            zone_label = parts[-1] if len(parts) > 1 else parts[0]
+            loc_scores[zone_label].append(e.puntaje)
+
+        comp_scores[e.compania or "En Pareja"].append(e.puntaje)
+        cost_scores[e.rango_costo or "$$"].append(e.puntaje)
+
+        bucket_idx = min(9, max(1, int(e.puntaje)))
+        score_buckets[f"{bucket_idx}-{bucket_idx+1}"] += 1
+
+        if "sin duda" in (e.volveria or "").lower():
+            would_return += 1
+
+    top_cat_name, top_cat_count = max(cat_counter.items(), key=lambda x: x[1])
+    top_reason_name, top_reason_count = max(reason_counter.items(), key=lambda x: x[1])
+    latest_date = max((e.fecha for e in experiences if e.fecha), default=None)
+
+    monthly_series = []
+    for ym in sorted(monthly_map.keys()):
+        row = {"month": ym, "total": monthly_map[ym]["total"]}
+        for c in categories:
+            row[c.name] = monthly_map[ym].get(c.name, 0)
+        monthly_series.append(row)
+
+    reasons_series = [
+        {"name": k, "value": v}
+        for k, v in sorted(reason_counter.items(), key=lambda x: x[1], reverse=True)
+    ]
+
+    locations_series = [
+        {
+            "zone": zone,
+            "avg_score": round(sum(scores) / len(scores), 2),
+            "count": len(scores),
+        }
+        for zone, scores in loc_scores.items()
+    ]
+    locations_series.sort(key=lambda x: (x["avg_score"], x["count"]), reverse=True)
+
+    company_series = [
+        {
+            "compania": comp,
+            "avg_score": round(sum(scores) / len(scores), 2),
+            "count": len(scores),
+        }
+        for comp, scores in comp_scores.items()
+    ]
+    company_series.sort(key=lambda x: x["avg_score"], reverse=True)
+
+    cost_order = ["$", "$$", "$$$", "$$$$"]
+    cost_series = [
+        {
+            "rango_costo": tier,
+            "avg_score": round(sum(cost_scores[tier]) / len(cost_scores[tier]), 2) if cost_scores.get(tier) else 0,
+            "count": len(cost_scores.get(tier, [])),
+        }
+        for tier in cost_order
+        if cost_scores.get(tier)
+    ]
+
+    return {
+        "summary": {
+            "total": total,
+            "avg_score": avg_score,
+            "categories_count": len(categories),
+            "top_experience": {
+                "id": top_exp.id,
+                "nombre": top_exp.nombre,
+                "puntaje": top_exp.puntaje,
+                "categoria": top_exp.category.name if top_exp.category else "",
+            },
+            "top_category": {"name": top_cat_name, "count": top_cat_count},
+            "top_reason": {"name": top_reason_name, "count": top_reason_count},
+            "latest_date": latest_date,
+            "would_return_pct": round((would_return / total) * 100),
+        },
+        "monthly": monthly_series,
+        "category_names": [c.name for c in categories],
+        "reasons": reasons_series,
+        "locations": locations_series[:8],
+        "score_distribution": [
+            {"range": k, "count": v} for k, v in score_buckets.items() if v > 0
+        ],
+        "company_stats": company_series,
+        "cost_stats": cost_series,
+    }
+
+
+@app.get("/api/recap")
+def get_recap(
+    mode: str = Query(default="monthly", pattern="^(monthly|annual)$"),
+    period: Optional[str] = Query(default=None),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    experiences = (
+        db.query(Experience)
+        .join(Category, Experience.category_id == Category.id)
+        .filter(Experience.space_id == space_id)
+        .all()
+    )
+
+    available_months = sorted({e.fecha[:7] for e in experiences if e.fecha and len(e.fecha) >= 7}, reverse=True)
+    available_years = sorted({e.fecha[:4] for e in experiences if e.fecha and len(e.fecha) >= 4}, reverse=True)
+
+    periods = available_months if mode == "monthly" else available_years
+    if not periods:
+        return {
+            "mode": mode,
+            "selected_period": None,
+            "available_periods": [],
+            "total": 0,
+            "avg_score": 0.0,
+            "categories_explored": 0,
+            "top_reason": None,
+            "top_zone": None,
+            "badges": [],
+            "top_items": [],
+        }
+
+    selected = period if period in periods else periods[0]
+    prefix_len = 7 if mode == "monthly" else 4
+    filtered = [e for e in experiences if e.fecha and e.fecha[:prefix_len] == selected]
+    filtered.sort(key=lambda e: (e.puntaje, e.fecha), reverse=True)
+
+    total = len(filtered)
+    avg_score = round(sum(e.puntaje for e in filtered) / total, 2) if total else 0.0
+    cats_explored = len({e.category_id for e in filtered})
+
+    reason_counts = defaultdict(int)
+    zone_counts = defaultdict(int)
+    for e in filtered:
+        reason_counts[e.razon_especial or "Casual"] += 1
+        if e.direccion and e.direccion.strip():
+            parts = [p.strip() for p in e.direccion.split(",") if p.strip()]
+            zone_counts[parts[-1] if len(parts) > 1 else parts[0]] += 1
+
+    top_reason = max(reason_counts.items(), key=lambda x: x[1])[0] if reason_counts else "Especial"
+    top_zone = max(zone_counts.items(), key=lambda x: x[1])[0] if zone_counts else None
+
+    # Dynamic medals computed from real data (fixes hardcoded medals bug!)
+    badges = []
+    gourmet_cnt = sum(1 for e in filtered if any(k in (e.category.name if e.category else "").lower() for k in ["restaur", "gastro", "café", "cafe"]))
+    romance_cnt = sum(1 for e in filtered if e.compania == "En Pareja" or any(k in (e.razon_especial or "").lower() for k in ["aniversario", "cita", "románt"]))
+    travel_cnt = sum(1 for e in filtered if any(k in (e.category.name if e.category else "").lower() for k in ["viaj", "lugar"]))
+    vip_cnt = sum(1 for e in filtered if e.puntaje >= 9.0)
+
+    if gourmet_cnt >= 1:
+        badges.append({
+            "icon": "🍽️",
+            "title": "Paladar Gourmet",
+            "desc": f"{gourmet_cnt} experiencia(s) gastronómica(s) registradas",
+            "color": "#F59E0B",
+        })
+    if romance_cnt >= 1:
+        badges.append({
+            "icon": "💖",
+            "title": "Romance 10/10",
+            "desc": f"{romance_cnt} momento(s) especiales en pareja",
+            "color": "#F472B6",
+        })
+    if travel_cnt >= 1:
+        badges.append({
+            "icon": "🧭",
+            "title": "Espíritu Aventurero",
+            "desc": f"{travel_cnt} escapada(s) y lugares descubiertos",
+            "color": "#38BDF8",
+        })
+    if vip_cnt >= 2:
+        badges.append({
+            "icon": "👑",
+            "title": "Coleccionistas VIP",
+            "desc": f"{vip_cnt} experiencias calificadas con 9.0 o más",
+            "color": "#A855F7",
+        })
+    if not badges:
+        badges.append({
+            "icon": "✨",
+            "title": "Primeros Pasos",
+            "desc": "Comenzando a construir su historial de recuerdos",
+            "color": "#10B981",
+        })
+
+    return {
+        "mode": mode,
+        "selected_period": selected,
+        "available_periods": periods,
+        "total": total,
+        "avg_score": avg_score,
+        "categories_explored": cats_explored,
+        "top_reason": top_reason,
+        "top_zone": top_zone,
+        "badges": badges[:4],
+        "top_items": [_serialize_experience(e) for e in filtered[:5]],
+    }
+
+
+# ==============================================================================
+# EXCEL EXPORT / IMPORT
+# ==============================================================================
+
+
+@app.get("/api/export/excel")
+def export_excel(
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    data = export_db_to_excel_bytes(db, space_id=space_id)
+    filename = f"CookUp_Database_{datetime.now().strftime('%Y%m%d')}.xlsx"
+    return StreamingResponse(
+        iter([data]),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/import/excel")
+async def import_excel(
+    file: UploadFile = File(...),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    if not file.filename or not file.filename.lower().endswith((".xlsx", ".xls")):
+        raise HTTPException(status_code=400, detail="Por favor sube un archivo Excel (.xlsx).")
+    content = await file.read()
+    try:
+        cat_count, exp_count = import_excel_into_db(db, content, space_id=space_id, replace_existing=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"No se pudo importar el Excel: {exc}")
+    return {
+        "imported": True,
+        "categories": cat_count,
+        "experiences": exp_count,
+        "message": f"Importación exitosa: {cat_count} categorías y {exp_count} experiencias guardadas.",
+    }

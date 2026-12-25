@@ -1,0 +1,48 @@
+# Python environment
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.tmp
+*.bak*
+
+# Local SQLite database & env secrets
+data/*.db
+data/*.db-journal
+.env
+.env.local
+*.local.env
+azure/credentials.local.env
+backend/.env
+frontend/.env
+frontend/.env.local
+
+# Node / Static Web App build artifacts
+frontend/node_modules/
+frontend/dist/
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Streamlit secrets and legacy keys
+.streamlit/secrets.toml
+.streamlit/secrets.toml.template
+*.json
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/tsconfig.json
+!frontend/public/staticwebapp.config.json
+!frontend/public/manifest.webmanifest
+!white-resolver-*.template.json
+!manifest*.json
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# User uploaded media
+uploads/*
+!uploads/.gitkeep

@@ -1,0 +1,107 @@
+export interface Category {
+  id: number;
+  name: string;
+  icon: string;
+  count: number;
+  avg_score: number;
+}
+
+export interface Experience {
+  id: string;
+  category_id: number;
+  categoria: string;
+  category_icon: string;
+  nombre: string;
+  puntaje: number;
+  fecha: string;
+  direccion: string;
+  lat: number | null;
+  lon: number | null;
+  razon_especial: string;
+  comentarios: string;
+  compania: string;
+  rango_costo: string;
+  volveria: string;
+  etiquetas: string;
+  foto: string;
+  fecha_registro: string;
+}
+
+export interface ExperiencePayload {
+  category_id: number;
+  nombre: string;
+  puntaje: number;
+  fecha: string;
+  direccion: string;
+  lat: number | null;
+  lon: number | null;
+  razon_especial: string;
+  comentarios: string;
+  compania: string;
+  rango_costo: string;
+  volveria: string;
+  etiquetas: string;
+  foto: string;
+}
+
+export interface ZoneOption {
+  label: string;
+  nombre: string;
+  lat: number | null;
+  lon: number | null;
+}
+
+export interface AnalyticsSummary {
+  total: number;
+  avg_score: number;
+  categories_count: number;
+  top_experience: {
+    id: string;
+    nombre: string;
+    puntaje: number;
+    categoria: string;
+  } | null;
+  top_category: { name: string; count: number } | null;
+  top_reason: { name: string; count: number } | null;
+  latest_date: string | null;
+  would_return_pct: number;
+}
+
+export interface AnalyticsData {
+  summary: AnalyticsSummary;
+  monthly: Array<Record<string, string | number>>;
+  category_names: string[];
+  reasons: Array<{ name: string; value: number }>;
+  locations: Array<{ zone: string; avg_score: number; count: number }>;
+  score_distribution: Array<{ range: string; count: number }>;
+  company_stats: Array<{ compania: string; avg_score: number; count: number }>;
+  cost_stats: Array<{ rango_costo: string; avg_score: number; count: number }>;
+}
+
+export interface RecapBadge {
+  icon: string;
+  title: string;
+  desc: string;
+  color: string;
+}
+
+export interface RecapData {
+  mode: 'monthly' | 'annual';
+  selected_period: string | null;
+  available_periods: string[];
+  total: number;
+  avg_score: number;
+  categories_explored: number;
+  top_reason: string | null;
+  top_zone: string | null;
+  badges: RecapBadge[];
+  top_items: Experience[];
+}
+
+export interface HealthInfo {
+  status: string;
+  service: string;
+  database: string;
+  auth_required: boolean;
+  timestamp: string;
+}
