@@ -31,7 +31,7 @@ import { SettingsView } from './components/SettingsView';
 import { WrappedView } from './components/WrappedView';
 
 type TabKey = 'ranking' | 'analytics' | 'wrapped' | 'settings';
-type SplashStage = 'loading' | 'launching' | 'done';
+type SplashStage = 'loading' | 'launching' | 'fading' | 'done';
 
 interface SpecialWrapEvent {
   kind: 'annual' | 'monthly';
@@ -205,16 +205,25 @@ export function App() {
   }, [splashStage]);
 
   const finishWithTwitterLaunch = useCallback((startedAt: number) => {
-    // Keep the spinning/blooming star visible at least 1.15s so the iOS launch feels intentional
+    // 1. Let the spinning/splitting Dorulet star play cleanly (min 1.2s)
     const elapsed = performance.now() - startedAt;
-    const remaining = Math.max(0, 1150 - elapsed);
+    const remaining = Math.max(0, 1200 - elapsed);
 
     window.setTimeout(() => {
       setShowTips(false);
+      // 2. Start Twitter/X iOS anticipation squeeze + massive 30x zoom burst
+      //    Keep splash background SOLID during the squeeze so the zoom pops!
       setSplashStage('launching');
+
+      // 3. Midway through the zoom burst (450ms), fade splash away to reveal the app
+      window.setTimeout(() => {
+        setSplashStage('fading');
+      }, 450);
+
+      // 4. Unmount overlay cleanly once animation completes (880ms)
       window.setTimeout(() => {
         setSplashStage('done');
-      }, 620);
+      }, 880);
     }, remaining);
   }, []);
 
@@ -332,23 +341,25 @@ export function App() {
   const currentTip = LOADING_TIPS[tipIndex];
   const TipIcon = currentTip.icon;
   const totalMemories = analytics?.summary.total ?? 0;
+  const isSplashLaunching = splashStage === 'launching' || splashStage === 'fading';
+  const isAppVisible = splashStage === 'fading' || splashStage === 'done';
 
   return (
     <>
-      {/* Splash Screen Overlay (Loop with splitting rays -> Twitter/X iOS Zoom Launch) */}
+      {/* Splash Screen Overlay (Loop with splitting rays -> Authentic Twitter/X iOS Zoom Launch) */}
       {splashStage !== 'done' && (
         <div
-          className={`splash-overlay ${splashStage === 'launching' ? 'splash-fading' : ''}`}
+          className={`splash-overlay ${splashStage === 'fading' ? 'splash-fading' : ''}`}
           aria-live="polite"
         >
           <div className="splash-center">
             <DoruletLogo
-              size={112}
-              mode={splashStage === 'launching' ? 'launching' : 'loading'}
+              size={116}
+              mode={isSplashLaunching ? 'launching' : 'loading'}
             />
             <div
               className={`splash-wordmark ${
-                splashStage === 'launching' ? 'splash-wordmark-hide' : ''
+                isSplashLaunching ? 'splash-wordmark-hide' : ''
               }`}
             >
               <h1>Dorulet</h1>
@@ -383,7 +394,8 @@ export function App() {
           }}
         />
       ) : (
-        <div className={`app-shell ${splashStage === 'done' ? 'app-revealed' : 'app-hidden'}`}>
+        <>
+          <div className={`app-shell ${isAppVisible ? 'app-revealed' : 'app-hidden'}`}>
           {/* Desktop Sidebar Navigation */}
           <aside className="desktop-sidebar">
             <div className="brand-block">
@@ -565,13 +577,20 @@ export function App() {
               )}
             </div>
           </main>
+          </div>
 
-          {/* Mobile Bottom Tab Bar */}
-          <nav className="mobile-bottom-nav" aria-label="Navegación principal">
+          {/* Mobile Bottom Tab Bar — Outside any transformed container so position:fixed NEVER moves on iOS/Android */}
+          <nav
+            className={`mobile-bottom-nav ${isAppVisible ? 'nav-revealed' : 'nav-hidden'}`}
+            aria-label="Navegación principal"
+          >
             <button
               type="button"
               className={`tab-btn ${activeTab === 'ranking' ? 'active' : ''}`}
-              onClick={() => setActiveTab('ranking')}
+              onClick={() => {
+                setActiveTab('ranking');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             >
               <Trophy size={20} strokeWidth={1.75} />
               <span>Ranking</span>
@@ -580,7 +599,10 @@ export function App() {
             <button
               type="button"
               className={`tab-btn ${activeTab === 'analytics' ? 'active' : ''}`}
-              onClick={() => setActiveTab('analytics')}
+              onClick={() => {
+                setActiveTab('analytics');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             >
               <BarChart3 size={20} strokeWidth={1.75} />
               <span>Mapa</span>
@@ -601,7 +623,10 @@ export function App() {
             <button
               type="button"
               className={`tab-btn ${activeTab === 'wrapped' ? 'active' : ''}`}
-              onClick={() => setActiveTab('wrapped')}
+              onClick={() => {
+                setActiveTab('wrapped');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             >
               <Sparkles size={20} strokeWidth={1.75} />
               <span>Wrapped</span>
@@ -610,7 +635,10 @@ export function App() {
             <button
               type="button"
               className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
-              onClick={() => setActiveTab('settings')}
+              onClick={() => {
+                setActiveTab('settings');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             >
               <Settings size={20} strokeWidth={1.75} />
               <span>Ajustes</span>
@@ -638,7 +666,7 @@ export function App() {
               {toast.msg}
             </div>
           )}
-        </div>
+        </>
       )}
     </>
   );

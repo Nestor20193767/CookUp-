@@ -220,7 +220,7 @@ def export_db_to_excel_bytes(db: Session, space_id: str = "default") -> bytes:
                     e.moneda or "PEN",
                     e.volveria,
                     e.etiquetas,
-                    "" if (e.foto and e.foto.startswith("data:")) else e.foto,
+                    "" if (e.foto and (e.foto.startswith("data:") or e.foto.startswith("["))) else e.foto,
                     e.fecha_registro,
                 ])
 

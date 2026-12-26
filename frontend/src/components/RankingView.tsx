@@ -7,6 +7,7 @@ import {
   Crown,
   Edit3,
   Expand,
+  Images,
   MapPin,
   Medal,
   Plus,
@@ -21,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AnalyticsSummary, Category, Experience } from '../types';
+import { parsePhotos } from '../utils/photos';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
 import { PhotoLightbox } from './PhotoLightbox';
@@ -351,6 +353,8 @@ export const RankingView: React.FC<RankingViewProps> = ({
                     .filter(Boolean)
                 : [];
               const isConfirming = confirmDeleteId === exp.id;
+              const expPhotos = parsePhotos(exp.foto);
+              const coverPhoto = expPhotos[0] || '';
 
               return (
                 <article
@@ -358,14 +362,19 @@ export const RankingView: React.FC<RankingViewProps> = ({
                   className={`exp-card stagger-in ${isHigh ? 'exp-card-gold' : ''}`}
                   style={{ '--stagger-i': Math.min(idx, 10) } as React.CSSProperties}
                 >
-                  {exp.foto && (
+                  {coverPhoto && (
                     <div
                       className="exp-photo-wrap exp-photo-clickable"
                       onClick={() => setLightboxExp(exp)}
                     >
-                      <img src={exp.foto} alt={exp.nombre} loading="lazy" />
+                      <img src={coverPhoto} alt={exp.nombre} loading="lazy" />
+                      {expPhotos.length > 1 && (
+                        <span className="photo-count-badge tabular">
+                          <Images size={12} strokeWidth={1.75} /> {expPhotos.length} fotos
+                        </span>
+                      )}
                       <span className="exp-photo-hint">
-                        <Expand size={12} strokeWidth={1.75} /> Ver foto
+                        <Expand size={12} strokeWidth={1.75} /> Ver galería
                       </span>
                     </div>
                   )}

@@ -3,6 +3,7 @@ import {
   Calendar,
   Camera,
   Coins,
+  ImagePlus,
   MapPin,
   PenLine,
   Plus,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { Category, CurrencyCode, Experience, ExperiencePayload, ZoneOption } from '../types';
 import { compressImageToDataUrl } from '../utils/imageCompress';
+import { MAX_PHOTOS_PER_EXPERIENCE, parsePhotos, serializePhotos } from '../utils/photos';
 import { AppIcon } from './AppIcon';
 
 interface ExperienceModalProps {
@@ -84,7 +86,8 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   const [volveria, setVolveria] = useState('¡Sin duda!');
   const [comentarios, setComentarios] = useState('');
   const [etiquetas, setEtiquetas] = useState('');
-  const [foto, setFoto] = useState('');
+  const [fotos, setFotos] = useState<string[]>([]);
+  const [processingPhotos, setProcessingPhotos] = useState(false);
 
   const [showNewCat, setShowNewCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
@@ -120,7 +123,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       setVolveria(editing.volveria || '¡Sin duda!');
       setComentarios(editing.comentarios || '');
       setEtiquetas(editing.etiquetas || '');
-      setFoto(editing.foto || '');
+      setFotos(parsePhotos(editing.foto));
     } else {
       setCategoryId(categories[0]?.id ?? 0);
       setNombre('');
@@ -139,7 +142,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       setVolveria('¡Sin duda!');
       setComentarios('');
       setEtiquetas('');
-      setFoto('');
+      setFotos([]);
     }
   }, [isOpen, editing, categories, today, defaultCurrency]);
 
@@ -161,14 +164,36 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
     }
   };
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handlePhotosUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    const files = Array.from(fileList);
+    e.target.value = ''; // Allow taking/picking another photo immediately on iOS/Android
+
+    const remainingSlots = MAX_PHOTOS_PER_EXPERIENCE - fotos.length;
+    if (remainingSlots <= 0) {
+      setError(`Puedes guardar hasta ${MAX_PHOTOS_PER_EXPERIENCE} fotos por recuerdo.`);
+      return;
+    }
+
+    setProcessingPhotos(true);
+    setError('');
     try {
-      const compressed = await compressImageToDataUrl(file);
-      setFoto(compressed);
+      const selected = files.slice(0, remainingSlots);
+      const compressedList: string[] = [];
+      for (const f of selected) {
+        const dataUrl = await compressImageToDataUrl(f);
+        compressedList.push(dataUrl);
+      }
+      setFotos((prev) => [...prev, ...compressedList].slice(0, MAX_PHOTOS_PER_EXPERIENCE));
+      if (files.length > remainingSlots) {
+        setError(`Se agregaron ${remainingSlots} foto(s) (máximo ${MAX_PHOTOS_PER_EXPERIENCE} por recuerdo).`);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo procesar la foto.');
+      setError(err instanceof Error ? err.message : 'No se pudieron procesar las fotos.');
+    } finally {
+      setProcessingPhotos(false);
     }
   };
 
@@ -230,7 +255,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           moneda,
           volveria,
           etiquetas: etiquetas.trim(),
-          foto,
+          foto: serializePhotos(fotos),
         },
         editing?.id
       );
@@ -540,33 +565,64 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             />
           </div>
 
-          {/* Foto Recuerdo (comprimida en cliente) */}
+          {/* Fotos del Recuerdo (Cámara directa + Galería múltiple en iOS/Android) */}
           <div className="form-group">
-            <label className="label-with-icon">
-              <Camera size={14} strokeWidth={1.75} /> Foto del recuerdo (opcional)
-            </label>
-            {foto ? (
-              <div className="photo-preview-box">
-                <img src={foto} alt="Vista previa" />
-                <button
-                  type="button"
-                  className="btn-danger-sm"
-                  onClick={() => setFoto('')}
-                >
-                  <Trash2 size={14} strokeWidth={1.75} /> Quitar foto
-                </button>
-              </div>
-            ) : (
-              <label className="photo-dropzone">
-                <Camera size={19} strokeWidth={1.75} />
-                <span>Toca para elegir o tomar una foto</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoUpload}
-                  hidden
-                />
+            <div className="label-row">
+              <label className="label-with-icon">
+                <Camera size={14} strokeWidth={1.75} /> Fotos del recuerdo (opcional)
               </label>
+              <span className="muted-sub tabular">
+                {fotos.length} / {MAX_PHOTOS_PER_EXPERIENCE}
+              </span>
+            </div>
+
+            {fotos.length > 0 && (
+              <div className="multi-photo-grid">
+                {fotos.map((src, idx) => (
+                  <div key={idx} className="multi-photo-tile">
+                    <img src={src} alt={`Foto ${idx + 1}`} />
+                    {idx === 0 && <span className="photo-cover-badge">Portada</span>}
+                    <button
+                      type="button"
+                      className="photo-remove-btn"
+                      onClick={() => setFotos((prev) => prev.filter((_, i) => i !== idx))}
+                      aria-label={`Quitar foto ${idx + 1}`}
+                    >
+                      <Trash2 size={13} strokeWidth={1.75} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {fotos.length < MAX_PHOTOS_PER_EXPERIENCE && (
+              <div className="photo-action-row">
+                <label className="photo-action-btn">
+                  <Camera size={18} strokeWidth={1.75} />
+                  <span>{processingPhotos ? 'Procesando...' : 'Tomar foto'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handlePhotosUpload}
+                    disabled={processingPhotos}
+                    className="sr-file-input"
+                  />
+                </label>
+
+                <label className="photo-action-btn">
+                  <ImagePlus size={18} strokeWidth={1.75} />
+                  <span>{processingPhotos ? 'Procesando...' : 'Subir fotos'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handlePhotosUpload}
+                    disabled={processingPhotos}
+                    className="sr-file-input"
+                  />
+                </label>
+              </div>
             )}
           </div>
 

@@ -5,8 +5,8 @@
  */
 export async function compressImageToDataUrl(
   file: File,
-  maxDimension = 840,
-  quality = 0.78
+  maxDimension = 760,
+  quality = 0.72
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

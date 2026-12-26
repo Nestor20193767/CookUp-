@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import type { Experience, RecapData } from '../types';
+import { getCoverPhoto, parsePhotos } from '../utils/photos';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
 import { PhotoLightbox } from './PhotoLightbox';
@@ -97,7 +98,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   const [showLocked, setShowLocked] = useState(true);
 
   // Lightbox & Full-Screen Story Player
-  const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
+  const [lightboxState, setLightboxState] = useState<{ exp: Experience; photoIdx: number } | null>(null);
   const [storyOpen, setStoryOpen] = useState(false);
   const [storySlide, setStorySlide] = useState(0);
   const [storyPaused, setStoryPaused] = useState(false);
@@ -140,7 +141,18 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   const animatedTotal = useCountUp(recap?.total ?? 0, 750, 0);
   const animatedAvg = useCountUp(recap?.avg_score ?? 0, 850, 2);
 
-  const photos = recap?.photo_memories ?? [];
+  // Flatten ALL photos from every memory so multi-photo memories shine in the Card Deck!
+  const photos = useMemo(() => {
+    const raw = recap?.photo_memories ?? [];
+    const cards: Array<{ key: string; src: string; photoIdx: number; exp: Experience }> = [];
+    raw.forEach((exp) => {
+      const list = parsePhotos(exp.foto);
+      list.forEach((src, photoIdx) => {
+        cards.push({ key: `${exp.id}-${photoIdx}`, src, photoIdx, exp });
+      });
+    });
+    return cards;
+  }, [recap]);
   const totalSlides = useMemo(() => {
     if (!recap || recap.total === 0) return 0;
     return photos.length > 0 ? 4 : 3;
@@ -467,7 +479,8 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     onPointerUp={onPointerUp}
                     onPointerCancel={onPointerUp}
                   >
-                    {visibleDeckCards.map(({ item, offset }) => {
+                    {visibleDeckCards.map(({ item: card, offset }) => {
+                      const item = card.exp;
                       const isTop = offset === 0;
                       const baseTilt = offset === 0 ? 0 : offset === 1 ? 3.5 : -4;
                       const baseY = offset * 10;
@@ -490,7 +503,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
                       return (
                         <article
-                          key={`${item.id}-${offset}`}
+                          key={`${card.key}-${offset}`}
                           className={`collector-card ${isTop ? 'collector-card-top' : ''} ${
                             item.puntaje >= 9 ? 'collector-card-gold' : ''
                           }`}
@@ -505,7 +518,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                           }}
                         >
                           <div className="collector-photo-frame">
-                            <img src={item.foto} alt={item.nombre} draggable={false} />
+                            <img src={card.src} alt={item.nombre} draggable={false} />
                             <div className="collector-photo-vignette" />
 
                             <div className="collector-top-badges">
@@ -524,7 +537,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                                 onPointerDown={(e) => e.stopPropagation()}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setLightboxExp(item);
+                                  setLightboxState({ exp: item, photoIdx: card.photoIdx });
                                 }}
                                 aria-label="Ver foto en grande"
                               >
@@ -585,24 +598,24 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                 </div>
               ) : (
                 <div className="polaroid-grid">
-                  {photos.map((item, i) => (
+                  {photos.map((card, i) => (
                     <article
-                      key={item.id}
+                      key={card.key}
                       className="polaroid-card stagger-in"
-                      style={{ '--stagger-i': i } as React.CSSProperties}
-                      onClick={() => setLightboxExp(item)}
+                      style={{ '--stagger-i': Math.min(i, 12) } as React.CSSProperties}
+                      onClick={() => setLightboxState({ exp: card.exp, photoIdx: card.photoIdx })}
                     >
                       <div className="polaroid-img-wrap">
-                        <img src={item.foto} alt={item.nombre} loading="lazy" />
+                        <img src={card.src} alt={card.exp.nombre} loading="lazy" />
                         <span className="polaroid-score tabular">
-                          <Star size={11} strokeWidth={1.75} fill="currentColor" /> {item.puntaje.toFixed(1)}
+                          <Star size={11} strokeWidth={1.75} fill="currentColor" /> {card.exp.puntaje.toFixed(1)}
                         </span>
                       </div>
                       <div className="polaroid-caption">
-                        <strong>{item.nombre}</strong>
+                        <strong>{card.exp.nombre}</strong>
                         <span className="tabular">
-                          {item.fecha}
-                          {item.razon_especial ? ` • ${item.razon_especial}` : ''}
+                          {card.exp.fecha}
+                          {card.exp.razon_especial ? ` • ${card.exp.razon_especial}` : ''}
                         </span>
                       </div>
                     </article>
@@ -724,14 +737,14 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   className={`wrapped-item stagger-in ${idx === 0 ? 'wrapped-item-king' : ''}`}
                   style={{ '--stagger-i': idx } as React.CSSProperties}
                 >
-                  {item.foto ? (
+                  {getCoverPhoto(item.foto) ? (
                     <button
                       type="button"
                       className="wrapped-thumb-btn"
-                      onClick={() => setLightboxExp(item)}
+                      onClick={() => setLightboxState({ exp: item, photoIdx: 0 })}
                       aria-label={`Ver foto de ${item.nombre}`}
                     >
-                      <img src={item.foto} alt={item.nombre} loading="lazy" />
+                      <img src={getCoverPhoto(item.foto)} alt={item.nombre} loading="lazy" />
                       <span className="wrapped-thumb-rank tabular">
                         {idx === 0 ? <Crown size={12} strokeWidth={2} /> : `#${idx + 1}`}
                       </span>
@@ -778,7 +791,11 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
       )}
 
       {/* Fullscreen Photo Lightbox */}
-      <PhotoLightbox experience={lightboxExp} onClose={() => setLightboxExp(null)} />
+      <PhotoLightbox
+        experience={lightboxState?.exp ?? null}
+        initialIndex={lightboxState?.photoIdx ?? 0}
+        onClose={() => setLightboxState(null)}
+      />
 
       {/* Fullscreen Interactive Story Mode */}
       {storyOpen && recap && recap.total > 0 && (
@@ -875,9 +892,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
               {storySlide === 1 && kingItem && (
                 <div className="story-center">
                   <span className="story-kicker">EL #1 INDISCUTIBLE</span>
-                  {kingItem.foto && (
+                  {getCoverPhoto(kingItem.foto) && (
                     <div className="story-king-photo">
-                      <img src={kingItem.foto} alt={kingItem.nombre} />
+                      <img src={getCoverPhoto(kingItem.foto)} alt={kingItem.nombre} />
                     </div>
                   )}
                   <div className="story-king-score tabular">
@@ -899,10 +916,10 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   <span className="story-kicker">CARTAS DE RECUERDOS</span>
                   <h2 className="tabular">{photos.length} momentos en fotos</h2>
                   <div className="story-polaroid-fan">
-                    {photos.slice(0, 3).map((p, i) => (
-                      <div key={p.id} className={`story-fan-card fan-${i}`}>
-                        <img src={p.foto} alt={p.nombre} />
-                        <span>{p.nombre}</span>
+                    {photos.slice(0, 3).map((card, i) => (
+                      <div key={card.key} className={`story-fan-card fan-${i}`}>
+                        <img src={card.src} alt={card.exp.nombre} />
+                        <span>{card.exp.nombre}</span>
                       </div>
                     ))}
                   </div>

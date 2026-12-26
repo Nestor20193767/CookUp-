@@ -72,7 +72,7 @@ class ExperienceBase(BaseModel):
     moneda: CurrencyCode = Field(default="PEN")
     volveria: str = Field(default="¡Sin duda!", max_length=40)
     etiquetas: str = Field(default="", max_length=300)
-    foto: str = Field(default="", max_length=500000)
+    foto: str = Field(default="", max_length=3000000)
 
     @field_validator("nombre")
     @classmethod
@@ -125,7 +125,7 @@ class ExperienceUpdate(BaseModel):
     moneda: Optional[CurrencyCode] = None
     volveria: Optional[str] = Field(default=None, max_length=40)
     etiquetas: Optional[str] = Field(default=None, max_length=300)
-    foto: Optional[str] = Field(default=None, max_length=500000)
+    foto: Optional[str] = Field(default=None, max_length=3000000)
 
 
 class ExperienceOut(BaseModel):
