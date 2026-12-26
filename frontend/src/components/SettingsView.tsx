@@ -13,7 +13,7 @@ interface SettingsViewProps {
   onLockedOut: () => void;
 }
 
-const EMOJI_PRESETS = ['🍽️', '✈️', '🎉', '🛍️', '☕', '🍸', '🎬', '🏖️', '🎮', '💖', '✨'];
+const EMOJI_PRESETS = ['🍽️', '🥾', '🏔️', '🏕️', '✈️', '🎉', '🛍️', '☕', '🍸', '🎬', '🏖️', '🎮', '💖', '✨'];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   categories,

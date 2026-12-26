@@ -48,6 +48,7 @@ LEGACY_SAMPLE_IDS = [
 
 CATEGORY_ICONS = {
     "Restaurantes & Gastronomía": "🍽️",
+    "Trekking & Naturaleza": "🥾",
     "Lugares & Viajes": "✈️",
     "Eventos & Salidas": "🎉",
     "Cosas & Productos": "🛍️",
@@ -56,6 +57,8 @@ CATEGORY_ICONS = {
 
 def pick_category_icon(name: str) -> str:
     lower = name.lower()
+    if any(k in lower for k in ["trek", "sender", "montañ", "montan", "natur", "hiking", "camp"]):
+        return "🥾"
     if any(k in lower for k in ["restaur", "gastro", "comida", "café", "cafe", "bar", "postre", "dulce"]):
         return "🍽️"
     if any(k in lower for k in ["lugar", "viaj", "hotel", "playa", "mirador", "ciudad"]):
@@ -139,9 +142,12 @@ def initialize_clean_space(db: Session, space_id: str = "default") -> None:
             Experience.id.in_(LEGACY_SAMPLE_IDS),
         ).delete(synchronize_session=False)
 
-    # 3. Ensure default categories exist (with 0 sample items)
-    existing_cats = db.query(Category).filter(Category.space_id == space_id).count()
-    if existing_cats == 0:
+    # 3. Ensure default categories exist (including Trekking & Naturaleza on existing DBs)
+    existing_names = {
+        c.name.lower()
+        for c in db.query(Category).filter(Category.space_id == space_id).all()
+    }
+    if not existing_names:
         for cat_name in DEFAULT_CATEGORIES:
             db.add(
                 Category(
@@ -150,6 +156,14 @@ def initialize_clean_space(db: Session, space_id: str = "default") -> None:
                     icon=pick_category_icon(cat_name),
                 )
             )
+    elif "trekking & naturaleza" not in existing_names:
+        db.add(
+            Category(
+                space_id=space_id,
+                name="Trekking & Naturaleza",
+                icon="🥾",
+            )
+        )
 
     db.commit()
 

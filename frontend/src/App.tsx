@@ -357,7 +357,7 @@ export function App() {
           </div>
         </header>
 
-        <div className="content-container">
+        <div key={activeTab} className="content-container view-transition">
           {activeTab === 'ranking' && (
             <RankingView
               categories={categories}

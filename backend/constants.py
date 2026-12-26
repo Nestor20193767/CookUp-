@@ -23,6 +23,7 @@ COLUMNS = [
 
 DEFAULT_CATEGORIES = [
     "Restaurantes & Gastronomía",
+    "Trekking & Naturaleza",
     "Lugares & Viajes",
     "Eventos & Salidas",
     "Cosas & Productos",
@@ -37,6 +38,12 @@ POPULAR_ZONES = {
     "Centro Histórico, Lima": {"lat": -12.0464, "lon": -77.0428, "nombre": "Centro de Lima"},
     "Magdalena del Mar, Lima": {"lat": -12.0906, "lon": -77.0700, "nombre": "Magdalena, Lima"},
     "La Punta / Callao": {"lat": -12.0722, "lon": -77.1644, "nombre": "Callao / La Punta"},
+    "Lomas de Lúcumo, Pachacámac": {"lat": -12.2383, "lon": -76.8547, "nombre": "Lomas de Lúcumo, Lima"},
+    "Lomas de Lachay, Huaura": {"lat": -11.3586, "lon": -77.3686, "nombre": "Lomas de Lachay, Lima"},
+    "Marcahuasi, Huarochirí": {"lat": -11.7775, "lon": -76.5750, "nombre": "Marcahuasi, Lima"},
+    "Cañón de Autisha, Huarochirí": {"lat": -11.7458, "lon": -76.6056, "nombre": "Cañón de Autisha, Lima"},
+    "Huaraz & Cordillera Blanca": {"lat": -9.5261, "lon": -77.5288, "nombre": "Huaraz, Áncash"},
+    "Laguna Humantay / Salkantay, Cusco": {"lat": -13.3469, "lon": -72.5700, "nombre": "Humantay / Salkantay, Cusco"},
     "Cusco & Valle Sagrado": {"lat": -13.5319, "lon": -71.9675, "nombre": "Cusco & Valle Sagrado"},
     "Arequipa & Valle del Colca": {"lat": -16.4090, "lon": -71.5375, "nombre": "Arequipa"},
     "Máncora & Playas del Norte": {"lat": -4.1039, "lon": -81.0478, "nombre": "Máncora, Piura"},

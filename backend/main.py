@@ -35,6 +35,7 @@ from backend.seed import (
     pick_category_icon,
     run_schema_migrations,
 )
+from backend.achievements import compute_achievements
 from backend.constants import POPULAR_ZONES
 
 APP_ACCESS_CODE = os.getenv("APP_ACCESS_CODE", "").strip()
@@ -662,6 +663,7 @@ def get_recap(
 
     periods = available_months if mode == "monthly" else available_years
     if not periods:
+        unlocked_all, locked_all = compute_achievements([])
         return {
             "mode": mode,
             "selected_period": None,
@@ -671,8 +673,13 @@ def get_recap(
             "categories_explored": 0,
             "top_reason": None,
             "top_zone": None,
-            "badges": [],
+            "top_category": None,
+            "spent_totals": {},
+            "badges": unlocked_all,
+            "locked_badges": locked_all,
+            "total_badges_catalog": len(unlocked_all) + len(locked_all),
             "top_items": [],
+            "photo_memories": [],
         }
 
     selected = period if period in periods else periods[0]
@@ -686,57 +693,25 @@ def get_recap(
 
     reason_counts = defaultdict(int)
     zone_counts = defaultdict(int)
+    cat_counts = defaultdict(int)
+    spent_totals: dict[str, float] = defaultdict(float)
+
     for e in filtered:
         reason_counts[e.razon_especial or "Casual"] += 1
+        cat_counts[e.category.name if e.category else "Otros"] += 1
         if e.direccion and e.direccion.strip():
             parts = [p.strip() for p in e.direccion.split(",") if p.strip()]
             zone_counts[parts[-1] if len(parts) > 1 else parts[0]] += 1
+        if e.monto is not None and e.monto > 0:
+            curr = e.moneda if e.moneda in ("PEN", "USD") else "PEN"
+            spent_totals[curr] = round(spent_totals[curr] + float(e.monto), 2)
 
     top_reason = max(reason_counts.items(), key=lambda x: x[1])[0] if reason_counts else "Especial"
     top_zone = max(zone_counts.items(), key=lambda x: x[1])[0] if zone_counts else None
+    top_category = max(cat_counts.items(), key=lambda x: x[1])[0] if cat_counts else None
 
-    # Dynamic medals computed from real data (fixes hardcoded medals bug!)
-    badges = []
-    gourmet_cnt = sum(1 for e in filtered if any(k in (e.category.name if e.category else "").lower() for k in ["restaur", "gastro", "café", "cafe"]))
-    romance_cnt = sum(1 for e in filtered if e.compania == "En Pareja" or any(k in (e.razon_especial or "").lower() for k in ["aniversario", "cita", "románt"]))
-    travel_cnt = sum(1 for e in filtered if any(k in (e.category.name if e.category else "").lower() for k in ["viaj", "lugar"]))
-    vip_cnt = sum(1 for e in filtered if e.puntaje >= 9.0)
-
-    if gourmet_cnt >= 1:
-        badges.append({
-            "icon": "🍽️",
-            "title": "Paladar Gourmet",
-            "desc": f"{gourmet_cnt} experiencia(s) gastronómica(s) registradas",
-            "color": "#F59E0B",
-        })
-    if romance_cnt >= 1:
-        badges.append({
-            "icon": "💖",
-            "title": "Romance 10/10",
-            "desc": f"{romance_cnt} momento(s) especiales en pareja",
-            "color": "#F472B6",
-        })
-    if travel_cnt >= 1:
-        badges.append({
-            "icon": "🧭",
-            "title": "Espíritu Aventurero",
-            "desc": f"{travel_cnt} escapada(s) y lugares descubiertos",
-            "color": "#38BDF8",
-        })
-    if vip_cnt >= 2:
-        badges.append({
-            "icon": "👑",
-            "title": "Coleccionistas VIP",
-            "desc": f"{vip_cnt} experiencias calificadas con 9.0 o más",
-            "color": "#A855F7",
-        })
-    if not badges:
-        badges.append({
-            "icon": "✨",
-            "title": "Primeros Pasos",
-            "desc": "Comenzando a construir su historial de recuerdos",
-            "color": "#10B981",
-        })
+    photo_items = [e for e in filtered if e.foto and e.foto.strip()]
+    unlocked_badges, locked_badges = compute_achievements(filtered)
 
     return {
         "mode": mode,
@@ -747,8 +722,13 @@ def get_recap(
         "categories_explored": cats_explored,
         "top_reason": top_reason,
         "top_zone": top_zone,
-        "badges": badges[:4],
+        "top_category": top_category,
+        "spent_totals": dict(spent_totals),
+        "badges": unlocked_badges,
+        "locked_badges": locked_badges,
+        "total_badges_catalog": len(unlocked_badges) + len(locked_badges),
         "top_items": [_serialize_experience(e) for e in filtered[:5]],
+        "photo_memories": [_serialize_experience(e) for e in photo_items[:16]],
     }
 
 

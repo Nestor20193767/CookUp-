@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AnalyticsSummary, Category, Experience } from '../types';
+import { PhotoLightbox } from './PhotoLightbox';
 
 interface RankingViewProps {
   categories: Category[];
@@ -52,6 +53,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
 }) => {
   const [showFilters, setShowFilters] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
 
   const reasons = useMemo(() => {
     const set = new Set<string>();
@@ -233,7 +235,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           <div className="podium-grid">
             {/* Silver #2 */}
             {topThree[1] && (
-              <article className="podium-card podium-silver" onClick={() => onEdit(topThree[1])}>
+              <article className="podium-card podium-silver podium-rise-2" onClick={() => onEdit(topThree[1])}>
                 <div className="podium-medal">🥈</div>
                 <div className="podium-rank">#2</div>
                 <h3 className="podium-name">{topThree[1].nombre}</h3>
@@ -244,7 +246,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
             {/* Gold #1 */}
             {topThree[0] && (
-              <article className="podium-card podium-gold" onClick={() => onEdit(topThree[0])}>
+              <article className="podium-card podium-gold podium-rise-1" onClick={() => onEdit(topThree[0])}>
                 <div className="podium-medal">👑</div>
                 <div className="podium-rank">#1 CAMPEÓN</div>
                 <h3 className="podium-name">{topThree[0].nombre}</h3>
@@ -260,7 +262,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
             {/* Bronze #3 */}
             {topThree[2] && (
-              <article className="podium-card podium-bronze" onClick={() => onEdit(topThree[2])}>
+              <article className="podium-card podium-bronze podium-rise-3" onClick={() => onEdit(topThree[2])}>
                 <div className="podium-medal">🥉</div>
                 <div className="podium-rank">#3</div>
                 <h3 className="podium-name">{topThree[2].nombre}</h3>
@@ -310,11 +312,16 @@ export const RankingView: React.FC<RankingViewProps> = ({
               return (
                 <article
                   key={exp.id}
-                  className={`exp-card ${isGold ? 'exp-card-gold' : ''}`}
+                  className={`exp-card stagger-in ${isGold ? 'exp-card-gold' : ''}`}
+                  style={{ '--stagger-i': Math.min(idx, 10) } as React.CSSProperties}
                 >
                   {exp.foto && (
-                    <div className="exp-photo-wrap">
+                    <div
+                      className="exp-photo-wrap exp-photo-clickable"
+                      onClick={() => setLightboxExp(exp)}
+                    >
                       <img src={exp.foto} alt={exp.nombre} loading="lazy" />
+                      <span className="exp-photo-hint">🔍 Ver foto</span>
                     </div>
                   )}
 
@@ -428,6 +435,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           </div>
         )}
       </section>
+      <PhotoLightbox experience={lightboxExp} onClose={() => setLightboxExp(null)} />
     </div>
   );
 };

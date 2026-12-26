@@ -17,6 +17,7 @@ interface ExperienceModalProps {
 const REASONS = [
   'Casual / Salida cotidiana',
   'Cita Romántica',
+  'Trekking / Cumbre',
   'Aniversario',
   'Cumpleaños',
   'Viaje / Vacaciones',

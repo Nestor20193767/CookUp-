@@ -91,10 +91,15 @@ export interface AnalyticsData {
 }
 
 export interface RecapBadge {
+  id: string;
   icon: string;
   title: string;
   desc: string;
+  group: string;
   color: string;
+  unlocked: boolean;
+  current: number;
+  target: number;
 }
 
 export interface RecapData {
@@ -106,8 +111,13 @@ export interface RecapData {
   categories_explored: number;
   top_reason: string | null;
   top_zone: string | null;
+  top_category: string | null;
+  spent_totals: Record<string, number>;
   badges: RecapBadge[];
+  locked_badges: RecapBadge[];
+  total_badges_catalog: number;
   top_items: Experience[];
+  photo_memories: Experience[];
 }
 
 export interface HealthInfo {
