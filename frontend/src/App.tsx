@@ -23,11 +23,11 @@ import type {
   ZoneOption,
 } from './types';
 import { AnalyticsView } from './components/AnalyticsView';
+import { CreationFeedback, type CreationFeedbackEvent } from './components/CreationFeedback';
 import { DoruletLogo } from './components/DoruletLogo';
 import { ExperienceModal } from './components/ExperienceModal';
 import { PinGate } from './components/PinGate';
 import { RankingView } from './components/RankingView';
-import { SaveCelebration } from './components/SaveCelebration';
 import { SettingsView } from './components/SettingsView';
 import { WrappedView } from './components/WrappedView';
 import {
@@ -132,7 +132,8 @@ export function App() {
   const [zones, setZones] = useState<ZoneOption[]>([]);
   const [currency, setCurrency] = useState<CurrencyCode>('PEN');
   const [themePref, setThemePref] = useState<ThemePreference>(() => getSavedThemePreference());
-  const [celebrationKey, setCelebrationKey] = useState(0);
+  const [creationEvent, setCreationEvent] = useState<CreationFeedbackEvent | null>(null);
+  const [highlightedExpId, setHighlightedExpId] = useState<string | null>(null);
 
   // Filters
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
@@ -180,16 +181,34 @@ export function App() {
     }, 3400);
   }, []);
 
+  // Keep latest filter params in a ref so refreshAll & bootApp NEVER change identity
+  // when the user clicks a category chip or types in search (fixes splash replay bug!)
+  const filtersRef = React.useRef({
+    category_id: selectedCategoryId,
+    min_score: minScore,
+    razon_especial: selectedReason,
+    search: searchQuery,
+    sort_by: sortBy,
+  });
+  filtersRef.current = {
+    category_id: selectedCategoryId,
+    min_score: minScore,
+    razon_especial: selectedReason,
+    search: searchQuery,
+    sort_by: sortBy,
+  };
+
   const fetchExperiences = useCallback(async () => {
+    const f = filtersRef.current;
     const items = await api.listExperiences({
-      category_id: selectedCategoryId,
-      min_score: minScore,
-      razon_especial: selectedReason,
-      search: searchQuery,
-      sort_by: sortBy,
+      category_id: f.category_id,
+      min_score: f.min_score,
+      razon_especial: f.razon_especial,
+      search: f.search,
+      sort_by: f.sort_by,
     });
     setExperiences(items);
-  }, [selectedCategoryId, minScore, selectedReason, searchQuery, sortBy]);
+  }, []);
 
   const refreshAll = useCallback(async () => {
     try {
@@ -284,19 +303,32 @@ export function App() {
     bootApp();
   }, [bootApp]);
 
-  // Refetch experiences when filters change
+  // Refetch ONLY experiences silently when filters/category change (never triggers splash!)
   useEffect(() => {
     if (splashStage !== 'done' || locked || bootFailed) return;
     const debounce = window.setTimeout(() => {
       fetchExperiences().catch((err) => {
         if (err instanceof ApiError && err.status === 401) setLocked(true);
       });
-    }, 180);
+    }, 120);
     return () => window.clearTimeout(debounce);
-  }, [splashStage, locked, bootFailed, fetchExperiences]);
+  }, [
+    splashStage,
+    locked,
+    bootFailed,
+    selectedCategoryId,
+    minScore,
+    selectedReason,
+    searchQuery,
+    sortBy,
+    fetchExperiences,
+  ]);
 
   const handleSaveExperience = async (payload: ExperiencePayload, editingId?: string) => {
     const isDoru = payload.puntaje >= 9.0;
+    const catName =
+      categories.find((c) => c.id === payload.category_id)?.name || 'Archivo';
+
     if (editingId) {
       await api.updateExperience(editingId, payload);
       notify(
@@ -304,16 +336,22 @@ export function App() {
           ? `Doru "${payload.nombre}" actualizado.`
           : `Recuerdo "${payload.nombre}" actualizado.`
       );
+      await refreshAll();
     } else {
-      await api.createExperience(payload);
-      setCelebrationKey((k) => k + 1);
-      notify(
-        isDoru
-          ? `Nuevo Doru: "${payload.nombre}" se ganó tu estrella.`
-          : `Recuerdo "${payload.nombre}" guardado en Dorulet.`
-      );
+      const created = await api.createExperience(payload);
+      await refreshAll();
+      setCreationEvent({
+        id: Date.now(),
+        kind: isDoru ? 'doru' : 'recuerdo',
+        title: payload.nombre,
+        categoryName: catName,
+        score: payload.puntaje,
+      });
+      setHighlightedExpId(created.id);
+      window.setTimeout(() => {
+        setHighlightedExpId((prev) => (prev === created.id ? null : prev));
+      }, isDoru ? 2600 : 1800);
     }
-    await refreshAll();
   };
 
   const handleChangeTheme = (next: ThemePreference) => {
@@ -594,6 +632,7 @@ export function App() {
                     setEditingExp(null);
                     setModalOpen(true);
                   }}
+                  highlightedExpId={highlightedExpId}
                 />
               )}
 
@@ -712,8 +751,11 @@ export function App() {
             </div>
           )}
 
-          {/* Golden Dorulet Celebration Micro-Animation on New Memory */}
-          <SaveCelebration triggerKey={celebrationKey} />
+          {/* Differentiated Creation Feedback: Nuevo Recuerdo (<9.0) vs Nuevo Doru (9.0-10.0) */}
+          <CreationFeedback
+            event={creationEvent}
+            onDismiss={() => setCreationEvent(null)}
+          />
         </>
       )}
     </>

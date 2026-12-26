@@ -44,6 +44,7 @@ interface RankingViewProps {
   onEdit: (exp: Experience) => void;
   onDelete: (exp: Experience) => void;
   onOpenCreate: () => void;
+  highlightedExpId?: string | null;
 }
 
 export const RankingView: React.FC<RankingViewProps> = ({
@@ -63,6 +64,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
   onEdit,
   onDelete,
   onOpenCreate,
+  highlightedExpId = null,
 }) => {
   const [showFilters, setShowFilters] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -372,13 +374,16 @@ export const RankingView: React.FC<RankingViewProps> = ({
                     .filter(Boolean)
                 : [];
               const isConfirming = confirmDeleteId === exp.id;
+              const isJustSaved = highlightedExpId === exp.id;
               const expPhotos = parsePhotos(exp.foto);
               const coverPhoto = expPhotos[0] || '';
 
               return (
                 <article
                   key={exp.id}
-                  className={`exp-card stagger-in ${isHigh ? 'exp-card-doru' : ''}`}
+                  className={`exp-card stagger-in ${isHigh ? 'exp-card-doru' : ''} ${
+                    isJustSaved ? 'exp-card-just-saved' : ''
+                  }`}
                   style={{ '--stagger-i': Math.min(idx, 10) } as React.CSSProperties}
                 >
                   {coverPhoto && (

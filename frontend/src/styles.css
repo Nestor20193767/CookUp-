@@ -4450,3 +4450,406 @@ button {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+
+/* ============================================================================
+   MOBILE HORIZONTAL OVERFLOW LOCK (Zero edge wiggle on iPhone & Android)
+   Uses overflow-x: clip so position:sticky header and position:fixed nav stay intact
+   ============================================================================ */
+html,
+body {
+  max-width: 100%;
+  width: 100%;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+
+.app-shell,
+.main-content,
+.content-container,
+.view-stack,
+.cards-section,
+.podium-section,
+.constellation-section {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.search-bar-row {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.search-input-wrap {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.search-input-wrap input {
+  min-width: 0;
+  width: 100%;
+}
+
+.chip-rail {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+
+/* ============================================================================
+   LIVE BUTTON MORPH ON SLIDER >= 9.0 ("Guardar como Doru ★")
+   ============================================================================ */
+.btn-doru-morph {
+  box-shadow: 0 8px 26px rgba(242, 184, 75, 0.42), 0 0 0 1px rgba(242, 184, 75, 0.5);
+  animation: doruBtnMorph 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes doruBtnMorph {
+  0% { transform: scale(0.95); }
+  55% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+/* Newly Saved Card Highlight Pulse in Feed */
+.exp-card-just-saved {
+  animation: justSavedGlow 1.6s ease 0.35s both;
+}
+
+@keyframes justSavedGlow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(242, 184, 75, 0.55), var(--shadow);
+  }
+  40% {
+    box-shadow: 0 0 0 4px rgba(242, 184, 75, 0.45), 0 14px 36px rgba(232, 122, 93, 0.25);
+  }
+  100% {
+    box-shadow: var(--shadow);
+  }
+}
+
+/* ============================================================================
+   1. ANIMACIÓN "NUEVO RECUERDO" (< 9.0) — Agil, no bloqueante, 850ms
+   ============================================================================ */
+.recuerdo-pill-wrap {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 115;
+  pointer-events: none;
+  animation: recuerdoPillIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.recuerdo-pill-wrap.is-exiting {
+  animation: recuerdoPillOut 0.26s ease forwards;
+}
+
+.recuerdo-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px 10px 12px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-accent);
+  box-shadow: 0 12px 32px rgba(14, 19, 32, 0.28);
+  backdrop-filter: blur(14px);
+}
+
+.recuerdo-logo-stage {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.recuerdo-ring {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  border: 1px solid #f2b84b;
+  animation: recuerdoRingPulse 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+.recuerdo-logo-anim {
+  animation: recuerdoLogoBounce 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.recuerdo-logo-anim .dorulet-back-rays {
+  transform-origin: 100px 100px;
+  animation: recuerdoRaysTurn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+.recuerdo-pill-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.recuerdo-pill-copy strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.recuerdo-pill-copy span {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+@keyframes recuerdoPillIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -16px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes recuerdoPillOut {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+@keyframes recuerdoLogoBounce {
+  0% { transform: scale(0.6); }
+  65% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes recuerdoRaysTurn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(45deg); }
+}
+
+@keyframes recuerdoRingPulse {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* ============================================================================
+   2. ANIMACIÓN "NUEVO DORU" (9.0 - 10.0) — Sello de Prestigio 2 Capas, 1600ms
+   ============================================================================ */
+.doru-celebrate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(14, 19, 32, 0.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: fadeIn 0.24s ease both;
+  cursor: pointer;
+}
+
+:root[data-theme='light'] .doru-celebrate-overlay {
+  background: rgba(255, 250, 242, 0.82);
+}
+
+.doru-celebrate-overlay.is-exiting {
+  animation: doruOverlayOut 0.28s ease forwards;
+}
+
+.doru-celebrate-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 20px;
+  max-width: 340px;
+}
+
+.doru-celebrate-overlay.is-exiting .doru-celebrate-stage {
+  animation: doruStageOut 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.doru-halo {
+  position: absolute;
+  top: -36px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(242, 184, 75, 0.26) 0%, transparent 70%);
+  pointer-events: none;
+  animation: fadeIn 0.4s ease both;
+}
+
+.doru-emblem-arena {
+  position: relative;
+  width: 140px;
+  height: 140px;
+  display: grid;
+  place-items: center;
+}
+
+.doru-wave {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 1.5px solid #f2b84b;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.doru-wave-1 {
+  animation: doruWaveExpand 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.24s forwards;
+}
+
+.doru-wave-2 {
+  border-color: #e87a5d;
+  animation: doruWaveExpand 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.36s forwards;
+}
+
+.doru-axis-spark {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  animation: doruAxisSparkFly 0.68s cubic-bezier(0.22, 1, 0.36, 1) var(--sp-delay, 220ms) forwards;
+}
+
+.doru-logo-sheen-wrap {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 26px;
+}
+
+.doru-seal-anim .dorulet-front-star {
+  transform-origin: 100px 100px;
+  animation: doruFrontPop 0.46s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.doru-seal-anim .dorulet-back-rays {
+  transform-origin: 100px 100px;
+  animation: doruBackLock 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) 0.08s both;
+}
+
+.doru-sheen-band {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    130deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.48) 50%,
+    transparent 60%
+  );
+  transform: translate3d(-120%, -120%, 0);
+  animation: doruDiagonalSheen 0.42s ease-out 0.34s forwards;
+  pointer-events: none;
+}
+
+.doru-seal-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  animation: doruCopySlideUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both;
+}
+
+.doru-score-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--gradient-brand);
+  color: var(--text-on-accent);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 800;
+  box-shadow: var(--glow-gold);
+}
+
+.doru-seal-copy h2 {
+  font-size: 1.65rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.doru-seal-copy p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+@keyframes doruFrontPop {
+  0% { transform: scale(0.3); opacity: 0; }
+  65% { transform: scale(1.16); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes doruBackLock {
+  0% { transform: rotate(-45deg) scale(0.5); opacity: 0; }
+  68% { transform: rotate(4deg) scale(1.08); opacity: 1; }
+  100% { transform: rotate(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes doruWaveExpand {
+  0% { transform: scale(0.7); opacity: 0.65; }
+  100% { transform: scale(2.15); opacity: 0; }
+}
+
+@keyframes doruAxisSparkFly {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.3) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--tx, 0px), var(--ty, -70px), 0) scale(0) rotate(90deg);
+    opacity: 0;
+  }
+}
+
+@keyframes doruDiagonalSheen {
+  from { transform: translate3d(-120%, -120%, 0); }
+  to { transform: translate3d(120%, 120%, 0); }
+}
+
+@keyframes doruCopySlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes doruOverlayOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes doruStageOut {
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(0.86); opacity: 0; }
+}

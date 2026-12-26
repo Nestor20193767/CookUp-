@@ -638,8 +638,23 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             <button type="button" className="btn-ghost" onClick={onClose}>
               Cancelar
             </button>
-            <button type="submit" className="btn-gold" disabled={saving}>
-              {saving ? 'Guardando...' : editing ? 'Guardar cambios' : 'Guardar recuerdo'}
+            <button
+              type="submit"
+              className={`btn-gold ${!editing && puntaje >= 9.0 ? 'btn-doru-morph' : ''}`}
+              disabled={saving}
+            >
+              {saving ? (
+                'Guardando...'
+              ) : editing ? (
+                'Guardar cambios'
+              ) : puntaje >= 9.0 ? (
+                <>
+                  <span>Guardar como Doru</span>
+                  <Star size={15} strokeWidth={2} fill="currentColor" />
+                </>
+              ) : (
+                'Guardar recuerdo'
+              )}
             </button>
           </div>
         </form>
