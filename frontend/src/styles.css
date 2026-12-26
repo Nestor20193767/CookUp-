@@ -4853,3 +4853,331 @@ body {
   from { transform: scale(1); opacity: 1; }
   to { transform: scale(0.86); opacity: 0; }
 }
+
+
+/* ============================================================================
+   DIFFERENTIATED DELETE FLOW: RECUERDO (< 9.0, 320ms) vs. DORU (9.0+, 550ms)
+   Smooth grid-template-rows collapse + Dimming Star + Undo Toast (Light & Dark)
+   ============================================================================ */
+
+/* Smooth Height-Collapsing Card Wrapper */
+.exp-card-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.2s ease;
+}
+
+.exp-card-slot-inner {
+  min-height: 0;
+  overflow: visible;
+}
+
+.slot-exit-recuerdo {
+  pointer-events: none;
+  animation: slotCollapse 0.18s cubic-bezier(0.4, 0, 1, 1) 0.14s forwards;
+}
+
+.slot-exit-recuerdo .exp-card-slot-inner,
+.slot-exit-doru .exp-card-slot-inner {
+  overflow: hidden;
+}
+
+.slot-exit-doru {
+  pointer-events: none;
+  animation: slotCollapse 0.21s cubic-bezier(0.22, 1, 0.36, 1) 0.34s forwards;
+}
+
+.slot-restored {
+  animation: slotExpand 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes slotCollapse {
+  from {
+    grid-template-rows: 1fr;
+    margin-bottom: 0;
+  }
+  to {
+    grid-template-rows: 0fr;
+    margin-bottom: -14px;
+  }
+}
+
+@keyframes slotExpand {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+
+/* 1. Recuerdo Exit (< 9.0): Clean 200ms slide left + fade */
+.card-exit-recuerdo {
+  animation: recuerdoCardExit 0.22s cubic-bezier(0.4, 0, 1, 1) forwards !important;
+}
+
+@keyframes recuerdoCardExit {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.97);
+  }
+}
+
+/* 2. Doru Exit (9.0 - 10.0): Dimming star (0-260ms) -> Calm dissolve (180-420ms) */
+.card-exit-doru {
+  animation: doruCardDissolve 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+
+.card-exit-doru .doru-seal-badge,
+.card-exit-doru .doru-photo-stamp {
+  animation: doruBadgeDim 0.26s ease forwards;
+}
+
+.card-exit-doru .doru-seal-badge .dorulet-logo,
+.card-exit-doru .doru-photo-stamp .dorulet-logo {
+  animation: doruStarContract 0.26s ease forwards;
+}
+
+.card-exit-doru .doru-seal-badge .dorulet-back-rays,
+.card-exit-doru .doru-photo-stamp .dorulet-back-rays {
+  transform-origin: 100px 100px;
+  animation: doruStarReverseTurn 0.26s ease forwards;
+}
+
+@keyframes doruBadgeDim {
+  from {
+    filter: saturate(1);
+    opacity: 1;
+  }
+  to {
+    filter: saturate(0);
+    opacity: 0.35;
+  }
+}
+
+@keyframes doruStarContract {
+  from { transform: scale(1); }
+  to { transform: scale(0.65); }
+}
+
+@keyframes doruStarReverseTurn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-45deg); }
+}
+
+@keyframes doruCardDissolve {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: saturate(1);
+  }
+  42% {
+    opacity: 0.82;
+    transform: scale(0.99) translateY(0);
+    filter: saturate(0.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.94) translateY(-6px);
+    filter: saturate(0);
+  }
+}
+
+/* 4 Subtle Rising Pale-Gold Sparks when releasing a Doru */
+.doru-fade-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.doru-fade-spark {
+  position: absolute;
+  opacity: 0;
+  animation: doruFadeSparkUp 0.42s ease-out 0.14s forwards;
+}
+
+.spark-pos-0 { top: 24%; left: 22%; }
+.spark-pos-1 { top: 18%; right: 24%; animation-delay: 0.18s; }
+.spark-pos-2 { top: 48%; left: 46%; animation-delay: 0.22s; }
+.spark-pos-3 { top: 32%; right: 38%; animation-delay: 0.16s; }
+
+@keyframes doruFadeSparkUp {
+  0% {
+    opacity: 0.52;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.5);
+  }
+}
+
+/* Undo Restoration Relight Pulse */
+.card-restored .doru-seal-badge .dorulet-logo,
+.card-restored .doru-photo-stamp .dorulet-logo {
+  animation: doruRelight 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes doruRelight {
+  0% { transform: scale(0.7); filter: saturate(0); }
+  60% { transform: scale(1.12); filter: saturate(1.2); }
+  100% { transform: scale(1); filter: saturate(1); }
+}
+
+/* Compact Doru Delete Confirmation Bottom Sheet */
+.delete-sheet-backdrop {
+  z-index: 95;
+}
+
+.doru-delete-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  padding: 10px 22px calc(24px + env(safe-area-inset-bottom));
+  text-align: center;
+  box-shadow: var(--shadow);
+  animation: slideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.delete-sheet-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+.doru-delete-mark {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 12px;
+}
+
+.doru-dimmed-logo {
+  opacity: 0.7;
+  filter: saturate(0.45);
+}
+
+.doru-delete-sheet h3 {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.doru-delete-sheet p {
+  margin: 8px 0 20px;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.doru-delete-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn-delete-subtle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #d9534f;
+  background: transparent;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.btn-delete-subtle:hover {
+  background: rgba(217, 83, 79, 0.08);
+}
+
+.btn-delete-subtle:active {
+  transform: scale(0.97);
+}
+
+.modal-delete-link {
+  margin-top: 2px;
+  font-size: 0.84rem;
+}
+
+.action-delete-trigger:hover {
+  color: #d9534f;
+}
+
+/* Undo Toast Floating above Mobile Tab Bar */
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 260px;
+  max-width: 92vw;
+  padding: 11px 16px;
+  border-radius: 999px;
+  background: #161e31;
+  border: 1px solid rgba(248, 250, 252, 0.14);
+  color: #f8fafc;
+  font-size: 0.86rem;
+  font-weight: 600;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+  animation: toastSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.undo-toast-doru {
+  border-color: rgba(242, 184, 75, 0.42);
+}
+
+.undo-toast-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.undo-doru-star {
+  color: #94a3b8;
+  opacity: 0.85;
+}
+
+.undo-toast-btn {
+  color: #f2b84b;
+  font-weight: 800;
+  font-size: 0.86rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.undo-toast-btn:active {
+  transform: scale(0.94);
+}
+
+@media (min-width: 720px) {
+  .doru-delete-sheet {
+    border-radius: 24px;
+    padding-bottom: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .undo-toast {
+    bottom: 28px;
+  }
+}

@@ -30,6 +30,7 @@ interface ExperienceModalProps {
   editing: Experience | null;
   onClose: () => void;
   onSave: (payload: ExperiencePayload, editingId?: string) => Promise<void>;
+  onDelete?: (exp: Experience) => void;
   onQuickCreateCategory: (name: string) => Promise<Category | null>;
 }
 
@@ -66,6 +67,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   editing,
   onClose,
   onSave,
+  onDelete,
   onQuickCreateCategory,
 }) => {
   const today = new Date().toISOString().slice(0, 10);
@@ -657,6 +659,19 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
               )}
             </button>
           </div>
+
+          {editing && onDelete && (
+            <button
+              type="button"
+              className="btn-delete-subtle modal-delete-link"
+              onClick={() => onDelete(editing)}
+            >
+              <Trash2 size={14} strokeWidth={1.75} />
+              <span>
+                {editing.puntaje >= 9.0 ? 'Eliminar este Doru' : 'Eliminar este recuerdo'}
+              </span>
+            </button>
+          )}
         </form>
       </div>
     </div>

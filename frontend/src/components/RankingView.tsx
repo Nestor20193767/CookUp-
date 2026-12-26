@@ -45,6 +45,8 @@ interface RankingViewProps {
   onDelete: (exp: Experience) => void;
   onOpenCreate: () => void;
   highlightedExpId?: string | null;
+  exitingMap?: Record<string, 'recuerdo' | 'doru'>;
+  restoredExpId?: string | null;
 }
 
 export const RankingView: React.FC<RankingViewProps> = ({
@@ -65,9 +67,10 @@ export const RankingView: React.FC<RankingViewProps> = ({
   onDelete,
   onOpenCreate,
   highlightedExpId = null,
+  exitingMap = {},
+  restoredExpId = null,
 }) => {
   const [showFilters, setShowFilters] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
 
   const reasons = useMemo(() => {
@@ -373,158 +376,177 @@ export const RankingView: React.FC<RankingViewProps> = ({
                     .map((t) => t.trim())
                     .filter(Boolean)
                 : [];
-              const isConfirming = confirmDeleteId === exp.id;
+              const exitingKind = exitingMap[exp.id];
               const isJustSaved = highlightedExpId === exp.id;
+              const isRestored = restoredExpId === exp.id;
               const expPhotos = parsePhotos(exp.foto);
               const coverPhoto = expPhotos[0] || '';
 
               return (
-                <article
+                <div
                   key={exp.id}
-                  className={`exp-card stagger-in ${isHigh ? 'exp-card-doru' : ''} ${
-                    isJustSaved ? 'exp-card-just-saved' : ''
-                  }`}
-                  style={{ '--stagger-i': Math.min(idx, 10) } as React.CSSProperties}
+                  className={`exp-card-slot ${
+                    exitingKind === 'recuerdo'
+                      ? 'slot-exit-recuerdo'
+                      : exitingKind === 'doru'
+                      ? 'slot-exit-doru'
+                      : ''
+                  } ${isRestored ? 'slot-restored' : ''}`}
                 >
-                  {coverPhoto && (
-                    <div
-                      className="exp-photo-wrap exp-photo-clickable"
-                      onClick={() => setLightboxExp(exp)}
+                  <div className="exp-card-slot-inner">
+                    <article
+                      className={`exp-card stagger-in ${isHigh ? 'exp-card-doru' : ''} ${
+                        isJustSaved ? 'exp-card-just-saved' : ''
+                      } ${
+                        exitingKind === 'recuerdo'
+                          ? 'card-exit-recuerdo'
+                          : exitingKind === 'doru'
+                          ? 'card-exit-doru'
+                          : ''
+                      } ${isRestored ? 'card-restored' : ''}`}
+                      style={{ '--stagger-i': Math.min(idx, 10) } as React.CSSProperties}
                     >
-                      <img src={coverPhoto} alt={exp.nombre} loading="lazy" />
-                      {isHigh && (
-                        <span className="doru-photo-stamp">
-                          <DoruletLogo size={14} mode="static" /> Doru
-                        </span>
-                      )}
-                      {expPhotos.length > 1 && (
-                        <span className="photo-count-badge tabular">
-                          <Images size={12} strokeWidth={1.75} /> {expPhotos.length} fotos
-                        </span>
-                      )}
-                      <span className="exp-photo-hint">
-                        <Expand size={12} strokeWidth={1.75} /> Ver galería
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="exp-card-body">
-                    <div className="exp-header">
-                      <div className="exp-title-block">
-                        <span className="exp-rank tabular">#{idx + 1}</span>
-                        <h3>{exp.nombre}</h3>
-                      </div>
-                      <div className="exp-header-right">
-                        {isHigh && !coverPhoto && (
-                          <span className="doru-seal-badge">
-                            <DoruletLogo size={13} mode="static" /> Doru
-                          </span>
-                        )}
-                        <div className={`score-pill tabular ${isHigh ? 'score-pill-high' : ''}`}>
-                          <Star size={13} strokeWidth={1.75} fill="currentColor" />
-                          <span>{exp.puntaje.toFixed(1)}</span>
+                      {/* 4 subtle fading SVG sparks when dimming/releasing a Doru */}
+                      {exitingKind === 'doru' && (
+                        <div className="doru-fade-sparks" aria-hidden="true">
+                          {[0, 1, 2, 3].map((n) => (
+                            <svg
+                              key={n}
+                              className={`doru-fade-spark spark-pos-${n}`}
+                              viewBox="0 0 12 12"
+                              width="8"
+                              height="8"
+                            >
+                              <path
+                                d="M6 0 L7.6 4.4 L12 6 L7.6 7.6 L6 12 L4.4 7.6 L0 6 L4.4 4.4 Z"
+                                fill="#D6C29F"
+                              />
+                            </svg>
+                          ))}
                         </div>
-                      </div>
-                    </div>
+                      )}
 
-                    {exp.direccion && (
-                      <div className="exp-address">
-                        <MapPin size={14} strokeWidth={1.75} />
-                        <span>{exp.direccion}</span>
-                      </div>
-                    )}
-
-                    <div className="exp-badges">
-                      <span className="pill pill-cat">
-                        <AppIcon name={exp.category_icon} size={12} /> {exp.categoria}
-                      </span>
-                      <span className="pill pill-date tabular">
-                        <Calendar size={12} strokeWidth={1.75} /> {exp.fecha}
-                      </span>
-                      {exp.razon_especial && (
-                        <span className="pill pill-occasion">
-                          <Sparkles size={12} strokeWidth={1.75} /> {exp.razon_especial}
-                        </span>
-                      )}
-                      {exp.compania && (
-                        <span className="pill pill-company">
-                          <Users size={12} strokeWidth={1.75} />{' '}
-                          {exp.compania === 'Solo' && exp.quien_fue
-                            ? `Solo • ${exp.quien_fue}`
-                            : exp.compania}
-                        </span>
-                      )}
-                      {exp.monto != null && (
-                        <span className="pill pill-cost tabular">
-                          <Coins size={12} strokeWidth={1.75} /> {exp.moneda === 'USD' ? '$' : 'S/'}{' '}
-                          {exp.monto.toFixed(2)}
-                        </span>
-                      )}
-                      {exp.rango_costo && (
-                        <span className="pill pill-cost">{exp.rango_costo}</span>
-                      )}
-                      {exp.volveria && (
-                        <span className="pill pill-return">
-                          <Repeat size={11} strokeWidth={1.75} /> {exp.volveria}
-                        </span>
-                      )}
-                    </div>
-
-                    {exp.comentarios && (
-                      <blockquote className="exp-comment">“{exp.comentarios}”</blockquote>
-                    )}
-
-                    {tags.length > 0 && (
-                      <div className="exp-tags">
-                        {tags.map((t) => (
-                          <span key={t} className="tag-chip">
-                            #{t}
+                      {coverPhoto && (
+                        <div
+                          className="exp-photo-wrap exp-photo-clickable"
+                          onClick={() => setLightboxExp(exp)}
+                        >
+                          <img src={coverPhoto} alt={exp.nombre} loading="lazy" />
+                          {isHigh && (
+                            <span className="doru-photo-stamp">
+                              <DoruletLogo size={14} mode="static" /> Doru
+                            </span>
+                          )}
+                          {expPhotos.length > 1 && (
+                            <span className="photo-count-badge tabular">
+                              <Images size={12} strokeWidth={1.75} /> {expPhotos.length} fotos
+                            </span>
+                          )}
+                          <span className="exp-photo-hint">
+                            <Expand size={12} strokeWidth={1.75} /> Ver galería
                           </span>
-                        ))}
-                      </div>
-                    )}
+                        </div>
+                      )}
 
-                    <div className="exp-actions">
-                      <button
-                        type="button"
-                        className="action-btn"
-                        onClick={() => onEdit(exp)}
-                      >
-                        <Edit3 size={14} strokeWidth={1.75} /> Editar
-                      </button>
+                      <div className="exp-card-body">
+                        <div className="exp-header">
+                          <div className="exp-title-block">
+                            <span className="exp-rank tabular">#{idx + 1}</span>
+                            <h3>{exp.nombre}</h3>
+                          </div>
+                          <div className="exp-header-right">
+                            {isHigh && !coverPhoto && (
+                              <span className="doru-seal-badge">
+                                <DoruletLogo size={13} mode="static" /> Doru
+                              </span>
+                            )}
+                            <div className={`score-pill tabular ${isHigh ? 'score-pill-high' : ''}`}>
+                              <Star size={13} strokeWidth={1.75} fill="currentColor" />
+                              <span>{exp.puntaje.toFixed(1)}</span>
+                            </div>
+                          </div>
+                        </div>
 
-                      {isConfirming ? (
-                        <div className="confirm-delete-row">
-                          <button
-                            type="button"
-                            className="action-btn action-danger"
-                            onClick={() => {
-                              setConfirmDeleteId(null);
-                              onDelete(exp);
-                            }}
-                          >
-                            Confirmar
-                          </button>
+                        {exp.direccion && (
+                          <div className="exp-address">
+                            <MapPin size={14} strokeWidth={1.75} />
+                            <span>{exp.direccion}</span>
+                          </div>
+                        )}
+
+                        <div className="exp-badges">
+                          <span className="pill pill-cat">
+                            <AppIcon name={exp.category_icon} size={12} /> {exp.categoria}
+                          </span>
+                          <span className="pill pill-date tabular">
+                            <Calendar size={12} strokeWidth={1.75} /> {exp.fecha}
+                          </span>
+                          {exp.razon_especial && (
+                            <span className="pill pill-occasion">
+                              <Sparkles size={12} strokeWidth={1.75} /> {exp.razon_especial}
+                            </span>
+                          )}
+                          {exp.compania && (
+                            <span className="pill pill-company">
+                              <Users size={12} strokeWidth={1.75} />{' '}
+                              {exp.compania === 'Solo' && exp.quien_fue
+                                ? `Solo • ${exp.quien_fue}`
+                                : exp.compania}
+                            </span>
+                          )}
+                          {exp.monto != null && (
+                            <span className="pill pill-cost tabular">
+                              <Coins size={12} strokeWidth={1.75} /> {exp.moneda === 'USD' ? '$' : 'S/'}{' '}
+                              {exp.monto.toFixed(2)}
+                            </span>
+                          )}
+                          {exp.rango_costo && (
+                            <span className="pill pill-cost">{exp.rango_costo}</span>
+                          )}
+                          {exp.volveria && (
+                            <span className="pill pill-return">
+                              <Repeat size={11} strokeWidth={1.75} /> {exp.volveria}
+                            </span>
+                          )}
+                        </div>
+
+                        {exp.comentarios && (
+                          <blockquote className="exp-comment">“{exp.comentarios}”</blockquote>
+                        )}
+
+                        {tags.length > 0 && (
+                          <div className="exp-tags">
+                            {tags.map((t) => (
+                              <span key={t} className="tag-chip">
+                                #{t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="exp-actions">
                           <button
                             type="button"
                             className="action-btn"
-                            onClick={() => setConfirmDeleteId(null)}
+                            onClick={() => onEdit(exp)}
+                            disabled={!!exitingKind}
                           >
-                            Cancelar
+                            <Edit3 size={14} strokeWidth={1.75} /> Editar
+                          </button>
+
+                          <button
+                            type="button"
+                            className="action-btn action-muted action-delete-trigger"
+                            onClick={() => onDelete(exp)}
+                            disabled={!!exitingKind}
+                          >
+                            <Trash2 size={14} strokeWidth={1.75} /> Eliminar
                           </button>
                         </div>
-                      ) : (
-                        <button
-                          type="button"
-                          className="action-btn action-muted"
-                          onClick={() => setConfirmDeleteId(exp.id)}
-                        >
-                          <Trash2 size={14} strokeWidth={1.75} /> Eliminar
-                        </button>
-                      )}
-                    </div>
+                      </div>
+                    </article>
                   </div>
-                </article>
+                </div>
               );
             })}
           </div>

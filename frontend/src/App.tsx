@@ -24,6 +24,7 @@ import type {
 } from './types';
 import { AnalyticsView } from './components/AnalyticsView';
 import { CreationFeedback, type CreationFeedbackEvent } from './components/CreationFeedback';
+import { DoruDeleteSheet } from './components/DoruDeleteSheet';
 import { DoruletLogo } from './components/DoruletLogo';
 import { ExperienceModal } from './components/ExperienceModal';
 import { PinGate } from './components/PinGate';
@@ -134,6 +135,18 @@ export function App() {
   const [themePref, setThemePref] = useState<ThemePreference>(() => getSavedThemePreference());
   const [creationEvent, setCreationEvent] = useState<CreationFeedbackEvent | null>(null);
   const [highlightedExpId, setHighlightedExpId] = useState<string | null>(null);
+
+  // Optimistic Delete + Undo ("Deshacer") State (zero flicker, real DELETE after toast expires)
+  const [doruToConfirm, setDoruToConfirm] = useState<Experience | null>(null);
+  const [exitingMap, setExitingMap] = useState<Record<string, 'recuerdo' | 'doru'>>({});
+  const [hiddenDeletedIds, setHiddenDeletedIds] = useState<Record<string, boolean>>({});
+  const [restoredExpId, setRestoredExpId] = useState<string | null>(null);
+  const [undoToast, setUndoToast] = useState<{
+    exp: Experience;
+    kind: 'recuerdo' | 'doru';
+  } | null>(null);
+  const pendingDeleteTimerRef = React.useRef<number | null>(null);
+  const pendingDeleteExpRef = React.useRef<Experience | null>(null);
 
   // Filters
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
@@ -366,15 +379,122 @@ export function App() {
     notify(labels[next]);
   };
 
-  const handleDeleteExperience = async (exp: Experience) => {
-    try {
-      await api.deleteExperience(exp.id);
-      await refreshAll();
-      notify(`"${exp.nombre}" eliminado.`);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Error al eliminar', 'error');
+  const commitPendingDeleteNow = useCallback(async () => {
+    if (pendingDeleteTimerRef.current !== null) {
+      window.clearTimeout(pendingDeleteTimerRef.current);
+      pendingDeleteTimerRef.current = null;
     }
-  };
+    const target = pendingDeleteExpRef.current;
+    pendingDeleteExpRef.current = null;
+    if (!target) return;
+
+    try {
+      await api.deleteExperience(target.id);
+      await refreshAll();
+    } catch (err) {
+      // If deletion failed on server, restore it visibly and notify
+      setHiddenDeletedIds((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+      notify(err instanceof Error ? err.message : 'No se pudo eliminar', 'error');
+    } finally {
+      setHiddenDeletedIds((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+    }
+  }, [notify, refreshAll]);
+
+  // Flush any pending delete if the user closes the tab before Undo expires
+  useEffect(() => {
+    const onUnload = () => {
+      if (pendingDeleteExpRef.current) {
+        api.deleteExperience(pendingDeleteExpRef.current.id).catch(() => {});
+      }
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, []);
+
+  const executeAnimatedDelete = useCallback(
+    (exp: Experience) => {
+      // If another item was waiting in Undo, commit it first cleanly
+      if (pendingDeleteExpRef.current && pendingDeleteExpRef.current.id !== exp.id) {
+        commitPendingDeleteNow();
+      }
+
+      const kind: 'recuerdo' | 'doru' = exp.puntaje >= 9.0 ? 'doru' : 'recuerdo';
+      const animDuration = kind === 'doru' ? 560 : 330;
+      const undoDuration = kind === 'doru' ? 5000 : 3500;
+
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(kind === 'doru' ? 12 : 10);
+        }
+      } catch {
+        // ignore
+      }
+
+      // 1. Trigger exit choreography (slide+collapse for Recuerdo, dim-star+dissolve+collapse for Doru)
+      setExitingMap((prev) => ({ ...prev, [exp.id]: kind }));
+
+      // 2. Once exit animation completes, hide optimistically & show Undo toast
+      window.setTimeout(() => {
+        setExitingMap((prev) => {
+          const next = { ...prev };
+          delete next[exp.id];
+          return next;
+        });
+        setHiddenDeletedIds((prev) => ({ ...prev, [exp.id]: true }));
+        pendingDeleteExpRef.current = exp;
+        setUndoToast({ exp, kind });
+
+        pendingDeleteTimerRef.current = window.setTimeout(() => {
+          setUndoToast(null);
+          commitPendingDeleteNow();
+        }, undoDuration);
+      }, animDuration);
+    },
+    [commitPendingDeleteNow]
+  );
+
+  const handleRequestDeleteExperience = useCallback(
+    (exp: Experience) => {
+      if (exp.puntaje >= 9.0) {
+        // Doru requires intentional friction via compact bottom sheet
+        setDoruToConfirm(exp);
+      } else {
+        // Regular Recuerdo deletes directly (safety is in the 3.5s Undo toast)
+        executeAnimatedDelete(exp);
+      }
+    },
+    [executeAnimatedDelete]
+  );
+
+  const handleUndoDelete = useCallback(() => {
+    if (pendingDeleteTimerRef.current !== null) {
+      window.clearTimeout(pendingDeleteTimerRef.current);
+      pendingDeleteTimerRef.current = null;
+    }
+    const target = pendingDeleteExpRef.current;
+    pendingDeleteExpRef.current = null;
+    setUndoToast(null);
+
+    if (target) {
+      setHiddenDeletedIds((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+      setRestoredExpId(target.id);
+      window.setTimeout(() => {
+        setRestoredExpId((prev) => (prev === target.id ? null : prev));
+      }, 950);
+    }
+  }, []);
 
   const handleQuickCreateCategory = async (name: string): Promise<Category | null> => {
     try {
@@ -421,10 +541,29 @@ export function App() {
     );
   }
 
+  const visibleExperiences = React.useMemo(
+    () => experiences.filter((e) => !hiddenDeletedIds[e.id]),
+    [experiences, hiddenDeletedIds]
+  );
+
+  const hiddenCount = experiences.length - visibleExperiences.length;
+  const hiddenDorusCount = experiences.filter(
+    (e) => hiddenDeletedIds[e.id] && e.puntaje >= 9.0
+  ).length;
+
   const currentTip = LOADING_TIPS[tipIndex];
   const TipIcon = currentTip.icon;
-  const totalMemories = analytics?.summary.total ?? 0;
-  const totalDorus = analytics?.summary.dorus_count ?? 0;
+  const totalMemories = Math.max(0, (analytics?.summary.total ?? 0) - hiddenCount);
+  const totalDorus = Math.max(0, (analytics?.summary.dorus_count ?? 0) - hiddenDorusCount);
+  const adjustedSummary = React.useMemo(() => {
+    if (!analytics?.summary) return null;
+    if (hiddenCount === 0) return analytics.summary;
+    return {
+      ...analytics.summary,
+      total: totalMemories,
+      dorus_count: totalDorus,
+    };
+  }, [analytics?.summary, hiddenCount, totalMemories, totalDorus]);
   const isSplashLaunching = splashStage === 'launching' || splashStage === 'fading';
   const isAppVisible = splashStage === 'fading' || splashStage === 'done';
 
@@ -611,8 +750,8 @@ export function App() {
               {activeTab === 'ranking' && (
                 <RankingView
                   categories={categories}
-                  experiences={experiences}
-                  summary={analytics?.summary ?? null}
+                  experiences={visibleExperiences}
+                  summary={adjustedSummary}
                   selectedCategoryId={selectedCategoryId}
                   onSelectCategory={setSelectedCategoryId}
                   searchQuery={searchQuery}
@@ -627,12 +766,14 @@ export function App() {
                     setEditingExp(exp);
                     setModalOpen(true);
                   }}
-                  onDelete={handleDeleteExperience}
+                  onDelete={handleRequestDeleteExperience}
                   onOpenCreate={() => {
                     setEditingExp(null);
                     setModalOpen(true);
                   }}
                   highlightedExpId={highlightedExpId}
+                  exitingMap={exitingMap}
+                  restoredExpId={restoredExpId}
                 />
               )}
 
@@ -741,11 +882,47 @@ export function App() {
               setEditingExp(null);
             }}
             onSave={handleSaveExperience}
+            onDelete={(exp) => {
+              setModalOpen(false);
+              setEditingExp(null);
+              handleRequestDeleteExperience(exp);
+            }}
             onQuickCreateCategory={handleQuickCreateCategory}
           />
 
+          {/* Compact Bottom Sheet Confirmation for Deleting a Doru (9.0 - 10.0) */}
+          <DoruDeleteSheet
+            experience={doruToConfirm}
+            onKeep={() => setDoruToConfirm(null)}
+            onConfirmDelete={(exp) => {
+              setDoruToConfirm(null);
+              executeAnimatedDelete(exp);
+            }}
+          />
+
+          {/* Undo Delete Toast (3.5s for Recuerdo, 5s for Doru) */}
+          {undoToast && (
+            <div
+              className={`undo-toast ${undoToast.kind === 'doru' ? 'undo-toast-doru' : ''}`}
+              role="status"
+              aria-live="polite"
+            >
+              <div className="undo-toast-left">
+                {undoToast.kind === 'doru' && (
+                  <Star size={16} strokeWidth={1.75} className="undo-doru-star" />
+                )}
+                <span>
+                  {undoToast.kind === 'doru' ? 'Doru eliminado' : 'Recuerdo eliminado'}
+                </span>
+              </div>
+              <button type="button" className="undo-toast-btn" onClick={handleUndoDelete}>
+                Deshacer
+              </button>
+            </div>
+          )}
+
           {/* Toast Notification */}
-          {toast && (
+          {toast && !undoToast && (
             <div className={`toast-pill ${toast.type === 'error' ? 'toast-error' : ''}`}>
               {toast.msg}
             </div>
