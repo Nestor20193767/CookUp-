@@ -61,8 +61,18 @@ function formatPeriodLabel(mode: 'monthly' | 'annual', period: string | null): s
   return `${MONTH_NAMES[m] || m} ${y}`;
 }
 
-export const WrappedView: React.FC = () => {
-  const [mode, setMode] = useState<'monthly' | 'annual'>('monthly');
+interface WrappedViewProps {
+  initialMode?: 'monthly' | 'annual';
+  autoStartStory?: boolean;
+  onStoryAutoStarted?: () => void;
+}
+
+export const WrappedView: React.FC<WrappedViewProps> = ({
+  initialMode = 'monthly',
+  autoStartStory = false,
+  onStoryAutoStarted,
+}) => {
+  const [mode, setMode] = useState<'monthly' | 'annual'>(initialMode);
   const [period, setPeriod] = useState<string | undefined>(undefined);
   const [recap, setRecap] = useState<RecapData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,6 +93,20 @@ export const WrappedView: React.FC = () => {
   const [storyOpen, setStoryOpen] = useState(false);
   const [storySlide, setStorySlide] = useState(0);
   const [storyPaused, setStoryPaused] = useState(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setPeriod(undefined);
+  }, [initialMode]);
+
+  useEffect(() => {
+    if (autoStartStory && !loading && recap && recap.total > 0) {
+      setStorySlide(0);
+      setStoryPaused(false);
+      setStoryOpen(true);
+      onStoryAutoStarted?.();
+    }
+  }, [autoStartStory, loading, recap, onStoryAutoStarted]);
 
   useEffect(() => {
     let active = true;

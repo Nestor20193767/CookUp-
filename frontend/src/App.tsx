@@ -19,6 +19,54 @@ import { WrappedView } from './components/WrappedView';
 
 type TabKey = 'ranking' | 'analytics' | 'wrapped' | 'settings';
 
+interface SpecialWrapEvent {
+  kind: 'annual' | 'monthly';
+  storageKey: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  cta: string;
+}
+
+const ES_MONTHS = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+
+function getTodaySpecialWrap(): SpecialWrapEvent | null {
+  const now = new Date();
+  const year = now.getFullYear();
+  const monthIdx = now.getMonth(); // 0-11
+  const day = now.getDate();
+  const lastDayOfMonth = new Date(year, monthIdx + 1, 0).getDate();
+
+  if (monthIdx === 11 && day === 31) {
+    return {
+      kind: 'annual',
+      storageKey: `cookup_seen_wrap_annual_${year}`,
+      badge: `🎆 31 DE DICIEMBRE • CIERRE ${year}`,
+      title: `¡Tu CookUp Wrapped Anual ${year} ya está listo!`,
+      subtitle: 'Revivan sus mejores momentos, cartas de fotos, cumbres y logros de todo el año.',
+      cta: 'Ver Wrapped Anual',
+    };
+  }
+
+  if (day === lastDayOfMonth) {
+    const ym = `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
+    const monthName = ES_MONTHS[monthIdx];
+    return {
+      kind: 'monthly',
+      storageKey: `cookup_seen_wrap_monthly_${ym}`,
+      badge: `✨ CIERRE DE ${monthName.toUpperCase()}`,
+      title: `¡Llegó el último día de ${monthName}!`,
+      subtitle: 'Su CookUp Wrapped Mensual está listo con sus fotos, podio y medallas del mes.',
+      cta: 'Ver Wrapped del Mes',
+    };
+  }
+
+  return null;
+}
+
 const LOADING_TIPS = [
   {
     emoji: '✨',
@@ -76,6 +124,18 @@ export function App() {
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExp, setEditingExp] = useState<Experience | null>(null);
+
+  // Automatic Month-End & Dec-31 Wrapped Celebration
+  const [specialWrap, setSpecialWrap] = useState<SpecialWrapEvent | null>(null);
+  const [wrappedMode, setWrappedMode] = useState<'monthly' | 'annual'>('monthly');
+  const [autoLaunchStory, setAutoLaunchStory] = useState(false);
+
+  useEffect(() => {
+    const evt = getTodaySpecialWrap();
+    if (evt && !localStorage.getItem(evt.storageKey)) {
+      setSpecialWrap(evt);
+    }
+  }, []);
 
   // Toast
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
@@ -358,6 +418,46 @@ export function App() {
         </header>
 
         <div key={activeTab} className="content-container view-transition">
+          {/* Automatic Celebration Banner on Last Day of Month & Dec 31 */}
+          {specialWrap && activeTab !== 'wrapped' && (analytics?.summary.total ?? 0) > 0 && (
+            <section
+              className={`wrap-auto-banner ${
+                specialWrap.kind === 'annual' ? 'wrap-auto-annual' : ''
+              }`}
+            >
+              <div className="wrap-auto-text">
+                <span className="wrap-auto-badge">{specialWrap.badge}</span>
+                <h3>{specialWrap.title}</h3>
+                <p>{specialWrap.subtitle}</p>
+              </div>
+              <div className="wrap-auto-actions">
+                <button
+                  type="button"
+                  className="btn-gold btn-sm"
+                  onClick={() => {
+                    localStorage.setItem(specialWrap.storageKey, '1');
+                    setWrappedMode(specialWrap.kind);
+                    setAutoLaunchStory(true);
+                    setSpecialWrap(null);
+                    setActiveTab('wrapped');
+                  }}
+                >
+                  ▶ {specialWrap.cta}
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost btn-sm"
+                  onClick={() => {
+                    localStorage.setItem(specialWrap.storageKey, '1');
+                    setSpecialWrap(null);
+                  }}
+                >
+                  Después
+                </button>
+              </div>
+            </section>
+          )}
+
           {activeTab === 'ranking' && (
             <RankingView
               categories={categories}
@@ -387,7 +487,13 @@ export function App() {
 
           {activeTab === 'analytics' && <AnalyticsView data={analytics} />}
 
-          {activeTab === 'wrapped' && <WrappedView />}
+          {activeTab === 'wrapped' && (
+            <WrappedView
+              initialMode={wrappedMode}
+              autoStartStory={autoLaunchStory}
+              onStoryAutoStarted={() => setAutoLaunchStory(false)}
+            />
+          )}
 
           {activeTab === 'settings' && (
             <SettingsView
