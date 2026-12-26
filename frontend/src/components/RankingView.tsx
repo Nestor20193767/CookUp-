@@ -385,6 +385,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
               return (
                 <div
                   key={exp.id}
+                  data-exp-id={exp.id}
                   className={`exp-card-slot ${
                     exitingKind === 'recuerdo'
                       ? 'slot-exit-recuerdo'
@@ -395,34 +396,43 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 >
                   <div className="exp-card-slot-inner">
                     <article
-                      className={`exp-card stagger-in ${isHigh ? 'exp-card-doru' : ''} ${
-                        isJustSaved ? 'exp-card-just-saved' : ''
-                      } ${
+                      className={`exp-card ${!exitingKind && !isRestored ? 'stagger-in' : ''} ${
+                        isHigh ? 'exp-card-doru' : ''
+                      } ${isJustSaved ? 'exp-card-just-saved' : ''} ${
                         exitingKind === 'recuerdo'
                           ? 'card-exit-recuerdo'
                           : exitingKind === 'doru'
                           ? 'card-exit-doru'
                           : ''
                       } ${isRestored ? 'card-restored' : ''}`}
-                      style={{ '--stagger-i': Math.min(idx, 10) } as React.CSSProperties}
+                      style={
+                        !exitingKind && !isRestored
+                          ? ({ '--stagger-i': Math.min(idx, 10) } as React.CSSProperties)
+                          : undefined
+                      }
                     >
-                      {/* 4 subtle fading SVG sparks when dimming/releasing a Doru */}
+                      {/* Centered Dimming Doru Star + 4 Rising Pale-Gold Sparks when releasing a Doru */}
                       {exitingKind === 'doru' && (
-                        <div className="doru-fade-sparks" aria-hidden="true">
-                          {[0, 1, 2, 3].map((n) => (
-                            <svg
-                              key={n}
-                              className={`doru-fade-spark spark-pos-${n}`}
-                              viewBox="0 0 12 12"
-                              width="8"
-                              height="8"
-                            >
-                              <path
-                                d="M6 0 L7.6 4.4 L12 6 L7.6 7.6 L6 12 L4.4 7.6 L0 6 L4.4 4.4 Z"
-                                fill="#D6C29F"
-                              />
-                            </svg>
-                          ))}
+                        <div className="doru-exit-veil" aria-hidden="true">
+                          <div className="doru-exit-star-wrap">
+                            <DoruletLogo size={58} mode="static" className="doru-exit-star-svg" />
+                          </div>
+                          <div className="doru-fade-sparks">
+                            {[0, 1, 2, 3].map((n) => (
+                              <svg
+                                key={n}
+                                className={`doru-fade-spark spark-pos-${n}`}
+                                viewBox="0 0 12 12"
+                                width="11"
+                                height="11"
+                              >
+                                <path
+                                  d="M6 0 L7.6 4.4 L12 6 L7.6 7.6 L6 12 L4.4 7.6 L0 6 L4.4 4.4 Z"
+                                  fill="currentColor"
+                                />
+                              </svg>
+                            ))}
+                          </div>
                         </div>
                       )}
 

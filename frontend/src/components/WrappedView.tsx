@@ -438,15 +438,22 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             </div>
 
             <div className="wrapped-big-stat tabular">
-              {animatedTotal} recuerdos · {animatedDorus} {recap.dorus_count === 1 ? 'Doru' : 'Dorus'}
+              {animatedTotal} {recap.total === 1 ? 'recuerdo' : 'recuerdos'} · {animatedDorus}{' '}
+              {recap.dorus_count === 1 ? 'Doru' : 'Dorus'}
             </div>
 
             <p className="wrapped-contrast-line">
               En {mode === 'annual' ? periodTitle : periodTitle.toLowerCase()} guardaron{' '}
-              <strong>{recap.total} recuerdos</strong>…{' '}
+              <strong>
+                {recap.total} {recap.total === 1 ? 'recuerdo' : 'recuerdos'}
+              </strong>
+              …{' '}
               {recap.dorus_count > 0 ? (
                 <>
-                  y <strong>{recap.dorus_count}</strong> se ganaron la estrella de Doru.
+                  y <strong>{recap.dorus_count}</strong>{' '}
+                  {recap.dorus_count === 1
+                    ? 'se ganó la estrella de Doru.'
+                    : 'se ganaron la estrella de Doru.'}
                 </>
               ) : (
                 <>aún esperan su primer Doru (9.0+).</>
@@ -455,7 +462,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
             {/* Exigencia Personality Pill */}
             <div className="exigencia-card">
-              <div className="exigencia-pct tabular">{recap.exigencia.ratio_pct}%</div>
+              <div className="exigencia-pct tabular">
+                <span>{recap.exigencia.ratio_pct}%</span>
+              </div>
               <div className="exigencia-copy">
                 <span className="exigencia-kicker">ÍNDICE DE EXIGENCIA</span>
                 <strong>{recap.exigencia.label}</strong>
@@ -468,7 +477,8 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                 <Star size={13} strokeWidth={1.75} className="accent-icon" /> Promedio {animatedAvg} / 10
               </span>
               <span className="w-stat-pill tabular">
-                <Tag size={13} strokeWidth={1.75} className="indigo-icon" /> {recap.categories_explored} categoría(s)
+                <Tag size={13} strokeWidth={1.75} className="indigo-icon" /> {recap.categories_explored}{' '}
+                {recap.categories_explored === 1 ? 'categoría' : 'categorías'}
               </span>
               {recap.top_reason && (
                 <span className="w-stat-pill">
@@ -488,7 +498,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             </div>
           </section>
 
-          {/* 2. Tu Constelación de Dorus (3D Collectible Flip Cards) */}
+          {/* 2. Tu Constelación de Dorus (Interactive 3D Tilt + Flip Collector Cards, 100% GPU CSS) */}
           {doruItems.length > 0 && (
             <section className="constellation-section">
               <div className="section-heading">
@@ -498,7 +508,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     Tu Constelación de Dorus ({doruItems.length})
                   </h2>
                   <p className="muted-sub">
-                    Toca cualquier carta para voltearla y revelar la foto, la zona y su razón especial
+                    Cartas coleccionables en 3D — inclínala o tócala para girarla y revelar el recuerdo
                   </p>
                 </div>
               </div>
@@ -510,9 +520,26 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   return (
                     <div
                       key={doru.id}
-                      className={`flip-card stagger-in ${isFlipped ? 'is-flipped' : ''}`}
-                      style={{ '--stagger-i': Math.min(idx, 8) } as React.CSSProperties}
+                      className={`flip-card ${isFlipped ? 'is-flipped' : ''}`}
                       onClick={() => toggleFlipCard(doru.id)}
+                      onPointerMove={(e) => {
+                        if (isFlipped) return;
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const px = (e.clientX - rect.left) / rect.width;
+                        const py = (e.clientY - rect.top) / rect.height;
+                        const rx = (0.5 - py) * 14;
+                        const ry = (px - 0.5) * 16;
+                        e.currentTarget.style.setProperty('--rx', `${rx.toFixed(2)}deg`);
+                        e.currentTarget.style.setProperty('--ry', `${ry.toFixed(2)}deg`);
+                        e.currentTarget.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`);
+                        e.currentTarget.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`);
+                      }}
+                      onPointerLeave={(e) => {
+                        e.currentTarget.style.setProperty('--rx', '0deg');
+                        e.currentTarget.style.setProperty('--ry', '0deg');
+                        e.currentTarget.style.setProperty('--gx', '72%');
+                        e.currentTarget.style.setProperty('--gy', '18%');
+                      }}
                       role="button"
                       tabIndex={0}
                       onKeyDown={(e) => {
@@ -523,9 +550,12 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                       }}
                     >
                       <div className="flip-card-inner">
-                        {/* FRONT FACE: Collector Doru Card */}
+                        {/* FRONT FACE: 3D Foil Collector Doru Card */}
                         <div className="flip-face flip-front">
-                          <div className="flip-front-top">
+                          <div className="flip-foil-clip" aria-hidden="true">
+                            <div className="flip-foil-sheen" />
+                          </div>
+                          <div className="flip-front-top flip-depth-mid">
                             <span className="doru-seal-badge">
                               <DoruletLogo size={14} mode="static" /> Doru #{idx + 1}
                             </span>
@@ -534,7 +564,10 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                             </span>
                           </div>
 
-                          <div className="flip-front-center">
+                          <div className="flip-front-center flip-depth-high">
+                            <div className="flip-emblem-3d" aria-hidden="true">
+                              <DoruletLogo size={42} mode="static" />
+                            </div>
                             <span className="flip-cat-label">
                               <AppIcon name={doru.category_icon} size={14} /> {doru.categoria}
                             </span>
@@ -542,9 +575,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                             <span className="flip-date tabular">{doru.fecha}</span>
                           </div>
 
-                          <div className="flip-front-hint">
+                          <div className="flip-front-hint flip-depth-mid">
                             <RotateCw size={13} strokeWidth={1.75} />
-                            <span>Toca para revelar el recuerdo</span>
+                            <span>3D • Toca para girar la carta</span>
                           </div>
                         </div>
 
@@ -1086,7 +1119,8 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   </span>
                   <div className="story-contrast-statement">
                     En <strong>{periodTitle}</strong> guardaron{' '}
-                    <span className="story-accent-num tabular">{recap.total}</span> recuerdos…
+                    <span className="story-accent-num tabular">{recap.total}</span>{' '}
+                    {recap.total === 1 ? 'recuerdo' : 'recuerdos'}…
                   </div>
                   <div className="story-doru-reveal">
                     <DoruletLogo size={52} mode="loading" />

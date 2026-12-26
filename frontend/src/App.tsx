@@ -427,8 +427,15 @@ export function App() {
       }
 
       const kind: 'recuerdo' | 'doru' = exp.puntaje >= 9.0 ? 'doru' : 'recuerdo';
-      const animDuration = kind === 'doru' ? 560 : 330;
+      const preDelay = kind === 'doru' ? 110 : 0;
+      const animDuration = kind === 'doru' ? 760 : 400;
       const undoDuration = kind === 'doru' ? 5000 : 3500;
+
+      // Bring the target card cleanly into viewport if it was partially scrolled out
+      const cardNode = document.querySelector(`[data-exp-id="${exp.id}"]`);
+      if (cardNode instanceof HTMLElement) {
+        cardNode.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
 
       try {
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -438,25 +445,27 @@ export function App() {
         // ignore
       }
 
-      // 1. Trigger exit choreography (slide+collapse for Recuerdo, dim-star+dissolve+collapse for Doru)
-      setExitingMap((prev) => ({ ...prev, [exp.id]: kind }));
-
-      // 2. Once exit animation completes, hide optimistically & show Undo toast
+      // 1. Trigger exit choreography (after a brief 110ms beat for Doru so the bottom sheet clears first)
       window.setTimeout(() => {
-        setExitingMap((prev) => {
-          const next = { ...prev };
-          delete next[exp.id];
-          return next;
-        });
-        setHiddenDeletedIds((prev) => ({ ...prev, [exp.id]: true }));
-        pendingDeleteExpRef.current = exp;
-        setUndoToast({ exp, kind });
+        setExitingMap((prev) => ({ ...prev, [exp.id]: kind }));
 
-        pendingDeleteTimerRef.current = window.setTimeout(() => {
-          setUndoToast(null);
-          commitPendingDeleteNow();
-        }, undoDuration);
-      }, animDuration);
+        // 2. Once exit animation completes, hide optimistically & show Undo toast
+        window.setTimeout(() => {
+          setExitingMap((prev) => {
+            const next = { ...prev };
+            delete next[exp.id];
+            return next;
+          });
+          setHiddenDeletedIds((prev) => ({ ...prev, [exp.id]: true }));
+          pendingDeleteExpRef.current = exp;
+          setUndoToast({ exp, kind });
+
+          pendingDeleteTimerRef.current = window.setTimeout(() => {
+            setUndoToast(null);
+            commitPendingDeleteNow();
+          }, undoDuration);
+        }, animDuration);
+      }, preDelay);
     },
     [commitPendingDeleteNow]
   );
@@ -696,7 +705,8 @@ export function App() {
                 <div>
                   <h1>Dorulet</h1>
                   <span className="tabular">
-                    {totalMemories} recuerdos · {totalDorus} Dorus
+                    {totalMemories} {totalMemories === 1 ? 'recuerdo' : 'recuerdos'} · {totalDorus}{' '}
+                    {totalDorus === 1 ? 'Doru' : 'Dorus'}
                   </span>
                 </div>
               </div>
@@ -903,6 +913,7 @@ export function App() {
           {/* Undo Delete Toast (3.5s for Recuerdo, 5s for Doru) */}
           {undoToast && (
             <div
+              key={undoToast.exp.id}
               className={`undo-toast ${undoToast.kind === 'doru' ? 'undo-toast-doru' : ''}`}
               role="status"
               aria-live="polite"
@@ -918,6 +929,12 @@ export function App() {
               <button type="button" className="undo-toast-btn" onClick={handleUndoDelete}>
                 Deshacer
               </button>
+              <span
+                className="undo-toast-progress"
+                style={{
+                  animationDuration: undoToast.kind === 'doru' ? '5s' : '3.5s',
+                }}
+              />
             </div>
           )}
 

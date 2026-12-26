@@ -1808,7 +1808,7 @@ button {
 
 /* Staggered Card & Medal Reveals */
 .stagger-in {
-  animation: staggerPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: staggerPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: calc(var(--stagger-i, 0) * 55ms);
 }
 
@@ -1819,7 +1819,7 @@ button {
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
@@ -2077,7 +2077,7 @@ button {
   position: relative;
   width: 100%;
   max-width: 360px;
-  height: 410px;
+  height: 368px;
   touch-action: pan-y;
   user-select: none;
   cursor: grab;
@@ -2107,7 +2107,7 @@ button {
 
 .collector-photo-frame {
   position: relative;
-  height: 252px;
+  height: 234px;
   width: 100%;
   overflow: hidden;
   background: #0b1120;
@@ -3958,7 +3958,29 @@ button {
 :root[data-theme='light'] .polaroid-card,
 :root[data-theme='light'] .lightbox-card {
   background: #ffffff;
-  border-color: rgba(14, 19, 32, 0.12);
+  border-color: rgba(14, 19, 32, 0.1);
+  box-shadow: 0 10px 24px rgba(14, 19, 32, 0.08);
+}
+
+:root[data-theme='light'] .collector-card-gold {
+  border-color: rgba(212, 154, 42, 0.52);
+  box-shadow: 0 12px 28px rgba(212, 154, 42, 0.16), 0 4px 14px rgba(14, 19, 32, 0.06);
+}
+
+:root[data-theme='light'] .polaroid-card {
+  box-shadow: 0 8px 20px rgba(14, 19, 32, 0.08);
+}
+
+:root[data-theme='light'] .deck-nav-btn {
+  box-shadow: 0 4px 12px rgba(14, 19, 32, 0.08);
+}
+
+:root[data-theme='light'] .wrapped-item {
+  box-shadow: 0 4px 14px rgba(14, 19, 32, 0.05);
+}
+
+:root[data-theme='light'] .exp-card-doru {
+  box-shadow: 0 10px 24px rgba(212, 154, 42, 0.12), 0 4px 12px rgba(14, 19, 32, 0.05);
 }
 
 :root[data-theme='light'] .collector-quote,
@@ -4119,7 +4141,7 @@ button {
   position: relative;
   z-index: 2;
   margin-top: 14px;
-  padding: 14px 16px;
+  padding: 14px;
   border-radius: 16px;
   background: rgba(14, 19, 32, 0.52);
   border: 1px solid var(--border-accent);
@@ -4130,17 +4152,32 @@ button {
 }
 
 .exigencia-pct {
+  flex-shrink: 0;
+  min-width: 74px;
+  padding: 10px 10px;
+  border-radius: 14px;
+  background: rgba(242, 184, 75, 0.14);
+  border: 1px solid rgba(242, 184, 75, 0.34);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.exigencia-pct span {
   font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size: 1.75rem;
+  font-size: 1.28rem;
   font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  padding-inline: 2px;
   background: var(--gradient-brand);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  min-width: 64px;
-  text-align: center;
 }
 
 .exigencia-copy {
+  min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -4164,7 +4201,7 @@ button {
   color: var(--text-secondary);
 }
 
-/* 3D Flip Collectible Constellation Cards */
+/* 3D Interactive Holographic Flip Constellation Cards (100% GPU CSS) */
 .constellation-section {
   display: flex;
   flex-direction: column;
@@ -4174,12 +4211,17 @@ button {
 .constellation-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 14px;
+  gap: 16px;
 }
 
 .flip-card {
+  --rx: 0deg;
+  --ry: 0deg;
+  --gx: 72%;
+  --gy: 18%;
   perspective: 1100px;
-  height: 240px;
+  -webkit-perspective: 1100px;
+  height: 256px;
   cursor: pointer;
   user-select: none;
 }
@@ -4189,11 +4231,30 @@ button {
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.flip-card:not(.is-flipped) .flip-card-inner {
+  animation: card3DBreathe 6.5s ease-in-out infinite;
+}
+
+.flip-card:hover .flip-card-inner {
+  animation: none;
+  transition: transform 0.14s ease-out;
 }
 
 .flip-card.is-flipped .flip-card-inner {
+  animation: none;
   transform: rotateY(180deg);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes card3DBreathe {
+  0%, 100% { transform: rotateX(2deg) rotateY(-4deg); }
+  50% { transform: rotateX(-2deg) rotateY(4deg); }
 }
 
 .flip-face {
@@ -4201,24 +4262,79 @@ button {
   inset: 0;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  border-radius: 20px;
+  border-radius: 22px;
   overflow: hidden;
   border: 1.5px solid transparent;
   background:
     linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
     var(--gradient-brand) border-box;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
 }
 
 .flip-front {
+  transform: rotateY(0deg);
+  overflow: visible;
   padding: 18px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   background:
-    radial-gradient(circle at top right, rgba(242, 184, 75, 0.14), transparent 55%),
-    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    radial-gradient(circle at var(--gx) var(--gy), rgba(242, 184, 75, 0.22), transparent 56%),
+    radial-gradient(circle at 15% 88%, rgba(232, 122, 93, 0.14), transparent 52%),
+    linear-gradient(155deg, #1b253d 0%, #121a2d 100%) padding-box,
     var(--gradient-brand) border-box;
+}
+
+.flip-foil-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.flip-foil-sheen {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    118deg,
+    transparent 38%,
+    rgba(242, 184, 75, 0.16) 48%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(232, 122, 93, 0.14) 52%,
+    transparent 62%
+  );
+  transform: translateX(-110%);
+  animation: foilDrift 5.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes foilDrift {
+  0%, 55% { transform: translateX(-115%); }
+  100% { transform: translateX(115%); }
+}
+
+.flip-depth-mid {
+  transform: translateZ(18px);
+}
+
+.flip-depth-high {
+  transform: translateZ(30px);
+}
+
+.flip-emblem-3d {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: rgba(242, 184, 75, 0.12);
+  border: 1px solid rgba(242, 184, 75, 0.35);
+  margin-bottom: 4px;
+  box-shadow: 0 8px 20px rgba(242, 184, 75, 0.16);
 }
 
 .flip-front-top {
@@ -4423,11 +4539,29 @@ button {
 
 /* Light Mode overrides for Doru elements */
 :root[data-theme='light'] .exigencia-card {
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.92);
+}
+
+:root[data-theme='light'] .exigencia-pct {
+  background: linear-gradient(135deg, rgba(242, 184, 75, 0.18), rgba(232, 122, 93, 0.12));
+  border-color: rgba(212, 154, 42, 0.38);
 }
 
 :root[data-theme='light'] .flip-face {
-  box-shadow: 0 10px 26px rgba(14, 19, 32, 0.08);
+  box-shadow: 0 12px 26px rgba(212, 154, 42, 0.14), 0 4px 12px rgba(14, 19, 32, 0.06);
+}
+
+:root[data-theme='light'] .flip-front {
+  background:
+    radial-gradient(circle at var(--gx) var(--gy), rgba(242, 184, 75, 0.26), transparent 56%),
+    radial-gradient(circle at 15% 88%, rgba(232, 122, 93, 0.14), transparent 52%),
+    linear-gradient(155deg, #fffdf8 0%, #fff7eb 100%) padding-box,
+    var(--gradient-brand) border-box;
+}
+
+:root[data-theme='light'] .flip-emblem-3d {
+  background: rgba(242, 184, 75, 0.16);
+  box-shadow: 0 6px 14px rgba(212, 154, 42, 0.18);
 }
 
 :root[data-theme='light'] .doru-seal-badge {
@@ -4874,7 +5008,7 @@ body {
 
 .slot-exit-recuerdo {
   pointer-events: none;
-  animation: slotCollapse 0.18s cubic-bezier(0.4, 0, 1, 1) 0.14s forwards;
+  animation: slotCollapse 0.22s cubic-bezier(0.4, 0, 1, 1) 0.18s forwards;
 }
 
 .slot-exit-recuerdo .exp-card-slot-inner,
@@ -4884,11 +5018,11 @@ body {
 
 .slot-exit-doru {
   pointer-events: none;
-  animation: slotCollapse 0.21s cubic-bezier(0.22, 1, 0.36, 1) 0.34s forwards;
+  animation: slotCollapse 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.52s forwards;
 }
 
 .slot-restored {
-  animation: slotExpand 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: slotExpand 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes slotCollapse {
@@ -4913,9 +5047,9 @@ body {
   }
 }
 
-/* 1. Recuerdo Exit (< 9.0): Clean 200ms slide left + fade */
+/* 1. Recuerdo Exit (< 9.0): Clean 260ms leftward glide + fade */
 .card-exit-recuerdo {
-  animation: recuerdoCardExit 0.22s cubic-bezier(0.4, 0, 1, 1) forwards !important;
+  animation: recuerdoCardExit 0.26s cubic-bezier(0.4, 0, 1, 1) 0ms forwards !important;
 }
 
 @keyframes recuerdoCardExit {
@@ -4925,29 +5059,81 @@ body {
   }
   to {
     opacity: 0;
-    transform: translateX(-24px) scale(0.97);
+    transform: translateX(-48px) scale(0.96);
   }
 }
 
-/* 2. Doru Exit (9.0 - 10.0): Dimming star (0-260ms) -> Calm dissolve (180-420ms) */
+/* 2. Doru Exit (9.0 - 10.0): Centered Dimming Star (-45deg) + 4 Sparks -> Calm Dissolve (620ms) */
 .card-exit-doru {
-  animation: doruCardDissolve 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+  position: relative;
+  animation: doruCardDissolve 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0ms forwards !important;
+}
+
+.doru-exit-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(14, 19, 32, 0.34) 0%, rgba(14, 19, 32, 0.12) 100%);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  pointer-events: none;
+  animation: doruVeilFade 0.6s ease forwards;
+}
+
+:root[data-theme='light'] .doru-exit-veil {
+  background: radial-gradient(circle, rgba(248, 247, 244, 0.72) 0%, rgba(248, 247, 244, 0.36) 100%);
+}
+
+@keyframes doruVeilFade {
+  0% { opacity: 0; }
+  22% { opacity: 1; }
+  75% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+.doru-exit-star-wrap {
+  animation: doruStarCenterExit 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.doru-exit-star-svg .dorulet-back-rays {
+  transform-origin: 100px 100px;
+  animation: doruStarReverseTurn 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .card-exit-doru .doru-seal-badge,
 .card-exit-doru .doru-photo-stamp {
-  animation: doruBadgeDim 0.26s ease forwards;
+  animation: doruBadgeDim 0.34s ease forwards;
 }
 
 .card-exit-doru .doru-seal-badge .dorulet-logo,
 .card-exit-doru .doru-photo-stamp .dorulet-logo {
-  animation: doruStarContract 0.26s ease forwards;
+  animation: doruStarContract 0.34s ease forwards;
 }
 
 .card-exit-doru .doru-seal-badge .dorulet-back-rays,
 .card-exit-doru .doru-photo-stamp .dorulet-back-rays {
   transform-origin: 100px 100px;
-  animation: doruStarReverseTurn 0.26s ease forwards;
+  animation: doruStarReverseTurn 0.34s ease forwards;
+}
+
+@keyframes doruStarCenterExit {
+  0% {
+    transform: scale(0.88);
+    filter: saturate(1.1);
+    opacity: 0.95;
+  }
+  32% {
+    transform: scale(1.04);
+    filter: saturate(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.54);
+    filter: saturate(0);
+    opacity: 0;
+  }
 }
 
 @keyframes doruBadgeDim {
@@ -4957,13 +5143,13 @@ body {
   }
   to {
     filter: saturate(0);
-    opacity: 0.35;
+    opacity: 0.3;
   }
 }
 
 @keyframes doruStarContract {
   from { transform: scale(1); }
-  to { transform: scale(0.65); }
+  to { transform: scale(0.62); }
 }
 
 @keyframes doruStarReverseTurn {
@@ -4977,14 +5163,14 @@ body {
     transform: scale(1) translateY(0);
     filter: saturate(1);
   }
-  42% {
-    opacity: 0.82;
-    transform: scale(0.99) translateY(0);
+  45% {
+    opacity: 0.88;
+    transform: scale(0.985) translateY(0);
     filter: saturate(0.15);
   }
   100% {
     opacity: 0;
-    transform: scale(0.94) translateY(-6px);
+    transform: scale(0.93) translateY(-8px);
     filter: saturate(0);
   }
 }
@@ -4994,28 +5180,33 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 6;
+  z-index: 9;
+  color: #f2b84b;
+}
+
+:root[data-theme='light'] .doru-fade-sparks {
+  color: #c88c1e;
 }
 
 .doru-fade-spark {
   position: absolute;
   opacity: 0;
-  animation: doruFadeSparkUp 0.42s ease-out 0.14s forwards;
+  animation: doruFadeSparkUp 0.56s ease-out 0.12s forwards;
 }
 
-.spark-pos-0 { top: 24%; left: 22%; }
-.spark-pos-1 { top: 18%; right: 24%; animation-delay: 0.18s; }
-.spark-pos-2 { top: 48%; left: 46%; animation-delay: 0.22s; }
-.spark-pos-3 { top: 32%; right: 38%; animation-delay: 0.16s; }
+.spark-pos-0 { top: 34%; left: 32%; }
+.spark-pos-1 { top: 30%; right: 32%; animation-delay: 0.16s; }
+.spark-pos-2 { top: 56%; left: 38%; animation-delay: 0.2s; }
+.spark-pos-3 { top: 52%; right: 36%; animation-delay: 0.14s; }
 
 @keyframes doruFadeSparkUp {
   0% {
-    opacity: 0.52;
-    transform: translateY(0) scale(1);
+    opacity: 0.8;
+    transform: translateY(4px) scale(1.05);
   }
   100% {
     opacity: 0;
-    transform: translateY(-14px) scale(0.5);
+    transform: translateY(-20px) scale(0.45);
   }
 }
 
@@ -5122,24 +5313,43 @@ body {
 .undo-toast {
   position: fixed;
   left: 50%;
-  bottom: calc(88px + env(safe-area-inset-bottom));
+  bottom: calc(92px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  z-index: 85;
+  z-index: 120;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  min-width: 260px;
+  min-width: 268px;
   max-width: 92vw;
-  padding: 11px 16px;
-  border-radius: 999px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  overflow: hidden;
   background: #161e31;
   border: 1px solid rgba(248, 250, 252, 0.14);
   color: #f8fafc;
   font-size: 0.86rem;
   font-weight: 600;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 12px 28px rgba(14, 19, 32, 0.26);
   animation: toastSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.undo-toast-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--gradient-brand);
+  transform-origin: left center;
+  animation-name: undoCountdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes undoCountdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
 }
 
 .undo-toast-doru {
