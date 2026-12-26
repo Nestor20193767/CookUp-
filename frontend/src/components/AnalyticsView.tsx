@@ -31,11 +31,12 @@ interface AnalyticsViewProps {
 const CHART_COLORS = ['#F2B84B', '#8B85F5', '#E87A5D', '#38BDF8', '#34D399', '#C084FC'];
 
 const tooltipStyle = {
-  backgroundColor: '#161E31',
-  border: '1px solid rgba(242, 184, 75, 0.35)',
+  backgroundColor: 'var(--bg-surface)',
+  border: '1px solid var(--border-accent)',
   borderRadius: '12px',
-  color: '#F8FAFC',
+  color: 'var(--text-primary)',
   fontSize: '13px',
+  boxShadow: 'var(--shadow)',
 };
 
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
@@ -76,7 +77,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
           <div className="chart-box">
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={data.monthly} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(248,250,252,0.07)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="month" stroke="#94A3B8" fontSize={12} />
                 <YAxis allowDecimals={false} stroke="#94A3B8" fontSize={12} />
                 <Tooltip contentStyle={tooltipStyle} />
@@ -143,13 +144,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
                   layout="vertical"
                   margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(248,250,252,0.07)" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                   <XAxis type="number" domain={[0, 10]} stroke="#94A3B8" fontSize={12} />
                   <YAxis
                     type="category"
                     dataKey="zone"
                     width={105}
-                    stroke="#CBD5E1"
+                    stroke="#94A3B8"
                     fontSize={11}
                   />
                   <Tooltip
@@ -173,7 +174,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
           <div className="chart-box">
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={data.score_distribution} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(248,250,252,0.07)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="range" stroke="#94A3B8" fontSize={12} />
                 <YAxis allowDecimals={false} stroke="#94A3B8" fontSize={12} />
                 <Tooltip contentStyle={tooltipStyle} />
@@ -193,7 +194,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
           <div className="chart-box">
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={data.company_stats} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(248,250,252,0.07)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="compania" stroke="#94A3B8" fontSize={11} />
                 <YAxis domain={[0, 10]} stroke="#94A3B8" fontSize={12} />
                 <Tooltip contentStyle={tooltipStyle} />
@@ -213,7 +214,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
           <div className="chart-box">
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={data.cost_stats} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(248,250,252,0.07)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="rango_costo" stroke="#94A3B8" fontSize={13} />
                 <YAxis domain={[0, 10]} stroke="#94A3B8" fontSize={12} />
                 <Tooltip contentStyle={tooltipStyle} />

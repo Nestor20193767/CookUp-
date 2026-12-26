@@ -7,8 +7,11 @@ import {
   Edit2,
   FileSpreadsheet,
   Lock,
+  Monitor,
+  Moon,
   Plus,
   Settings,
+  Sun,
   Tag,
   Trash2,
   Upload,
@@ -16,12 +19,15 @@ import {
 } from 'lucide-react';
 import { api, savePin } from '../api';
 import type { Category, CurrencyCode, HealthInfo } from '../types';
+import type { ThemePreference } from '../utils/theme';
 import { AppIcon, CATEGORY_ICON_OPTIONS } from './AppIcon';
 
 interface SettingsViewProps {
   categories: Category[];
   health: HealthInfo | null;
   currency: CurrencyCode;
+  themePref: ThemePreference;
+  onChangeTheme: (next: ThemePreference) => void;
   onChangeCurrency: (next: CurrencyCode) => Promise<void>;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
@@ -32,6 +38,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   categories,
   health,
   currency,
+  themePref,
+  onChangeTheme,
   onChangeCurrency,
   onRefresh,
   onNotify,
@@ -136,6 +144,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p className="muted-sub">Personaliza tu moneda, categorías y respaldo en Excel</p>
         </div>
       </div>
+
+      {/* Theme Appearance Preference (Auto follows iOS / Android System) */}
+      <section className="settings-card">
+        <h3 className="heading-with-icon">
+          <Sun size={16} strokeWidth={1.75} className="accent-icon" />
+          Apariencia
+        </h3>
+        <p className="muted-sub">
+          Por defecto Dorulet sigue automáticamente el modo claro u oscuro de tu celular.
+        </p>
+
+        <div className="segmented-control mt-12">
+          <button
+            type="button"
+            className={themePref === 'system' ? 'active' : ''}
+            onClick={() => onChangeTheme('system')}
+          >
+            <Monitor size={14} strokeWidth={1.75} /> Sistema
+          </button>
+          <button
+            type="button"
+            className={themePref === 'light' ? 'active' : ''}
+            onClick={() => onChangeTheme('light')}
+          >
+            <Sun size={14} strokeWidth={1.75} /> Claro
+          </button>
+          <button
+            type="button"
+            className={themePref === 'dark' ? 'active' : ''}
+            onClick={() => onChangeTheme('dark')}
+          >
+            <Moon size={14} strokeWidth={1.75} /> Oscuro
+          </button>
+        </div>
+      </section>
 
       {/* Default Currency Preference */}
       <section className="settings-card">

@@ -20,6 +20,23 @@
     <title>Dorulet — Donde viven los recuerdos que querrás repetir</title>
   </head>
   <body>
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('dorulet_theme_pref') || 'system';
+          var isLight =
+            pref === 'light' ||
+            (pref === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: light)').matches);
+          var theme = isLight ? 'light' : 'dark';
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isLight ? '#F8F7F4' : '#0E1320');
+        } catch (e) {}
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

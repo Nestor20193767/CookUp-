@@ -27,8 +27,16 @@ import { DoruletLogo } from './components/DoruletLogo';
 import { ExperienceModal } from './components/ExperienceModal';
 import { PinGate } from './components/PinGate';
 import { RankingView } from './components/RankingView';
+import { SaveCelebration } from './components/SaveCelebration';
 import { SettingsView } from './components/SettingsView';
 import { WrappedView } from './components/WrappedView';
+import {
+  applyThemeToDocument,
+  getSavedThemePreference,
+  resolveTheme,
+  saveThemePreference,
+  type ThemePreference,
+} from './utils/theme';
 
 type TabKey = 'ranking' | 'analytics' | 'wrapped' | 'settings';
 type SplashStage = 'loading' | 'launching' | 'fading' | 'done';
@@ -123,6 +131,8 @@ export function App() {
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [zones, setZones] = useState<ZoneOption[]>([]);
   const [currency, setCurrency] = useState<CurrencyCode>('PEN');
+  const [themePref, setThemePref] = useState<ThemePreference>(() => getSavedThemePreference());
+  const [celebrationKey, setCelebrationKey] = useState(0);
 
   // Filters
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
@@ -142,6 +152,19 @@ export function App() {
 
   // Toast
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+
+  // Apply Light/Dark mode automatically following OS preference (or user override)
+  useEffect(() => {
+    const sync = () => applyThemeToDocument(resolveTheme(themePref));
+    sync();
+    const mq = window.matchMedia?.('(prefers-color-scheme: light)');
+    if (!mq) return;
+    const onChange = () => {
+      if (themePref === 'system') sync();
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, [themePref]);
 
   useEffect(() => {
     const evt = getTodaySpecialWrap();
@@ -278,9 +301,22 @@ export function App() {
       notify(`"${payload.nombre}" actualizado.`);
     } else {
       await api.createExperience(payload);
+      setCelebrationKey((k) => k + 1);
       notify(`"${payload.nombre}" guardado en Dorulet.`);
     }
     await refreshAll();
+  };
+
+  const handleChangeTheme = (next: ThemePreference) => {
+    setThemePref(next);
+    saveThemePreference(next);
+    applyThemeToDocument(resolveTheme(next));
+    const labels: Record<ThemePreference, string> = {
+      system: 'Tema automático según tu dispositivo',
+      light: 'Modo claro activado',
+      dark: 'Modo oscuro activado',
+    };
+    notify(labels[next]);
   };
 
   const handleDeleteExperience = async (exp: Experience) => {
@@ -569,6 +605,8 @@ export function App() {
                   categories={categories}
                   health={health}
                   currency={currency}
+                  themePref={themePref}
+                  onChangeTheme={handleChangeTheme}
                   onChangeCurrency={handleChangeCurrency}
                   onRefresh={refreshAll}
                   onNotify={notify}
@@ -666,6 +704,9 @@ export function App() {
               {toast.msg}
             </div>
           )}
+
+          {/* Golden Dorulet Celebration Micro-Animation on New Memory */}
+          <SaveCelebration triggerKey={celebrationKey} />
         </>
       )}
     </>

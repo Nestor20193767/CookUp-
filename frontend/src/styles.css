@@ -3597,3 +3597,414 @@ button {
   gap: 6px;
   padding: 10px 0 0;
 }
+
+
+/* ============================================================================
+   BUTTON MICRO-ANIMATIONS & NEW MEMORY SAVE CELEBRATION BURST
+   ============================================================================ */
+
+/* Active Tab Icon Spring Bounce */
+.tab-btn svg,
+.nav-item svg {
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease;
+}
+
+.tab-btn.active svg {
+  animation: tabIconBounce 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tab-btn.active {
+  position: relative;
+}
+
+.tab-btn.active::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 22px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--gradient-brand);
+  transform: translateX(-50%);
+  animation: pillGrow 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes tabIconBounce {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.24) translateY(-2px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+@keyframes pillGrow {
+  from { width: 4px; opacity: 0; }
+  to { width: 22px; opacity: 1; }
+}
+
+/* Category Chip, Form Pill & Segmented Button Selection Pop */
+.cat-chip.active,
+.select-pill.active,
+.segmented-control button.active,
+.currency-switch button.active,
+.emoji-btn.active {
+  animation: chipSelectPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes chipSelectPop {
+  0% { transform: scale(0.92); }
+  60% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+/* Tactile Press Physics across all interactive controls */
+.btn-gold,
+.btn-ghost,
+.icon-btn,
+.nav-item,
+.segmented-control button,
+.currency-switch button,
+.photo-action-btn {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.btn-gold:active,
+.icon-btn:active,
+.nav-item:active {
+  transform: scale(0.95);
+}
+
+/* New Memory Saved — Golden Dorulet Sparkle Burst */
+.celebration-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.celebration-ring {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2.5px solid var(--accent-gold);
+  animation: celebrateRing 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.celebration-core {
+  position: absolute;
+  animation: celebrateCore 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.celebration-spark {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  transform: rotate(45deg);
+  animation: celebrateSpark 0.95s cubic-bezier(0.22, 1, 0.36, 1) var(--sp-delay, 0ms) forwards;
+  opacity: 0;
+}
+
+@keyframes celebrateRing {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(3.6);
+    opacity: 0;
+  }
+}
+
+@keyframes celebrateCore {
+  0% {
+    transform: scale(0.3) rotate(-25deg);
+    opacity: 0;
+  }
+  32% {
+    transform: scale(1.18) rotate(8deg);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.4) rotate(12deg);
+    opacity: 0;
+  }
+}
+
+@keyframes celebrateSpark {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.2) rotate(45deg);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--tx, 0px), var(--ty, -80px), 0)
+      scale(var(--sp-scale, 1))
+      rotate(225deg);
+    opacity: 0;
+  }
+}
+
+/* ============================================================================
+   DORULET LIGHT MODE (Automatic when system is Light, or selected in Ajustes)
+   Warm Alabaster (#F8F7F4) + Crisp White (#FFFFFF) + Brand Gold/Coral/Indigo
+   ============================================================================ */
+:root[data-theme='light'] {
+  --bg-primary: #f8f7f4;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f1efea;
+  --border-subtle: rgba(14, 19, 32, 0.09);
+  --border-accent: rgba(217, 155, 38, 0.45);
+
+  --accent-gold: #d6961e;
+  --accent-coral: #df694a;
+  --accent-indigo: #6b63e4;
+
+  --gradient-brand: linear-gradient(135deg, #f2b84b 0%, #e87a5d 100%);
+  --gradient-wrapped: linear-gradient(135deg, rgba(242, 184, 75, 0.2) 0%, rgba(139, 133, 245, 0.18) 100%);
+  --glow-gold: 0 8px 22px rgba(232, 122, 93, 0.22);
+
+  --text-primary: #0e1320;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-on-accent: #0e1320;
+
+  --bg: var(--bg-primary);
+  --bg-elev: var(--bg-surface-elevated);
+  --bg-card: var(--bg-surface);
+  --bg-card-solid: var(--bg-surface);
+  --border: var(--border-subtle);
+  --border-gold: var(--border-accent);
+  --text: var(--text-primary);
+  --gold: var(--accent-gold);
+  --gold-light: #b8790f;
+  --gold-dark: var(--accent-coral);
+  --shadow: 0 10px 28px rgba(14, 19, 32, 0.08);
+}
+
+:root[data-theme='light'] body {
+  background: radial-gradient(circle at top right, rgba(242, 184, 75, 0.14), transparent 40%),
+    radial-gradient(circle at bottom left, rgba(139, 133, 245, 0.1), transparent 44%),
+    var(--bg-primary);
+}
+
+:root[data-theme='light'] .mobile-header {
+  background: rgba(248, 247, 244, 0.88);
+  border-bottom-color: var(--border-subtle);
+}
+
+:root[data-theme='light'] .mobile-brand h1 {
+  background: linear-gradient(135deg, #0e1320 10%, #d6961e 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme='light'] .mobile-bottom-nav {
+  background: rgba(255, 255, 255, 0.94);
+  border-top-color: rgba(14, 19, 32, 0.09);
+  box-shadow: 0 -6px 24px rgba(14, 19, 32, 0.06);
+}
+
+:root[data-theme='light'] .desktop-sidebar {
+  background: rgba(255, 255, 255, 0.92);
+  border-right-color: var(--border-subtle);
+}
+
+:root[data-theme='light'] .mini-stat,
+:root[data-theme='light'] .cat-manage-row,
+:root[data-theme='light'] .boot-tip-box,
+:root[data-theme='light'] .score-box,
+:root[data-theme='light'] .input-icon-wrap,
+:root[data-theme='light'] .segmented-control,
+:root[data-theme='light'] .currency-switch,
+:root[data-theme='light'] .filter-field select,
+:root[data-theme='light'] .form-group input,
+:root[data-theme='light'] .form-group select,
+:root[data-theme='light'] .form-group textarea,
+:root[data-theme='light'] .add-cat-form input,
+:root[data-theme='light'] .cat-edit-inline input,
+:root[data-theme='light'] .cat-edit-inline select,
+:root[data-theme='light'] .select-pill,
+:root[data-theme='light'] .photo-action-btn {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+:root[data-theme='light'] .photo-action-btn {
+  border-color: var(--border-accent);
+  color: #b8790f;
+}
+
+:root[data-theme='light'] .cat-chip {
+  color: #334155;
+  box-shadow: 0 2px 8px rgba(14, 19, 32, 0.04);
+}
+
+:root[data-theme='light'] .cat-chip.active {
+  color: #0e1320;
+}
+
+:root[data-theme='light'] .chip-count {
+  background: rgba(14, 19, 32, 0.08);
+}
+
+:root[data-theme='light'] .kpi-card,
+:root[data-theme='light'] .exp-card,
+:root[data-theme='light'] .chart-card,
+:root[data-theme='light'] .settings-card,
+:root[data-theme='light'] .podium-card,
+:root[data-theme='light'] .medal-card,
+:root[data-theme='light'] .wrapped-item,
+:root[data-theme='light'] .empty-state,
+:root[data-theme='light'] .pin-card,
+:root[data-theme='light'] .boot-card {
+  box-shadow: 0 8px 24px rgba(14, 19, 32, 0.06);
+}
+
+:root[data-theme='light'] .kpi-gold,
+:root[data-theme='light'] .podium-gold,
+:root[data-theme='light'] .wrapped-item-king {
+  background: linear-gradient(150deg, rgba(242, 184, 75, 0.16), #ffffff 72%);
+}
+
+:root[data-theme='light'] .exp-comment {
+  background: #f5f3ee;
+  color: #334155;
+  border-left-color: var(--accent-gold);
+}
+
+:root[data-theme='light'] .tag-chip,
+:root[data-theme='light'] .action-btn,
+:root[data-theme='light'] .icon-btn,
+:root[data-theme='light'] .btn-ghost,
+:root[data-theme='light'] .emoji-btn {
+  background: #f1efea;
+  color: #334155;
+}
+
+:root[data-theme='light'] .pill-cat {
+  background: rgba(107, 99, 228, 0.12);
+  color: #4f46e5;
+}
+:root[data-theme='light'] .pill-date {
+  background: rgba(14, 19, 32, 0.06);
+  color: #475569;
+}
+:root[data-theme='light'] .pill-occasion {
+  background: rgba(223, 105, 74, 0.14);
+  color: #c2412c;
+}
+:root[data-theme='light'] .pill-company {
+  background: rgba(139, 133, 245, 0.15);
+  color: #5b52d6;
+}
+:root[data-theme='light'] .pill-cost {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+:root[data-theme='light'] .pill-return {
+  background: rgba(242, 184, 75, 0.22);
+  color: #9a6507;
+}
+
+:root[data-theme='light'] .form-group label,
+:root[data-theme='light'] .score-feedback,
+:root[data-theme='light'] .boot-tip-box p {
+  color: #334155;
+}
+
+:root[data-theme='light'] .select-pill.active {
+  background: rgba(242, 184, 75, 0.22);
+  border-color: var(--accent-gold);
+  color: #8f5c06;
+}
+
+:root[data-theme='light'] .wrapped-hero {
+  background: linear-gradient(135deg, #fff8eb 0%, #f4f2ff 55%, #fff3ee 100%);
+  border: 1.5px solid var(--border-accent);
+  color: var(--text-primary);
+}
+
+:root[data-theme='light'] .wrapped-annual {
+  background: linear-gradient(135deg, #fff4df 0%, #f1edff 55%, #ffeae4 100%);
+}
+
+:root[data-theme='light'] .wrapped-big-stat {
+  background: linear-gradient(135deg, #b8790f 0%, #df694a 55%, #6b63e4 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme='light'] .w-stat-pill {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(14, 19, 32, 0.1);
+  color: var(--text-primary);
+}
+
+:root[data-theme='light'] .collector-card,
+:root[data-theme='light'] .polaroid-card,
+:root[data-theme='light'] .lightbox-card {
+  background: #ffffff;
+  border-color: rgba(14, 19, 32, 0.12);
+}
+
+:root[data-theme='light'] .collector-quote,
+:root[data-theme='light'] .wrapped-quote,
+:root[data-theme='light'] .lightbox-quote {
+  color: #475569;
+  background: #f5f3ee;
+}
+
+:root[data-theme='light'] .medal-unlocked {
+  background: linear-gradient(160deg, #ffffff 0%, #fffbf2 100%);
+}
+
+:root[data-theme='light'] .medal-locked {
+  background: #f5f3ee;
+  opacity: 0.85;
+}
+
+:root[data-theme='light'] .medal-icon-box {
+  background: rgba(14, 19, 32, 0.05);
+}
+
+:root[data-theme='light'] .wrap-auto-banner {
+  background: linear-gradient(135deg, #fff8eb 0%, #f3f0ff 60%, #fff1ec 100%);
+  color: var(--text-primary);
+}
+
+:root[data-theme='light'] .wrap-auto-text p {
+  color: #475569;
+}
+
+:root[data-theme='light'] .toast-pill {
+  background: #0e1320;
+  color: #f8fafc;
+}
+
+:root[data-theme='light'] .fab-add-btn {
+  border-color: #ffffff;
+}
+
+:root[data-theme='light'] .nav-item:hover {
+  background: rgba(14, 19, 32, 0.05);
+  color: var(--text-primary);
+}
+
+:root[data-theme='light'] .nav-item.active {
+  background: rgba(242, 184, 75, 0.18);
+  color: #9a6507;
+}
