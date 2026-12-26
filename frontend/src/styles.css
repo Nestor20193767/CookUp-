@@ -75,6 +75,82 @@ button {
   text-align: center;
 }
 
+.boot-card {
+  width: 100%;
+  max-width: 390px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-gold);
+  border-radius: 26px;
+  padding: 32px 24px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.boot-subtitle {
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  margin: 8px 0 18px;
+}
+
+.boot-tip-box {
+  width: 100%;
+  background: rgba(11, 17, 32, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  text-align: left;
+  animation: fadeTip 0.35s ease;
+}
+
+.boot-tip-emoji {
+  font-size: 1.45rem;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.boot-tip-box p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #e2e8f0;
+  line-height: 1.45;
+}
+
+.boot-dots {
+  display: flex;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.boot-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.28);
+  transition: all 0.25s ease;
+}
+
+.boot-dot.active {
+  width: 20px;
+  background: var(--gold);
+}
+
+@keyframes fadeTip {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .boot-spinner {
   width: 44px;
   height: 44px;

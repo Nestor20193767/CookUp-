@@ -107,28 +107,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="section-heading">
         <div>
           <h2>⚙️ Gestión & Respaldo</h2>
-          <p className="muted-sub">Administra categorías, exporta a Excel y verifica la conexión Azure SQL</p>
+          <p className="muted-sub">Administra tus categorías y descarga copias de seguridad en Excel</p>
         </div>
       </div>
 
-      {/* Azure Connection Status Card */}
+      {/* Cloud Sync Status Card */}
       <section className="settings-card">
         <div className="status-row">
           <div className="status-icon">
             <Database size={20} />
           </div>
           <div>
-            <h3>Estado del Servidor</h3>
+            <h3>Tus recuerdos en la nube</h3>
             <p className="muted-sub">
-              Motor activo:{' '}
-              <strong>
-                {health?.database === 'azure_sql'
-                  ? 'Azure SQL Database (Serverless Free)'
-                  : 'SQLite Local (Desarrollo)'}
-              </strong>
+              {health?.database === 'azure_sql'
+                ? 'Sincronizados y guardados de forma segura'
+                : 'Modo local activo'}
             </p>
           </div>
-          <span className="status-pill-ok">● Online</span>
+          <span className="status-pill-ok">● Activo</span>
         </div>
 
         {health?.auth_required && (
@@ -255,7 +252,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <section className="settings-card">
         <h3>📑 Respaldo en Excel (.xlsx)</h3>
         <p className="muted-sub">
-          Descarga tu base de datos SQL en cualquier momento o importa un archivo Excel multi-hoja.
+          Descarga todos tus recuerdos en Excel cuando quieras o sube un archivo para importarlos.
         </p>
 
         <div className="backup-actions">

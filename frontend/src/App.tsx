@@ -18,11 +18,45 @@ import { WrappedView } from './components/WrappedView';
 
 type TabKey = 'ranking' | 'analytics' | 'wrapped' | 'settings';
 
+const LOADING_TIPS = [
+  {
+    emoji: '✨',
+    title: 'Preparando sus mejores recuerdos...',
+    tip: 'Toca el botón dorado + para guardar una cita, restaurante o escapada en segundos.',
+  },
+  {
+    emoji: '👑',
+    title: 'Ordenando el podio VIP...',
+    tip: 'Las experiencias con 9.0 o más brillan con borde dorado y suben al podio de honor.',
+  },
+  {
+    emoji: '📸',
+    title: 'Buscando sus momentos favoritos...',
+    tip: 'Puedes añadir una foto en cada experiencia para revivir el lugar cuando quieran.',
+  },
+  {
+    emoji: '🎆',
+    title: 'Alistando su CookUp Wrapped...',
+    tip: 'En la pestaña Wrapped pueden ver su resumen del mes, el Top 5 y medallas desbloqueadas.',
+  },
+  {
+    emoji: '📍',
+    title: 'Cargando sus zonas y ocasiones...',
+    tip: 'Usa la ocasión especial (Aniversario, Cita Romántica, Antojo...) para filtrar recuerdos fácilmente.',
+  },
+  {
+    emoji: '📱',
+    title: 'Casi listo, un momentito más...',
+    tip: 'Tip: agrega CookUp a la pantalla de inicio de tu celular para abrirla como una app.',
+  },
+];
+
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('ranking');
   const [locked, setLocked] = useState(false);
   const [booting, setBooting] = useState(true);
-  const [bootMessage, setBootMessage] = useState('Conectando con CookUp...');
+  const [tipIndex, setTipIndex] = useState(0);
+  const [bootFailed, setBootFailed] = useState(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
@@ -83,39 +117,47 @@ export function App() {
     }
   }, [fetchExperiences]);
 
-  // Initial boot (handles Azure SQL Serverless AutoPause cold start gracefully)
+  // Rotate friendly non-technical tips while loading
   useEffect(() => {
-    let active = true;
-    const slowTimer = window.setTimeout(() => {
-      if (active) {
-        setBootMessage('Despertando base de datos en Azure SQL Serverless (unos segundos)...');
-      }
-    }, 3500);
+    if (!booting) return;
+    const interval = window.setInterval(() => {
+      setTipIndex((prev) => (prev + 1) % LOADING_TIPS.length);
+    }, 3400);
+    return () => window.clearInterval(interval);
+  }, [booting]);
 
-    (async () => {
+  const bootApp = useCallback(async () => {
+    setBooting(true);
+    setBootFailed(false);
+    const maxAttempts = 5;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         const h = await api.health();
-        if (!active) return;
         setHealth(h);
         await refreshAll();
+        setBooting(false);
+        return;
       } catch (err) {
-        if (!active) return;
         if (err instanceof ApiError && err.status === 401) {
           setLocked(true);
-        } else {
-          notify('No se pudo conectar al servidor API. Verifica que el backend esté activo.', 'error');
+          setBooting(false);
+          return;
         }
-      } finally {
-        window.clearTimeout(slowTimer);
-        if (active) setBooting(false);
+        if (attempt < maxAttempts) {
+          await new Promise((r) => window.setTimeout(r, 4000));
+        }
       }
-    })();
+    }
 
-    return () => {
-      active = false;
-      window.clearTimeout(slowTimer);
-    };
-  }, [notify, refreshAll]);
+    setBootFailed(true);
+    setBooting(false);
+  }, [refreshAll]);
+
+  // Initial boot (handles cold wake-up seamlessly with friendly tips)
+  useEffect(() => {
+    bootApp();
+  }, [bootApp]);
 
   // Refetch experiences when filters change
   useEffect(() => {
@@ -162,11 +204,40 @@ export function App() {
   };
 
   if (booting) {
+    const currentTip = LOADING_TIPS[tipIndex];
     return (
       <div className="boot-screen">
-        <div className="boot-spinner" />
-        <h1>✨ CookUp</h1>
-        <p>{bootMessage}</p>
+        <div className="boot-card">
+          <div className="boot-spinner" />
+          <h1>✨ CookUp</h1>
+          <p className="boot-subtitle">{currentTip.title}</p>
+          <div key={tipIndex} className="boot-tip-box">
+            <span className="boot-tip-emoji">{currentTip.emoji}</span>
+            <p>{currentTip.tip}</p>
+          </div>
+          <div className="boot-dots" aria-hidden="true">
+            {LOADING_TIPS.map((_, i) => (
+              <span key={i} className={`boot-dot ${i === tipIndex ? 'active' : ''}`} />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (bootFailed) {
+    return (
+      <div className="boot-screen">
+        <div className="boot-card">
+          <div className="empty-emoji">🌙</div>
+          <h1>CookUp está despertando</h1>
+          <p className="boot-subtitle">
+            Tardó un poquito más de lo normal en abrir sus recuerdos. Toca el botón para intentarlo otra vez.
+          </p>
+          <button type="button" className="btn-gold full-width mt-12" onClick={bootApp}>
+            Volver a intentar ✨
+          </button>
+        </div>
       </div>
     );
   }

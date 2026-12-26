@@ -9,7 +9,7 @@ import time
 import urllib.parse
 from pathlib import Path
 from sqlalchemy import create_engine, event, text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker, declarative_base
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -91,7 +91,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 
-def wait_for_database_ready(max_attempts: int = 5, base_delay: float = 3.0) -> None:
+def wait_for_database_ready(max_attempts: int = 6, base_delay: float = 3.0) -> None:
     """
     Retries initial DB connection to gracefully wake up Azure SQL Serverless
     when returning from AutoPause (transient error 40613).
@@ -102,7 +102,7 @@ def wait_for_database_ready(max_attempts: int = 5, base_delay: float = 3.0) -> N
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             return
-        except OperationalError as exc:
+        except SQLAlchemyError as exc:
             last_err = exc
             if attempt == max_attempts:
                 raise
