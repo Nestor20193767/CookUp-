@@ -4008,3 +4008,445 @@ button {
   background: rgba(242, 184, 75, 0.18);
   color: #9a6507;
 }
+
+
+/* ============================================================================
+   RECUERDOS VS. DORUS — SEALS, LIVE SLIDER, 3D FLIP CONSTELLATION & EXIGENCIA
+   ============================================================================ */
+
+/* Doru Card (9.0 - 10.0) Gradient Accent Border */
+.exp-card-doru {
+  position: relative;
+  border: 1.5px solid var(--border-accent);
+  box-shadow: 0 10px 28px rgba(242, 184, 75, 0.14), var(--shadow);
+}
+
+.exp-card-doru::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--gradient-brand);
+  z-index: 2;
+}
+
+.exp-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.doru-seal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(242, 184, 75, 0.14);
+  border: 1px solid var(--border-accent);
+  color: var(--accent-gold);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.doru-photo-stamp {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.84);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(242, 184, 75, 0.55);
+  color: #f6ce7c;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.cat-chip-doru {
+  border-color: var(--border-accent);
+}
+
+/* Live Doru Unlock in Experience Modal Slider */
+.score-box {
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+}
+
+.score-box-doru {
+  border-color: rgba(242, 184, 75, 0.7) !important;
+  box-shadow: 0 0 22px rgba(242, 184, 75, 0.18);
+}
+
+.score-label-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.doru-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--accent-gold);
+  animation: chipSelectPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Wrapped Contrast & Exigencia Card */
+.wrapped-contrast-line {
+  position: relative;
+  z-index: 2;
+  margin: 4px 0 0;
+  font-size: 0.94rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.wrapped-contrast-line strong {
+  color: var(--text-primary);
+}
+
+.exigencia-card {
+  position: relative;
+  z-index: 2;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(14, 19, 32, 0.52);
+  border: 1px solid var(--border-accent);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.exigencia-pct {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.75rem;
+  font-weight: 800;
+  background: var(--gradient-brand);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  min-width: 64px;
+  text-align: center;
+}
+
+.exigencia-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.exigencia-kicker {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent-gold);
+}
+
+.exigencia-copy strong {
+  font-size: 0.96rem;
+  color: var(--text-primary);
+}
+
+.exigencia-copy p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+/* 3D Flip Collectible Constellation Cards */
+.constellation-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.constellation-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.flip-card {
+  perspective: 1100px;
+  height: 240px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.flip-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card.is-flipped .flip-card-inner {
+  transform: rotateY(180deg);
+}
+
+.flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    var(--gradient-brand) border-box;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+.flip-front {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background:
+    radial-gradient(circle at top right, rgba(242, 184, 75, 0.14), transparent 55%),
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    var(--gradient-brand) border-box;
+}
+
+.flip-front-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flip-front-center {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.flip-cat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--accent-indigo);
+}
+
+.flip-front-center h3 {
+  font-size: 1.2rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.flip-date {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.flip-front-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--accent-gold);
+}
+
+.flip-back {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+}
+
+.flip-back-photo {
+  position: relative;
+  height: 112px;
+  width: 100%;
+  overflow: hidden;
+  background: #0e1320;
+  flex-shrink: 0;
+}
+
+.flip-back-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.flip-back-body {
+  padding: 12px 15px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+}
+
+.flip-back-body strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.96rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flip-back-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.flip-back-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.flip-back-quote {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-style: italic;
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Tarjeta "Para Repetir" */
+.repeat-guide-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-accent);
+  border-radius: 22px;
+  padding: 18px 20px;
+}
+
+.repeat-guide-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.repeat-guide-item {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 13px 15px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.repeat-guide-item:hover {
+  border-color: var(--border-accent);
+  transform: translateY(-2px);
+}
+
+.repeat-guide-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-gold);
+  margin-bottom: 5px;
+}
+
+.repeat-guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.repeat-guide-text h3 {
+  font-size: 1rem;
+}
+
+.wrapped-item-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Story Contrast & Mini Chips */
+.story-contrast-statement {
+  font-size: 1.15rem;
+  color: #e2e8f0;
+  line-height: 1.5;
+}
+
+.story-accent-num {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-weight: 800;
+  color: #f6ce7c;
+  font-size: 1.4rem;
+}
+
+.story-doru-reveal {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 6px 0;
+}
+
+.story-mini-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.story-mini-chips span {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 0.84rem;
+  color: #f8fafc;
+}
+
+/* Light Mode overrides for Doru elements */
+:root[data-theme='light'] .exigencia-card {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+:root[data-theme='light'] .flip-face {
+  box-shadow: 0 10px 26px rgba(14, 19, 32, 0.08);
+}
+
+:root[data-theme='light'] .doru-seal-badge {
+  background: rgba(242, 184, 75, 0.18);
+  color: #9a6507;
+}
+
+@media (min-width: 720px) {
+  .constellation-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .repeat-guide-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1080px) {
+  .constellation-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

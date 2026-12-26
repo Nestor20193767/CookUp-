@@ -65,6 +65,7 @@ export interface ZoneOption {
 
 export interface AnalyticsSummary {
   total: number;
+  dorus_count: number;
   avg_score: number;
   categories_count: number;
   top_experience: {
@@ -102,11 +103,19 @@ export interface RecapBadge {
   target: number;
 }
 
+export interface ExigenciaProfile {
+  ratio_pct: number;
+  label: string;
+  description: string;
+}
+
 export interface RecapData {
   mode: 'monthly' | 'annual';
   selected_period: string | null;
   available_periods: string[];
   total: number;
+  dorus_count: number;
+  exigencia: ExigenciaProfile;
   avg_score: number;
   categories_explored: number;
   top_reason: string | null;
@@ -116,6 +125,9 @@ export interface RecapData {
   badges: RecapBadge[];
   locked_badges: RecapBadge[];
   total_badges_catalog: number;
+  doru_of_period: Experience | null;
+  doru_items: Experience[];
+  para_repetir: Experience[];
   top_items: Experience[];
   photo_memories: Experience[];
 }

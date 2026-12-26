@@ -35,7 +35,7 @@ from backend.seed import (
     pick_category_icon,
     run_schema_migrations,
 )
-from backend.achievements import compute_achievements
+from backend.achievements import compute_achievements, compute_exigencia_profile
 from backend.constants import POPULAR_ZONES
 
 APP_ACCESS_CODE = os.getenv("APP_ACCESS_CODE", "").strip()
@@ -508,6 +508,7 @@ def get_analytics(
         return {
             "summary": {
                 "total": 0,
+                "dorus_count": 0,
                 "avg_score": 0.0,
                 "categories_count": len(categories),
                 "top_experience": None,
@@ -527,6 +528,7 @@ def get_analytics(
         }
 
     total = len(experiences)
+    dorus_count = sum(1 for e in experiences if float(e.puntaje or 0) >= 9.0)
     avg_score = round(sum(e.puntaje for e in experiences) / total, 2)
     top_exp = max(experiences, key=lambda e: (e.puntaje, e.fecha))
 
@@ -619,6 +621,7 @@ def get_analytics(
     return {
         "summary": {
             "total": total,
+            "dorus_count": dorus_count,
             "avg_score": avg_score,
             "categories_count": len(categories),
             "top_experience": {
@@ -669,6 +672,8 @@ def get_recap(
             "selected_period": None,
             "available_periods": [],
             "total": 0,
+            "dorus_count": 0,
+            "exigencia": compute_exigencia_profile(0, 0),
             "avg_score": 0.0,
             "categories_explored": 0,
             "top_reason": None,
@@ -678,6 +683,9 @@ def get_recap(
             "badges": unlocked_all,
             "locked_badges": locked_all,
             "total_badges_catalog": len(unlocked_all) + len(locked_all),
+            "doru_of_period": None,
+            "doru_items": [],
+            "para_repetir": [],
             "top_items": [],
             "photo_memories": [],
         }
@@ -685,11 +693,35 @@ def get_recap(
     selected = period if period in periods else periods[0]
     prefix_len = 7 if mode == "monthly" else 4
     filtered = [e for e in experiences if e.fecha and e.fecha[:prefix_len] == selected]
-    filtered.sort(key=lambda e: (e.puntaje, e.fecha), reverse=True)
+    # Tie-break: score DESC -> "¡Sin duda!" DESC -> has photo DESC -> date DESC
+    filtered.sort(
+        key=lambda e: (
+            float(e.puntaje or 0),
+            1 if "sin duda" in (e.volveria or "").lower() else 0,
+            1 if (e.foto or "").strip() else 0,
+            e.fecha or "",
+        ),
+        reverse=True,
+    )
 
     total = len(filtered)
+    doru_items = [e for e in filtered if float(e.puntaje or 0) >= 9.0]
+    dorus_count = len(doru_items)
+    exigencia = compute_exigencia_profile(total, dorus_count)
     avg_score = round(sum(e.puntaje for e in filtered) / total, 2) if total else 0.0
     cats_explored = len({e.category_id for e in filtered})
+
+    # Top 3 Dorus from distinct categories for the actionable "Para Repetir" card
+    para_repetir = []
+    seen_rep_cats = set()
+    for d in (doru_items if doru_items else filtered):
+        if d.category_id not in seen_rep_cats:
+            seen_rep_cats.add(d.category_id)
+            para_repetir.append(d)
+        if len(para_repetir) >= 3:
+            break
+
+    doru_of_period = doru_items[0] if doru_items else (filtered[0] if filtered else None)
 
     reason_counts = defaultdict(int)
     zone_counts = defaultdict(int)
@@ -718,6 +750,8 @@ def get_recap(
         "selected_period": selected,
         "available_periods": periods,
         "total": total,
+        "dorus_count": dorus_count,
+        "exigencia": exigencia,
         "avg_score": avg_score,
         "categories_explored": cats_explored,
         "top_reason": top_reason,
@@ -727,6 +761,9 @@ def get_recap(
         "badges": unlocked_badges,
         "locked_badges": locked_badges,
         "total_badges_catalog": len(unlocked_badges) + len(locked_badges),
+        "doru_of_period": _serialize_experience(doru_of_period) if doru_of_period else None,
+        "doru_items": [_serialize_experience(e) for e in doru_items[:12]],
+        "para_repetir": [_serialize_experience(e) for e in para_repetir],
         "top_items": [_serialize_experience(e) for e in filtered[:5]],
         "photo_memories": [_serialize_experience(e) for e in photo_items[:16]],
     }

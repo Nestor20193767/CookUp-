@@ -86,6 +86,8 @@ export const RankingView: React.FC<RankingViewProps> = ({
     return experiences.slice(0, 3);
   }, [experiences, searchQuery, sortBy]);
 
+  const onlyDorusActive = minScore >= 9.0;
+
   return (
     <div className="view-stack">
       {/* Compact KPI Strip */}
@@ -107,15 +109,15 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
           <div className="kpi-card">
             <span className="kpi-label">
-              <Star size={13} strokeWidth={1.75} className="accent-icon" /> Promedio
+              <DoruletLogo size={14} mode="static" /> Dorus
             </span>
             <strong className="kpi-value tabular">
-              {summary.avg_score.toFixed(2)} <small>/10</small>
+              {summary.dorus_count} <small>/ {summary.total}</small>
             </strong>
             <span className="kpi-sub tabular">
               {summary.total === 0
-                ? 'Tu archivo está listo'
-                : `${summary.total} recuerdos guardados`}
+                ? 'Inolvidables (9.0 – 10.0)'
+                : `Promedio ${summary.avg_score.toFixed(2)} / 10`}
             </span>
           </div>
 
@@ -143,12 +145,25 @@ export const RankingView: React.FC<RankingViewProps> = ({
         </section>
       )}
 
-      {/* Horizontal Scrollable Category Chips */}
-      <section className="chip-rail" aria-label="Categorías">
+      {/* Horizontal Scrollable Category Chips + Quick "Solo Dorus" Filter */}
+      <section className="chip-rail" aria-label="Categorías y filtros rápidos">
         <button
           type="button"
-          className={`cat-chip ${selectedCategoryId === null ? 'active' : ''}`}
-          onClick={() => onSelectCategory(null)}
+          className={`cat-chip cat-chip-doru ${onlyDorusActive ? 'active' : ''}`}
+          onClick={() => onMinScoreChange(onlyDorusActive ? 1.0 : 9.0)}
+        >
+          <DoruletLogo size={15} mode="static" />
+          <span>Solo Dorus</span>
+          <span className="chip-count tabular">{summary?.dorus_count ?? 0}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`cat-chip ${selectedCategoryId === null && !onlyDorusActive ? 'active' : ''}`}
+          onClick={() => {
+            onSelectCategory(null);
+            if (onlyDorusActive) onMinScoreChange(1.0);
+          }}
         >
           <Sparkles size={15} strokeWidth={1.75} />
           <span>Todas</span>
@@ -330,11 +345,15 @@ export const RankingView: React.FC<RankingViewProps> = ({
             <h3>
               {summary && summary.total === 0
                 ? '¡Estrenemos Dorulet!'
+                : onlyDorusActive
+                ? 'Aún no tienes Dorus con este filtro'
                 : 'No hay recuerdos con estos filtros'}
             </h3>
             <p>
               {summary && summary.total === 0
-                ? 'Califica el presente, colecciona el futuro. Guarda su primera cita, ruta de trekking o escapada.'
+                ? 'Guarda tus recuerdos. Los inolvidables se convierten en Dorus.'
+                : onlyDorusActive
+                ? 'Los recuerdos calificados entre 9.0 y 10.0 ganan el sello oficial de Doru.'
                 : 'Prueba ajustando tu búsqueda o agrega un nuevo recuerdo para recordar siempre.'}
             </p>
             <button type="button" className="btn-gold" onClick={onOpenCreate}>
@@ -359,7 +378,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
               return (
                 <article
                   key={exp.id}
-                  className={`exp-card stagger-in ${isHigh ? 'exp-card-gold' : ''}`}
+                  className={`exp-card stagger-in ${isHigh ? 'exp-card-doru' : ''}`}
                   style={{ '--stagger-i': Math.min(idx, 10) } as React.CSSProperties}
                 >
                   {coverPhoto && (
@@ -368,6 +387,11 @@ export const RankingView: React.FC<RankingViewProps> = ({
                       onClick={() => setLightboxExp(exp)}
                     >
                       <img src={coverPhoto} alt={exp.nombre} loading="lazy" />
+                      {isHigh && (
+                        <span className="doru-photo-stamp">
+                          <DoruletLogo size={14} mode="static" /> Doru
+                        </span>
+                      )}
                       {expPhotos.length > 1 && (
                         <span className="photo-count-badge tabular">
                           <Images size={12} strokeWidth={1.75} /> {expPhotos.length} fotos
@@ -385,9 +409,16 @@ export const RankingView: React.FC<RankingViewProps> = ({
                         <span className="exp-rank tabular">#{idx + 1}</span>
                         <h3>{exp.nombre}</h3>
                       </div>
-                      <div className={`score-pill tabular ${isHigh ? 'score-pill-high' : ''}`}>
-                        <Star size={13} strokeWidth={1.75} fill="currentColor" />
-                        <span>{exp.puntaje.toFixed(1)}</span>
+                      <div className="exp-header-right">
+                        {isHigh && !coverPhoto && (
+                          <span className="doru-seal-badge">
+                            <DoruletLogo size={13} mode="static" /> Doru
+                          </span>
+                        )}
+                        <div className={`score-pill tabular ${isHigh ? 'score-pill-high' : ''}`}>
+                          <Star size={13} strokeWidth={1.75} fill="currentColor" />
+                          <span>{exp.puntaje.toFixed(1)}</span>
+                        </div>
                       </div>
                     </div>
 

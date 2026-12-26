@@ -14,6 +14,8 @@ import {
   Maximize2,
   Pause,
   Play,
+  Repeat,
+  RotateCw,
   Sparkles,
   Star,
   Tag,
@@ -65,7 +67,7 @@ const MONTH_NAMES: Record<string, string> = {
 
 function formatPeriodLabel(mode: 'monthly' | 'annual', period: string | null): string {
   if (!period) return '';
-  if (mode === 'annual') return `Año ${period}`;
+  if (mode === 'annual') return period;
   const [y, m] = period.split('-');
   return `${MONTH_NAMES[m] || m} ${y}`;
 }
@@ -85,6 +87,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   const [period, setPeriod] = useState<string | undefined>(undefined);
   const [recap, setRecap] = useState<RecapData | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Flipped 3D Doru Constellation cards
+  const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({});
 
   // Photo card deck state
   const [photoView, setPhotoView] = useState<'deck' | 'grid'>('deck');
@@ -126,6 +131,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
         if (!active) return;
         setRecap(res);
         setDeckIndex(0);
+        setFlippedIds({});
         if (res.selected_period && res.selected_period !== period) {
           setPeriod(res.selected_period);
         }
@@ -139,9 +145,10 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   }, [mode, period]);
 
   const animatedTotal = useCountUp(recap?.total ?? 0, 750, 0);
+  const animatedDorus = useCountUp(recap?.dorus_count ?? 0, 820, 0);
   const animatedAvg = useCountUp(recap?.avg_score ?? 0, 850, 2);
 
-  // Flatten ALL photos from every memory so multi-photo memories shine in the Card Deck!
+  // Flatten ALL photos from every memory for the Card Deck
   const photos = useMemo(() => {
     const raw = recap?.photo_memories ?? [];
     const cards: Array<{ key: string; src: string; photoIdx: number; exp: Experience }> = [];
@@ -153,10 +160,26 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
     });
     return cards;
   }, [recap]);
-  const totalSlides = useMemo(() => {
-    if (!recap || recap.total === 0) return 0;
-    return photos.length > 0 ? 4 : 3;
+
+  // Narrative Story Slides:
+  // 0: Contrast (total recuerdos vs Dorus)
+  // 1: Exigencia Index
+  // 2 (optional if photos): Polaroid Fan
+  // 3: Logros Desbloqueados
+  // Last (Climax!): Tu Doru #1 del periodo
+  const storySlides = useMemo(() => {
+    if (!recap || recap.total === 0) return [] as Array<'contrast' | 'exigencia' | 'photos' | 'medals' | 'climax'>;
+    const seq: Array<'contrast' | 'exigencia' | 'photos' | 'medals' | 'climax'> = [
+      'contrast',
+      'exigencia',
+    ];
+    if (photos.length > 0) seq.push('photos');
+    seq.push('medals');
+    seq.push('climax');
+    return seq;
   }, [recap, photos.length]);
+
+  const totalSlides = storySlides.length;
 
   useEffect(() => {
     if (!storyOpen || storyPaused || totalSlides === 0) return;
@@ -173,6 +196,10 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   const handleModeSwitch = (nextMode: 'monthly' | 'annual') => {
     setMode(nextMode);
     setPeriod(undefined);
+  };
+
+  const toggleFlipCard = (id: string) => {
+    setFlippedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const advanceDeck = (direction: 'left' | 'right') => {
@@ -229,7 +256,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   }, [recap]);
 
   const periodTitle = formatPeriodLabel(mode, recap?.selected_period ?? null);
-  const kingItem = recap?.top_items?.[0] ?? null;
+  const doruOfPeriod = recap?.doru_of_period ?? recap?.top_items?.[0] ?? null;
+  const doruItems = recap?.doru_items ?? [];
+  const paraRepetir = recap?.para_repetir ?? [];
 
   const unlockedBadges = recap?.badges ?? [];
   const lockedBadges = recap?.locked_badges ?? [];
@@ -258,6 +287,8 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
         : unlockedBadges.filter((b) => b.group === trophyGroup),
     [unlockedBadges, trophyGroup]
   );
+
+  const activeSlideKind = storySlides[storySlide];
 
   return (
     <div className="view-stack">
@@ -289,7 +320,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                 className={`cat-chip ${recap.selected_period === p ? 'active' : ''}`}
                 onClick={() => setPeriod(p)}
               >
-                {formatPeriodLabel(mode, p)}
+                {mode === 'annual' ? `Año ${p}` : formatPeriodLabel(mode, p)}
               </button>
             ))}
           </div>
@@ -311,8 +342,8 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             </div>
             <h3>Este capítulo aún está en blanco</h3>
             <p>
-              Guarda sus salidas, rutas de trekking, fotos y momentos especiales para ver cobrar
-              vida tu Wrapped con cartas interactivas y Modo Story.
+              Guarda tus recuerdos. Los inolvidables (9.0 a 10.0) se convierten en{' '}
+              <strong>Dorus</strong> y protagonizan tu Wrapped con cartas volteables y Modo Story.
             </p>
           </div>
 
@@ -325,7 +356,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     Repertorio de Logros (0 / {recap?.total_badges_catalog ?? lockedBadges.length})
                   </h2>
                   <p className="muted-sub">
-                    Logros coleccionables para desbloquear juntos en trekkings, citas y viajes
+                    Incluye los logros especiales de Dorus, trekking, pareja y gastronomía
                   </p>
                 </div>
               </div>
@@ -376,7 +407,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
         </>
       ) : (
         <>
-          {/* Animated Aurora Hero Card */}
+          {/* 1. Narrative Contrast Hero + Exigencia Index */}
           <section
             key={`${mode}-${recap.selected_period}`}
             className={`wrapped-hero ${mode === 'annual' ? 'wrapped-annual' : ''}`}
@@ -387,7 +418,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             <div className="wrapped-hero-top">
               <div className="wrapped-eyebrow">
                 <DoruletLogo size={18} mode="static" />
-                <span>DORULET WRAPPED • {periodTitle.toUpperCase()}</span>
+                <span>
+                  DORULET WRAPPED • {mode === 'annual' ? `AÑO ${periodTitle}` : periodTitle.toUpperCase()}
+                </span>
               </div>
 
               <button
@@ -405,7 +438,29 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             </div>
 
             <div className="wrapped-big-stat tabular">
-              {animatedTotal} {recap.total === 1 ? 'Momento' : 'Momentos'} Inolvidables
+              {animatedTotal} recuerdos · {animatedDorus} {recap.dorus_count === 1 ? 'Doru' : 'Dorus'}
+            </div>
+
+            <p className="wrapped-contrast-line">
+              En {mode === 'annual' ? periodTitle : periodTitle.toLowerCase()} guardaron{' '}
+              <strong>{recap.total} recuerdos</strong>…{' '}
+              {recap.dorus_count > 0 ? (
+                <>
+                  y <strong>{recap.dorus_count}</strong> se ganaron la estrella de Doru.
+                </>
+              ) : (
+                <>aún esperan su primer Doru (9.0+).</>
+              )}
+            </p>
+
+            {/* Exigencia Personality Pill */}
+            <div className="exigencia-card">
+              <div className="exigencia-pct tabular">{recap.exigencia.ratio_pct}%</div>
+              <div className="exigencia-copy">
+                <span className="exigencia-kicker">ÍNDICE DE EXIGENCIA</span>
+                <strong>{recap.exigencia.label}</strong>
+                <p>{recap.exigencia.description}</p>
+              </div>
             </div>
 
             <div className="wrapped-stat-pills">
@@ -433,14 +488,170 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             </div>
           </section>
 
-          {/* Interactive Photo Card Deck / Polaroid Collectible Gallery */}
+          {/* 2. Tu Constelación de Dorus (3D Collectible Flip Cards) */}
+          {doruItems.length > 0 && (
+            <section className="constellation-section">
+              <div className="section-heading">
+                <div>
+                  <h2 className="heading-with-icon tabular">
+                    <DoruletLogo size={19} mode="static" />
+                    Tu Constelación de Dorus ({doruItems.length})
+                  </h2>
+                  <p className="muted-sub">
+                    Toca cualquier carta para voltearla y revelar la foto, la zona y su razón especial
+                  </p>
+                </div>
+              </div>
+
+              <div className="constellation-grid">
+                {doruItems.map((doru, idx) => {
+                  const isFlipped = !!flippedIds[doru.id];
+                  const cover = getCoverPhoto(doru.foto);
+                  return (
+                    <div
+                      key={doru.id}
+                      className={`flip-card stagger-in ${isFlipped ? 'is-flipped' : ''}`}
+                      style={{ '--stagger-i': Math.min(idx, 8) } as React.CSSProperties}
+                      onClick={() => toggleFlipCard(doru.id)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggleFlipCard(doru.id);
+                        }
+                      }}
+                    >
+                      <div className="flip-card-inner">
+                        {/* FRONT FACE: Collector Doru Card */}
+                        <div className="flip-face flip-front">
+                          <div className="flip-front-top">
+                            <span className="doru-seal-badge">
+                              <DoruletLogo size={14} mode="static" /> Doru #{idx + 1}
+                            </span>
+                            <span className="score-pill tabular">
+                              <Star size={12} strokeWidth={1.75} fill="currentColor" /> {doru.puntaje.toFixed(1)}
+                            </span>
+                          </div>
+
+                          <div className="flip-front-center">
+                            <span className="flip-cat-label">
+                              <AppIcon name={doru.category_icon} size={14} /> {doru.categoria}
+                            </span>
+                            <h3>{doru.nombre}</h3>
+                            <span className="flip-date tabular">{doru.fecha}</span>
+                          </div>
+
+                          <div className="flip-front-hint">
+                            <RotateCw size={13} strokeWidth={1.75} />
+                            <span>Toca para revelar el recuerdo</span>
+                          </div>
+                        </div>
+
+                        {/* BACK FACE: Photo + Reason + Zone + Quote */}
+                        <div className="flip-face flip-back">
+                          {cover && (
+                            <div className="flip-back-photo">
+                              <img src={cover} alt={doru.nombre} loading="lazy" />
+                              <button
+                                type="button"
+                                className="collector-expand-btn"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setLightboxState({ exp: doru, photoIdx: 0 });
+                                }}
+                                aria-label="Ampliar foto"
+                              >
+                                <Maximize2 size={14} strokeWidth={1.75} />
+                              </button>
+                            </div>
+                          )}
+                          <div className="flip-back-body">
+                            <strong>{doru.nombre}</strong>
+                            <div className="flip-back-meta">
+                              <span className="tabular">
+                                <Calendar size={11} strokeWidth={1.75} /> {doru.fecha}
+                              </span>
+                              {doru.direccion && (
+                                <span>
+                                  <MapPin size={11} strokeWidth={1.75} /> {doru.direccion}
+                                </span>
+                              )}
+                              {doru.razon_especial && (
+                                <span>
+                                  <Sparkles size={11} strokeWidth={1.75} /> {doru.razon_especial}
+                                </span>
+                              )}
+                            </div>
+                            {doru.comentarios && (
+                              <p className="flip-back-quote">“{doru.comentarios}”</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* 3. Tarjeta "Para Repetir" (Top 3 Dorus por categoría) */}
+          {paraRepetir.length > 0 && (
+            <section className="repeat-guide-card">
+              <div className="section-heading">
+                <div>
+                  <h2 className="heading-with-icon">
+                    <Repeat size={18} strokeWidth={1.75} className="accent-icon" />
+                    Guía “Para Repetir”
+                  </h2>
+                  <p className="muted-sub">
+                    Tus mejores Dorus por categoría listos para su próximo plan o para compartir
+                  </p>
+                </div>
+              </div>
+
+              <div className="repeat-guide-grid">
+                {paraRepetir.map((item) => {
+                  const cover = getCoverPhoto(item.foto);
+                  return (
+                    <article
+                      key={item.id}
+                      className="repeat-guide-item"
+                      onClick={() => cover && setLightboxState({ exp: item, photoIdx: 0 })}
+                    >
+                      <div className="repeat-guide-cat">
+                        <AppIcon name={item.category_icon} size={14} />
+                        <span>Tu Doru en {item.categoria}</span>
+                      </div>
+                      <div className="repeat-guide-row">
+                        <div className="repeat-guide-text">
+                          <h3>{item.nombre}</h3>
+                          {item.direccion && (
+                            <span className="muted-sub">
+                              <MapPin size={11} strokeWidth={1.75} /> {item.direccion}
+                            </span>
+                          )}
+                        </div>
+                        <span className="score-pill tabular">
+                          <Star size={12} strokeWidth={1.75} fill="currentColor" /> {item.puntaje.toFixed(1)}
+                        </span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* 4. Interactive Photo Card Deck / Polaroid Collectible Gallery */}
           {photos.length > 0 && (
             <section className="photo-memories-section">
               <div className="section-heading">
                 <div>
                   <h2 className="heading-with-icon tabular">
                     <Camera size={18} strokeWidth={1.75} className="accent-icon" />
-                    Cartas de Recuerdos ({photos.length})
+                    Baraja de Fotos ({photos.length})
                   </h2>
                   <p className="muted-sub">
                     {photoView === 'deck'
@@ -625,7 +836,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             </section>
           )}
 
-          {/* Dynamic Unlocked Medals + Full 22-Badge Trophy Cabinet */}
+          {/* 5. Logros & Medallas (30 logros, incluyendo los 9 de Dorus) */}
           <section className="trophy-cabinet-section">
             <div className="section-heading">
               <div>
@@ -634,7 +845,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   Logros & Medallas ({unlockedBadges.length} / {recap.total_badges_catalog || allBadges.length})
                 </h2>
                 <p className="muted-sub">
-                  Desbloquea logros de trekking, pareja, gastronomía, viajes y recuerdos
+                  Desbloquea logros de Dorus, trekking, pareja, gastronomía y viajes
                 </p>
               </div>
               <button
@@ -722,7 +933,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             )}
           </section>
 
-          {/* Top 5 of the Period */}
+          {/* 6. Top 5 del Periodo */}
           <section>
             <div className="section-heading">
               <h2 className="heading-with-icon">
@@ -756,7 +967,14 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   )}
 
                   <div className="wrapped-item-info">
-                    <h3>{item.nombre}</h3>
+                    <div className="wrapped-item-title-row">
+                      <h3>{item.nombre}</h3>
+                      {item.puntaje >= 9.0 && (
+                        <span className="doru-seal-badge">
+                          <DoruletLogo size={12} mode="static" /> Doru
+                        </span>
+                      )}
+                    </div>
                     <div className="wrapped-item-meta">
                       <span>
                         <AppIcon name={item.category_icon} size={12} /> {item.categoria}
@@ -797,12 +1015,12 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
         onClose={() => setLightboxState(null)}
       />
 
-      {/* Fullscreen Interactive Story Mode */}
+      {/* Fullscreen Interactive Story Mode (Arco Narrativo: Contraste -> Exigencia -> Fotos -> Logros -> Doru #1) */}
       {storyOpen && recap && recap.total > 0 && (
         <div className="story-overlay" role="dialog" aria-modal="true">
           <div className="story-shell">
             <div className="story-bars">
-              {Array.from({ length: totalSlides }).map((_, idx) => (
+              {storySlides.map((_, idx) => (
                 <div key={idx} className="story-bar-track">
                   <div
                     className={`story-bar-fill ${
@@ -860,61 +1078,50 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             />
 
             <div key={storySlide} className={`story-slide story-bg-${storySlide % 4}`}>
-              {storySlide === 0 && (
+              {/* Slide 1: El Contraste */}
+              {activeSlideKind === 'contrast' && (
                 <div className="story-center">
                   <span className="story-kicker">
-                    {mode === 'monthly' ? 'RESUMEN DEL MES' : 'BALANCE DEL AÑO'}
+                    {mode === 'monthly' ? 'RESUMEN DEL MES' : `BALANCE DE ${periodTitle}`}
                   </span>
-                  <div className="story-hero-number tabular">{recap.total}</div>
+                  <div className="story-contrast-statement">
+                    En <strong>{periodTitle}</strong> guardaron{' '}
+                    <span className="story-accent-num tabular">{recap.total}</span> recuerdos…
+                  </div>
+                  <div className="story-doru-reveal">
+                    <DoruletLogo size={52} mode="loading" />
+                    <div className="story-hero-number tabular">{recap.dorus_count}</div>
+                  </div>
                   <h2>
-                    {recap.total === 1
-                      ? 'Recuerdo que vale la pena repetir'
-                      : 'Recuerdos que vale la pena repetir'}
+                    {recap.dorus_count === 1
+                      ? 'se convirtió en Doru'
+                      : 'se convirtieron en Dorus'}
                   </h2>
                   <p className="story-desc tabular">
-                    Promedio de disfrute: <strong>{recap.avg_score.toFixed(2)} / 10</strong>
-                    {recap.top_reason ? (
-                      <>
-                        <br />
-                        Ocasión favorita: <strong>{recap.top_reason}</strong>
-                      </>
-                    ) : null}
-                    {recap.top_zone ? (
-                      <>
-                        <br />
-                        Zona favorita: <strong>{recap.top_zone}</strong>
-                      </>
-                    ) : null}
+                    Promedio general: <strong>{recap.avg_score.toFixed(2)} / 10</strong>
                   </p>
                 </div>
               )}
 
-              {storySlide === 1 && kingItem && (
+              {/* Slide 2: Índice de Exigencia */}
+              {activeSlideKind === 'exigencia' && (
                 <div className="story-center">
-                  <span className="story-kicker">EL #1 INDISCUTIBLE</span>
-                  {getCoverPhoto(kingItem.foto) && (
-                    <div className="story-king-photo">
-                      <img src={getCoverPhoto(kingItem.foto)} alt={kingItem.nombre} />
-                    </div>
-                  )}
-                  <div className="story-king-score tabular">
-                    <Star size={15} strokeWidth={1.75} fill="currentColor" /> {kingItem.puntaje.toFixed(1)} / 10
+                  <span className="story-kicker">ÍNDICE DE EXIGENCIA</span>
+                  <div className="story-hero-number tabular">{recap.exigencia.ratio_pct}%</div>
+                  <h2>{recap.exigencia.label}</h2>
+                  <p className="story-desc">{recap.exigencia.description}</p>
+                  <div className="story-mini-chips">
+                    {recap.top_reason && <span>Ocasión estrella: {recap.top_reason}</span>}
+                    {recap.top_zone && <span>Zona favorita: {recap.top_zone}</span>}
                   </div>
-                  <h2>{kingItem.nombre}</h2>
-                  <p className="story-desc tabular">
-                    {kingItem.categoria} • {kingItem.fecha}
-                    {kingItem.direccion ? ` • ${kingItem.direccion}` : ''}
-                  </p>
-                  {kingItem.comentarios && (
-                    <blockquote className="story-quote">“{kingItem.comentarios}”</blockquote>
-                  )}
                 </div>
               )}
 
-              {photos.length > 0 && storySlide === 2 && (
+              {/* Slide 3: Constelación en Fotos */}
+              {activeSlideKind === 'photos' && (
                 <div className="story-center">
                   <span className="story-kicker">CARTAS DE RECUERDOS</span>
-                  <h2 className="tabular">{photos.length} momentos en fotos</h2>
+                  <h2 className="tabular">{photos.length} momentos capturados</h2>
                   <div className="story-polaroid-fan">
                     {photos.slice(0, 3).map((card, i) => (
                       <div key={card.key} className={`story-fan-card fan-${i}`}>
@@ -929,10 +1136,11 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                 </div>
               )}
 
-              {storySlide === totalSlides - 1 && (
+              {/* Slide 4: Logros Desbloqueados */}
+              {activeSlideKind === 'medals' && (
                 <div className="story-center">
                   <span className="story-kicker">LOGROS DESBLOQUEADOS</span>
-                  <h2>¡Gran {mode === 'monthly' ? 'mes' : 'año'} juntos!</h2>
+                  <h2>Su vitrina de {periodTitle}</h2>
                   <div className="story-medals">
                     {(unlockedBadges.length > 0 ? unlockedBadges.slice(0, 4) : lockedBadges.slice(0, 3)).map((b, i) => (
                       <div
@@ -950,6 +1158,32 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {/* Slide 5 (EL GRAN CIERRE): Tu Doru #1 del Periodo */}
+              {activeSlideKind === 'climax' && doruOfPeriod && (
+                <div className="story-center">
+                  <DoruletLogo size={54} mode="loading" />
+                  <span className="story-kicker">
+                    TU DORU #1 DE {periodTitle.toUpperCase()}
+                  </span>
+                  {getCoverPhoto(doruOfPeriod.foto) && (
+                    <div className="story-king-photo">
+                      <img src={getCoverPhoto(doruOfPeriod.foto)} alt={doruOfPeriod.nombre} />
+                    </div>
+                  )}
+                  <div className="story-king-score tabular">
+                    <Star size={15} strokeWidth={1.75} fill="currentColor" /> {doruOfPeriod.puntaje.toFixed(1)} / 10
+                  </div>
+                  <h2>{doruOfPeriod.nombre}</h2>
+                  <p className="story-desc tabular">
+                    {doruOfPeriod.categoria} • {doruOfPeriod.fecha}
+                    {doruOfPeriod.direccion ? ` • ${doruOfPeriod.direccion}` : ''}
+                  </p>
+                  {doruOfPeriod.comentarios && (
+                    <blockquote className="story-quote">“{doruOfPeriod.comentarios}”</blockquote>
+                  )}
                 </div>
               )}
             </div>

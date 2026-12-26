@@ -20,6 +20,7 @@ import type { Category, CurrencyCode, Experience, ExperiencePayload, ZoneOption 
 import { compressImageToDataUrl } from '../utils/imageCompress';
 import { MAX_PHOTOS_PER_EXPERIENCE, parsePhotos, serializePhotos } from '../utils/photos';
 import { AppIcon } from './AppIcon';
+import { DoruletLogo } from './DoruletLogo';
 
 interface ExperienceModalProps {
   isOpen: boolean;
@@ -338,10 +339,17 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             </div>
           </div>
 
-          {/* Puntaje Dorulet Slider */}
-          <div className="form-group score-box">
+          {/* Puntaje Dorulet Slider (se ilumina con el sello Doru al cruzar 9.0+) */}
+          <div className={`form-group score-box ${puntaje >= 9.0 ? 'score-box-doru' : ''}`}>
             <div className="score-box-top">
-              <label>Calificación</label>
+              <div className="score-label-stack">
+                <label>Calificación</label>
+                {puntaje >= 9.0 && (
+                  <span className="doru-live-pill">
+                    <DoruletLogo size={14} mode="static" /> Doru desbloqueado
+                  </span>
+                )}
+              </div>
               <div className="score-big tabular">
                 <Star size={18} strokeWidth={1.75} fill="currentColor" />
                 <span>{puntaje.toFixed(1)}</span>

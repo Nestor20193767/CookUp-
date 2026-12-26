@@ -296,13 +296,22 @@ export function App() {
   }, [splashStage, locked, bootFailed, fetchExperiences]);
 
   const handleSaveExperience = async (payload: ExperiencePayload, editingId?: string) => {
+    const isDoru = payload.puntaje >= 9.0;
     if (editingId) {
       await api.updateExperience(editingId, payload);
-      notify(`"${payload.nombre}" actualizado.`);
+      notify(
+        isDoru
+          ? `Doru "${payload.nombre}" actualizado.`
+          : `Recuerdo "${payload.nombre}" actualizado.`
+      );
     } else {
       await api.createExperience(payload);
       setCelebrationKey((k) => k + 1);
-      notify(`"${payload.nombre}" guardado en Dorulet.`);
+      notify(
+        isDoru
+          ? `Nuevo Doru: "${payload.nombre}" se ganó tu estrella.`
+          : `Recuerdo "${payload.nombre}" guardado en Dorulet.`
+      );
     }
     await refreshAll();
   };
@@ -377,6 +386,7 @@ export function App() {
   const currentTip = LOADING_TIPS[tipIndex];
   const TipIcon = currentTip.icon;
   const totalMemories = analytics?.summary.total ?? 0;
+  const totalDorus = analytics?.summary.dorus_count ?? 0;
   const isSplashLaunching = splashStage === 'launching' || splashStage === 'fading';
   const isAppVisible = splashStage === 'fading' || splashStage === 'done';
 
@@ -492,10 +502,9 @@ export function App() {
                 <strong className="tabular">{totalMemories}</strong>
               </div>
               <div className="mini-stat">
-                <span>Promedio</span>
+                <span>Dorus</span>
                 <strong className="tabular">
-                  <Star size={13} strokeWidth={1.75} fill="currentColor" />{' '}
-                  {(analytics?.summary.avg_score ?? 0).toFixed(2)}
+                  <DoruletLogo size={14} mode="static" /> {totalDorus}
                 </strong>
               </div>
             </div>
@@ -510,9 +519,7 @@ export function App() {
                 <div>
                   <h1>Dorulet</h1>
                   <span className="tabular">
-                    {totalMemories === 0
-                      ? 'Tu archivo está listo'
-                      : `${totalMemories} recuerdos guardados`}
+                    {totalMemories} recuerdos · {totalDorus} Dorus
                   </span>
                 </div>
               </div>

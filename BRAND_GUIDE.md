@@ -34,3 +34,13 @@
 ## 5. Iconografía y Voz
 - Iconografía vectorial minimalista consistente (`lucide-react`, `strokeWidth={1.75}`), sin emojis nativos del sistema.
 - Tono cálido, cómplice, cercano y narrativo.
+
+
+## 6. Mecánica Narrativa: Recuerdos vs. Dorus
+- **Recuerdo:** Cualquier experiencia registrada en la app (puntaje de 1.0 a 8.9). Se renderiza en tarjetas sobrias `--bg-surface` (`#161E31`) con borde `--border-subtle`.
+- **Doru:** Experiencia inolvidable calificada entre **9.0 y 10.0**. Es el corazón narrativo de la marca (derivado de *dor*).
+  - **Tratamiento visual automático:** Al alcanzar `score >= 9.0` en el slider o en el feed, la tarjeta activa borde degradado `--gradient-brand` (`#F2B84B` → `#E87A5D`) y muestra el sello plano de la **estrella-brújula de 8 puntas**.
+  - **Header principal:** `{total} recuerdos · {dorus} Dorus`.
+  - **Filtro rápido:** Chip con la estrella de 8 puntas llamado `Solo Dorus`.
+  - **Empty State principal:** *"Guarda tus recuerdos. Los inolvidables se convierten en Dorus."*
+  - **Wrapped (Mensual y Anual):** Modo Story con arco narrativo: contraste (*"{total} recuerdos, {dorus} Dorus"*), Índice de Exigencia, cartas coleccionables volteables 3D (*Constelación de Dorus*), tarjeta *Para Repetir* por categoría y gran cierre con el **Doru #1 del periodo**.
