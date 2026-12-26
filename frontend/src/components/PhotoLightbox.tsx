@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
-import { Calendar, MapPin, Star, X } from 'lucide-react';
+import { Calendar, Coins, MapPin, Star, X } from 'lucide-react';
 import type { Experience } from '../types';
+import { AppIcon } from './AppIcon';
 
 interface PhotoLightboxProps {
   experience: Experience | null;
@@ -28,13 +29,13 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({ experience, onClos
           onClick={onClose}
           aria-label="Cerrar foto"
         >
-          <X size={20} />
+          <X size={20} strokeWidth={1.75} />
         </button>
 
         <div className="lightbox-img-wrap">
           <img src={experience.foto} alt={experience.nombre} />
-          <div className="lightbox-score">
-            <Star size={14} fill="currentColor" /> {experience.puntaje.toFixed(1)} / 10
+          <div className="lightbox-score tabular">
+            <Star size={14} strokeWidth={1.75} fill="currentColor" /> {experience.puntaje.toFixed(1)} / 10
           </div>
         </div>
 
@@ -42,19 +43,20 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({ experience, onClos
           <h3>{experience.nombre}</h3>
           <div className="lightbox-meta">
             <span>
-              {experience.category_icon} {experience.categoria}
+              <AppIcon name={experience.category_icon} size={13} /> {experience.categoria}
             </span>
-            <span>
-              <Calendar size={12} /> {experience.fecha}
+            <span className="tabular">
+              <Calendar size={13} strokeWidth={1.75} /> {experience.fecha}
             </span>
             {experience.direccion && (
               <span>
-                <MapPin size={12} /> {experience.direccion}
+                <MapPin size={13} strokeWidth={1.75} /> {experience.direccion}
               </span>
             )}
             {experience.monto != null && (
-              <span>
-                💵 {experience.moneda === 'USD' ? '$' : 'S/'} {experience.monto.toFixed(2)}
+              <span className="tabular">
+                <Coins size={13} strokeWidth={1.75} /> {experience.moneda === 'USD' ? '$' : 'S/'}{' '}
+                {experience.monto.toFixed(2)}
               </span>
             )}
           </div>

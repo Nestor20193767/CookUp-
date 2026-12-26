@@ -47,27 +47,27 @@ LEGACY_SAMPLE_IDS = [
 ]
 
 CATEGORY_ICONS = {
-    "Restaurantes & Gastronomía": "🍽️",
-    "Trekking & Naturaleza": "🥾",
-    "Lugares & Viajes": "✈️",
-    "Eventos & Salidas": "🎉",
-    "Cosas & Productos": "🛍️",
+    "Restaurantes & Gastronomía": "utensils",
+    "Trekking & Naturaleza": "footprints",
+    "Lugares & Viajes": "compass",
+    "Eventos & Salidas": "sparkles",
+    "Cosas & Productos": "shopping-bag",
 }
 
 
 def pick_category_icon(name: str) -> str:
     lower = name.lower()
     if any(k in lower for k in ["trek", "sender", "montañ", "montan", "natur", "hiking", "camp"]):
-        return "🥾"
+        return "footprints"
     if any(k in lower for k in ["restaur", "gastro", "comida", "café", "cafe", "bar", "postre", "dulce"]):
-        return "🍽️"
+        return "utensils"
     if any(k in lower for k in ["lugar", "viaj", "hotel", "playa", "mirador", "ciudad"]):
-        return "✈️"
+        return "compass"
     if any(k in lower for k in ["event", "salid", "conciert", "cine", "teatro", "fiesta"]):
-        return "🎉"
+        return "sparkles"
     if any(k in lower for k in ["cosa", "produc", "compr", "tech", "regalo"]):
-        return "🛍️"
-    return CATEGORY_ICONS.get(name, "✨")
+        return "shopping-bag"
+    return CATEGORY_ICONS.get(name, "sparkles")
 
 
 def _safe_float(val, default=None):
@@ -161,7 +161,7 @@ def initialize_clean_space(db: Session, space_id: str = "default") -> None:
             Category(
                 space_id=space_id,
                 name="Trekking & Naturaleza",
-                icon="🥾",
+                icon="footprints",
             )
         )
 

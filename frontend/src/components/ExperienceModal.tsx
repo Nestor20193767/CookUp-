@@ -1,7 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, Plus, Star, Trash2, X } from 'lucide-react';
+import {
+  Calendar,
+  Camera,
+  Coins,
+  MapPin,
+  PenLine,
+  Plus,
+  Repeat,
+  Sparkles,
+  Star,
+  Tag,
+  Trash2,
+  User,
+  Users,
+  X,
+} from 'lucide-react';
 import type { Category, CurrencyCode, Experience, ExperiencePayload, ZoneOption } from '../types';
 import { compressImageToDataUrl } from '../utils/imageCompress';
+import { AppIcon } from './AppIcon';
 
 interface ExperienceModalProps {
   isOpen: boolean;
@@ -32,12 +48,11 @@ const COMPANIONS = ['En Pareja', 'Con Amigos', 'En Familia', 'Solo', 'Trabajo'];
 const COSTS = ['$', '$$', '$$$', '$$$$'];
 const WOULD_RETURN = ['¡Sin duda!', 'Tal vez', 'No volvería'];
 
-function getScoreFeedback(score: number): { stars: string; label: string } {
-  if (score >= 9.5) return { stars: '⭐⭐⭐⭐⭐', label: '¡10/10 Legendario!' };
-  if (score >= 8.5) return { stars: '⭐⭐⭐⭐☆', label: 'Excelente, para repetir' };
-  if (score >= 7.0) return { stars: '⭐⭐⭐☆☆', label: 'Notable / Muy bueno' };
-  if (score >= 5.0) return { stars: '⭐⭐☆☆☆', label: 'Regular, detalles a mejorar' };
-  return { stars: '⭐☆☆☆☆', label: 'No recomendado' };
+function getDoruletRatingMicrocopy(score: number): { filledStars: number; label: string } {
+  if (score >= 9.0) return { filledStars: 5, label: 'Inolvidable, para repetir siempre' };
+  if (score >= 7.5) return { filledStars: 4, label: 'Gran recuerdo, vale la pena volver' };
+  if (score >= 5.0) return { filledStars: 3, label: 'Buen momento, cumplió' };
+  return { filledStars: 2, label: 'Anécdota para contar (y no repetir)' };
 }
 
 export const ExperienceModal: React.FC<ExperienceModalProps> = ({
@@ -130,7 +145,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
   if (!isOpen) return null;
 
-  const feedback = getScoreFeedback(puntaje);
+  const feedback = getDoruletRatingMicrocopy(puntaje);
 
   const handleZonePick = (zoneLabel: string) => {
     const z = zones.find((item) => item.label === zoneLabel);
@@ -170,7 +185,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre.trim()) {
-      setError('Ingresa el nombre del lugar, evento o experiencia.');
+      setError('Ingresa el nombre del lugar, experiencia o momento.');
       return;
     }
     if (!categoryId) {
@@ -221,7 +236,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       );
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al guardar la experiencia.');
+      setError(err instanceof Error ? err.message : 'Error al guardar el recuerdo.');
     } finally {
       setSaving(false);
     }
@@ -233,11 +248,11 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         <div className="modal-handle" />
         <header className="modal-header">
           <div>
-            <h2>{editing ? '✏️ Editar Experiencia' : '✨ Nueva Experiencia'}</h2>
-            <p>Guarda un momento, restaurante o escapada en segundos</p>
+            <h2>{editing ? 'Editar Recuerdo' : 'Nuevo Recuerdo'}</h2>
+            <p>Califica el presente y guárdalo en tu archivo de momentos</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
-            <X size={20} />
+            <X size={20} strokeWidth={1.75} />
           </button>
         </header>
 
@@ -246,10 +261,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
           {/* Nombre */}
           <div className="form-group">
-            <label>Nombre del lugar, evento o cosa *</label>
+            <label>Nombre del lugar, experiencia o momento *</label>
             <input
               type="text"
-              placeholder="Ej: Maido, Atardecer en Barranco, Concierto..."
+              placeholder="Ej: Atardecer en Barranco, Lomas de Lúcumo, Maido..."
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
               required
@@ -265,7 +280,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                 className="link-btn"
                 onClick={() => setShowNewCat((v) => !v)}
               >
-                <Plus size={14} /> Nueva categoría
+                <Plus size={14} strokeWidth={1.75} /> Nueva categoría
               </button>
             </div>
 
@@ -291,18 +306,19 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                   className={`select-pill ${categoryId === cat.id ? 'active' : ''}`}
                   onClick={() => setCategoryId(cat.id)}
                 >
-                  {cat.icon} {cat.name}
+                  <AppIcon name={cat.icon} size={14} />
+                  <span>{cat.name}</span>
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Puntaje VIP Slider */}
+          {/* Puntaje Dorulet Slider */}
           <div className="form-group score-box">
             <div className="score-box-top">
-              <label>Puntaje</label>
-              <div className="score-big">
-                <Star size={18} fill="currentColor" />
+              <label>Calificación</label>
+              <div className="score-big tabular">
+                <Star size={18} strokeWidth={1.75} fill="currentColor" />
                 <span>{puntaje.toFixed(1)}</span>
                 <small>/ 10</small>
               </div>
@@ -317,7 +333,17 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
               className="gold-slider"
             />
             <div className="score-feedback">
-              <span>{feedback.stars}</span>
+              <span className="star-row" aria-hidden="true">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Star
+                    key={n}
+                    size={14}
+                    strokeWidth={1.75}
+                    className={n <= feedback.filledStars ? 'star-filled' : 'star-empty'}
+                    fill={n <= feedback.filledStars ? 'currentColor' : 'none'}
+                  />
+                ))}
+              </span>
               <span>{feedback.label}</span>
             </div>
           </div>
@@ -325,14 +351,18 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           {/* Fecha & Ubicación */}
           <div className="form-row-2">
             <div className="form-group">
-              <label>Fecha 📅</label>
+              <label className="label-with-icon">
+                <Calendar size={14} strokeWidth={1.75} /> Fecha
+              </label>
               <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
             </div>
 
             <div className="form-group">
-              <label>Zona rápida (opcional)</label>
+              <label className="label-with-icon">
+                <MapPin size={14} strokeWidth={1.75} /> Zona rápida (opcional)
+              </label>
               <select defaultValue="" onChange={(e) => handleZonePick(e.target.value)}>
-                <option value="">Elegir zona...</option>
+                <option value="">Elegir zona o ruta...</option>
                 {zones.map((z) => (
                   <option key={z.label} value={z.label}>
                     {z.label}
@@ -343,7 +373,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           </div>
 
           <div className="form-group">
-            <label>Dirección o Ubicación 📍</label>
+            <label className="label-with-icon">
+              <MapPin size={14} strokeWidth={1.75} /> Dirección o lugar
+            </label>
             <input
               type="text"
               placeholder="Ej: Calle San Martín 399, Miraflores"
@@ -354,7 +386,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
           {/* Razón Especial */}
           <div className="form-group">
-            <label>Razón Especial ✨</label>
+            <label className="label-with-icon">
+              <Sparkles size={14} strokeWidth={1.75} /> Ocasión especial
+            </label>
             <div className="pill-selector">
               {REASONS.map((r) => (
                 <button
@@ -380,7 +414,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
           {/* Compañía (+ Nombre de quien fue cuando se selecciona "Solo") */}
           <div className="form-group">
-            <label>¿Con quién fuiste? 👥</label>
+            <label className="label-with-icon">
+              <Users size={14} strokeWidth={1.75} /> ¿Con quién fuiste?
+            </label>
             <div className="pill-selector">
               {COMPANIONS.map((c) => (
                 <button
@@ -395,7 +431,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             </div>
             {compania === 'Solo' && (
               <div className="solo-name-box mt-8">
-                <label>¿Quién fue? 👤</label>
+                <label className="label-with-icon">
+                  <User size={14} strokeWidth={1.75} /> ¿Quién fue?
+                </label>
                 <input
                   type="text"
                   placeholder="Escribe tu nombre (ej: Néstor, Lucía...)"
@@ -408,7 +446,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
           {/* Monto exacto en Soles o Dólares */}
           <div className="form-group">
-            <label>Monto gastado (opcional) 💵</label>
+            <label className="label-with-icon">
+              <Coins size={14} strokeWidth={1.75} /> Monto gastado (opcional)
+            </label>
             <div className="amount-input-row">
               <div className="currency-switch">
                 <button
@@ -440,7 +480,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
           <div className="form-row-2">
             <div className="form-group">
-              <label>Nivel de Precio</label>
+              <label>Nivel de precio</label>
               <div className="segmented-control">
                 {COSTS.map((c) => (
                   <button
@@ -456,7 +496,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             </div>
 
             <div className="form-group">
-              <label>¿Volverías? 🔄</label>
+              <label className="label-with-icon">
+                <Repeat size={14} strokeWidth={1.75} /> ¿Volverías?
+              </label>
               <div className="segmented-control">
                 {WOULD_RETURN.map((w) => (
                   <button
@@ -474,10 +516,12 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
           {/* Comentarios */}
           <div className="form-group">
-            <label>Reseña y Comentarios ✍️</label>
+            <label className="label-with-icon">
+              <PenLine size={14} strokeWidth={1.75} /> Historia y comentarios
+            </label>
             <textarea
               rows={3}
-              placeholder="¿Qué fue lo mejor? ¿Qué plato o detalle recordar?"
+              placeholder="¿Qué momento, plato o vista quieren recordar siempre?"
               value={comentarios}
               onChange={(e) => setComentarios(e.target.value)}
             />
@@ -485,10 +529,12 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
           {/* Etiquetas */}
           <div className="form-group">
-            <label>Etiquetas (separadas por comas) 🏷️</label>
+            <label className="label-with-icon">
+              <Tag size={14} strokeWidth={1.75} /> Etiquetas (separadas por comas)
+            </label>
             <input
               type="text"
-              placeholder="Ej: Romántico, Vista al mar, Postres, Terraza"
+              placeholder="Ej: Atardecer, Romántico, Cumbre, Postres"
               value={etiquetas}
               onChange={(e) => setEtiquetas(e.target.value)}
             />
@@ -496,7 +542,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
           {/* Foto Recuerdo (comprimida en cliente) */}
           <div className="form-group">
-            <label>Foto del recuerdo 📸 (opcional)</label>
+            <label className="label-with-icon">
+              <Camera size={14} strokeWidth={1.75} /> Foto del recuerdo (opcional)
+            </label>
             {foto ? (
               <div className="photo-preview-box">
                 <img src={foto} alt="Vista previa" />
@@ -505,12 +553,12 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                   className="btn-danger-sm"
                   onClick={() => setFoto('')}
                 >
-                  <Trash2 size={14} /> Quitar foto
+                  <Trash2 size={14} strokeWidth={1.75} /> Quitar foto
                 </button>
               </div>
             ) : (
               <label className="photo-dropzone">
-                <Camera size={20} />
+                <Camera size={19} strokeWidth={1.75} />
                 <span>Toca para elegir o tomar una foto</span>
                 <input
                   type="file"
@@ -527,7 +575,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
               Cancelar
             </button>
             <button type="submit" className="btn-gold" disabled={saving}>
-              {saving ? 'Guardando...' : editing ? 'Guardar Cambios' : 'Guardar Experiencia'}
+              {saving ? 'Guardando...' : editing ? 'Guardar cambios' : 'Guardar recuerdo'}
             </button>
           </div>
         </form>

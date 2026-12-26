@@ -1,8 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   Calendar,
+  Camera,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Coins,
+  Crown,
   Grid,
   Layers,
   MapPin,
@@ -11,10 +16,14 @@ import {
   Play,
   Sparkles,
   Star,
+  Tag,
+  Trophy,
   X,
 } from 'lucide-react';
 import { api } from '../api';
 import type { Experience, RecapData } from '../types';
+import { AppIcon } from './AppIcon';
+import { DoruletLogo } from './DoruletLogo';
 import { PhotoLightbox } from './PhotoLightbox';
 
 function useCountUp(target: number, durationMs = 750, decimals = 0): string {
@@ -25,7 +34,6 @@ function useCountUp(target: number, durationMs = 750, decimals = 0): string {
     const start = performance.now();
     const tick = (now: number) => {
       const progress = Math.min(1, (now - start) / durationMs);
-      // easeOutCubic
       const eased = 1 - Math.pow(1 - progress, 3);
       setVal(target * eased);
       if (progress < 1) {
@@ -138,7 +146,6 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
     return photos.length > 0 ? 4 : 3;
   }, [recap, photos.length]);
 
-  // Auto-advance Story slides every 6 seconds
   useEffect(() => {
     if (!storyOpen || storyPaused || totalSlides === 0) return;
     const timer = window.setTimeout(() => {
@@ -199,7 +206,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
     return Array.from({ length: count }, (_, offset) => ({
       item: photos[(deckIndex + offset) % photos.length],
       offset,
-    })).reverse(); // render back-to-front
+    })).reverse();
   }, [photos, deckIndex]);
 
   const spentSummary = useMemo(() => {
@@ -250,14 +257,14 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             className={mode === 'monthly' ? 'active' : ''}
             onClick={() => handleModeSwitch('monthly')}
           >
-            📅 Recap Mensual
+            <Calendar size={14} strokeWidth={1.75} /> Recap Mensual
           </button>
           <button
             type="button"
             className={mode === 'annual' ? 'active' : ''}
             onClick={() => handleModeSwitch('annual')}
           >
-            🎆 Recap Anual
+            <Sparkles size={14} strokeWidth={1.75} /> Recap Anual
           </button>
         </div>
 
@@ -279,17 +286,21 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
       {loading ? (
         <div className="loading-card">
-          <div className="boot-spinner" style={{ margin: '0 auto 12px' }} />
-          <p className="muted-sub">Armando su CookUp Wrapped...</p>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+            <DoruletLogo size={56} mode="loading" />
+          </div>
+          <p className="muted-sub">Preparando tu Dorulet Wrapped...</p>
         </div>
       ) : !recap || recap.total === 0 ? (
         <>
           <div className="empty-state">
-            <div className="empty-emoji">✨</div>
-            <h3>Aún no hay recuerdos en este periodo</h3>
+            <div className="empty-mark">
+              <DoruletLogo size={54} mode="static" />
+            </div>
+            <h3>Este capítulo aún está en blanco</h3>
             <p>
-              Registra salidas, trekkings, fotos y momentos especiales para desbloquear tu Wrapped
-              con cartas interactivas, Modo Story y tus medallas.
+              Guarda sus salidas, rutas de trekking, fotos y momentos especiales para ver cobrar
+              vida tu Wrapped con cartas interactivas y Modo Story.
             </p>
           </div>
 
@@ -297,9 +308,12 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             <section className="trophy-cabinet-section">
               <div className="section-heading">
                 <div>
-                  <h2>🏆 Repertorio de Logros (0 / {recap?.total_badges_catalog ?? lockedBadges.length})</h2>
+                  <h2 className="heading-with-icon tabular">
+                    <Trophy size={18} strokeWidth={1.75} className="accent-icon" />
+                    Repertorio de Logros (0 / {recap?.total_badges_catalog ?? lockedBadges.length})
+                  </h2>
                   <p className="muted-sub">
-                    Todos los logros que pueden desbloquear juntos en trekkings, citas, viajes y más
+                    Logros coleccionables para desbloquear juntos en trekkings, citas y viajes
                   </p>
                 </div>
               </div>
@@ -323,7 +337,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     style={{ '--stagger-i': Math.min(i, 10) } as React.CSSProperties}
                   >
                     <span className="medal-group-tag">{b.group}</span>
-                    <div className="medal-icon">{b.icon}</div>
+                    <div className="medal-icon-box">
+                      <AppIcon name={b.icon} size={22} />
+                    </div>
                     <h3>{b.title}</h3>
                     <p>{b.desc}</p>
                     <div className="medal-progress-wrap">
@@ -336,7 +352,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                           }}
                         />
                       </div>
-                      <span className="medal-progress-text">
+                      <span className="medal-progress-text tabular">
                         {b.current}/{b.target}
                       </span>
                     </div>
@@ -358,12 +374,8 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
             <div className="wrapped-hero-top">
               <div className="wrapped-eyebrow">
-                <Sparkles size={15} />
-                <span>
-                  {mode === 'monthly'
-                    ? `COOKUP WRAPPED • ${periodTitle.toUpperCase()}`
-                    : `COOKUP WRAPPED • ${periodTitle.toUpperCase()}`}
-                </span>
+                <DoruletLogo size={18} mode="static" />
+                <span>DORULET WRAPPED • {periodTitle.toUpperCase()}</span>
               </div>
 
               <button
@@ -375,22 +387,36 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   setStoryOpen(true);
                 }}
               >
-                <Play size={14} fill="currentColor" />
+                <Play size={14} strokeWidth={1.75} fill="currentColor" />
                 <span>Modo Story</span>
               </button>
             </div>
 
-            <div className="wrapped-big-stat">
+            <div className="wrapped-big-stat tabular">
               {animatedTotal} {recap.total === 1 ? 'Momento' : 'Momentos'} Inolvidables
             </div>
 
             <div className="wrapped-stat-pills">
-              <span className="w-stat-pill">⭐ Promedio {animatedAvg} / 10</span>
-              <span className="w-stat-pill">🏷️ {recap.categories_explored} categoría(s)</span>
-              {recap.top_reason && <span className="w-stat-pill">✨ {recap.top_reason}</span>}
-              {recap.top_zone && <span className="w-stat-pill">📍 {recap.top_zone}</span>}
+              <span className="w-stat-pill tabular">
+                <Star size={13} strokeWidth={1.75} className="accent-icon" /> Promedio {animatedAvg} / 10
+              </span>
+              <span className="w-stat-pill tabular">
+                <Tag size={13} strokeWidth={1.75} className="indigo-icon" /> {recap.categories_explored} categoría(s)
+              </span>
+              {recap.top_reason && (
+                <span className="w-stat-pill">
+                  <Sparkles size={13} strokeWidth={1.75} className="coral-icon" /> {recap.top_reason}
+                </span>
+              )}
+              {recap.top_zone && (
+                <span className="w-stat-pill">
+                  <MapPin size={13} strokeWidth={1.75} className="accent-icon" /> {recap.top_zone}
+                </span>
+              )}
               {spentSummary.length > 0 && (
-                <span className="w-stat-pill">💵 {spentSummary.join(' • ')}</span>
+                <span className="w-stat-pill tabular">
+                  <Coins size={13} strokeWidth={1.75} className="accent-icon" /> {spentSummary.join(' • ')}
+                </span>
               )}
             </div>
           </section>
@@ -400,10 +426,13 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             <section className="photo-memories-section">
               <div className="section-heading">
                 <div>
-                  <h2>🃏 Cartas de Recuerdos ({photos.length})</h2>
+                  <h2 className="heading-with-icon tabular">
+                    <Camera size={18} strokeWidth={1.75} className="accent-icon" />
+                    Cartas de Recuerdos ({photos.length})
+                  </h2>
                   <p className="muted-sub">
                     {photoView === 'deck'
-                      ? 'Desliza la carta o usa las flechas para pasar tus fotos del periodo'
+                      ? 'Desliza la carta o usa las flechas para recorrer sus fotos'
                       : 'Toca cualquier carta para verla en pantalla completa'}
                   </p>
                 </div>
@@ -414,7 +443,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     onClick={() => setPhotoView('deck')}
                     title="Vista Baraja"
                   >
-                    <Layers size={15} />
+                    <Layers size={15} strokeWidth={1.75} />
                     <span>Baraja</span>
                   </button>
                   <button
@@ -423,7 +452,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     onClick={() => setPhotoView('grid')}
                     title="Vista Galería"
                   >
-                    <Grid size={15} />
+                    <Grid size={15} strokeWidth={1.75} />
                     <span>Cartas</span>
                   </button>
                 </div>
@@ -481,10 +510,10 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
                             <div className="collector-top-badges">
                               <span className="collector-cat-pill">
-                                {item.category_icon} {item.categoria}
+                                <AppIcon name={item.category_icon} size={12} /> {item.categoria}
                               </span>
-                              <span className="score-pill">
-                                <Star size={12} fill="currentColor" /> {item.puntaje.toFixed(1)}
+                              <span className="score-pill tabular">
+                                <Star size={12} strokeWidth={1.75} fill="currentColor" /> {item.puntaje.toFixed(1)}
                               </span>
                             </div>
 
@@ -499,7 +528,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                                 }}
                                 aria-label="Ver foto en grande"
                               >
-                                <Maximize2 size={15} />
+                                <Maximize2 size={15} strokeWidth={1.75} />
                               </button>
                             )}
                           </div>
@@ -507,15 +536,19 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                           <div className="collector-footer">
                             <div className="collector-title-row">
                               <h3>{item.nombre}</h3>
-                              <span className="collector-date">{item.fecha}</span>
+                              <span className="collector-date tabular">{item.fecha}</span>
                             </div>
                             <div className="collector-sub-row">
                               {item.direccion && (
                                 <span>
-                                  <MapPin size={12} /> {item.direccion}
+                                  <MapPin size={12} strokeWidth={1.75} /> {item.direccion}
                                 </span>
                               )}
-                              {item.razon_especial && <span>✨ {item.razon_especial}</span>}
+                              {item.razon_especial && (
+                                <span>
+                                  <Sparkles size={12} strokeWidth={1.75} /> {item.razon_especial}
+                                </span>
+                              )}
                             </div>
                             {item.comentarios && (
                               <p className="collector-quote">“{item.comentarios}”</p>
@@ -534,9 +567,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                         onClick={() => advanceDeck('right')}
                         aria-label="Carta anterior"
                       >
-                        <ChevronLeft size={20} />
+                        <ChevronLeft size={20} strokeWidth={1.75} />
                       </button>
-                      <span className="deck-counter">
+                      <span className="deck-counter tabular">
                         {deckIndex + 1} / {photos.length}
                       </span>
                       <button
@@ -545,7 +578,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                         onClick={() => advanceDeck('left')}
                         aria-label="Siguiente carta"
                       >
-                        <ChevronRight size={20} />
+                        <ChevronRight size={20} strokeWidth={1.75} />
                       </button>
                     </div>
                   )}
@@ -561,11 +594,13 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     >
                       <div className="polaroid-img-wrap">
                         <img src={item.foto} alt={item.nombre} loading="lazy" />
-                        <span className="polaroid-score">⭐ {item.puntaje.toFixed(1)}</span>
+                        <span className="polaroid-score tabular">
+                          <Star size={11} strokeWidth={1.75} fill="currentColor" /> {item.puntaje.toFixed(1)}
+                        </span>
                       </div>
                       <div className="polaroid-caption">
                         <strong>{item.nombre}</strong>
-                        <span>
+                        <span className="tabular">
                           {item.fecha}
                           {item.razon_especial ? ` • ${item.razon_especial}` : ''}
                         </span>
@@ -581,11 +616,12 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
           <section className="trophy-cabinet-section">
             <div className="section-heading">
               <div>
-                <h2>
-                  🏅 Logros & Medallas ({unlockedBadges.length} / {recap.total_badges_catalog || allBadges.length})
+                <h2 className="heading-with-icon tabular">
+                  <Award size={18} strokeWidth={1.75} className="accent-icon" />
+                  Logros & Medallas ({unlockedBadges.length} / {recap.total_badges_catalog || allBadges.length})
                 </h2>
                 <p className="muted-sub">
-                  Desbloquea logros de trekking, romance, gastronomía, viajes y fotos
+                  Desbloquea logros de trekking, pareja, gastronomía, viajes y recuerdos
                 </p>
               </div>
               <button
@@ -618,15 +654,20 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     className="medal-card medal-unlocked stagger-in"
                     style={
                       {
-                        borderColor: `${b.color}70`,
+                        borderColor: `${b.color}66`,
                         '--stagger-i': Math.min(i, 8),
                       } as React.CSSProperties
                     }
                   >
                     <span className="medal-group-tag" style={{ color: b.color }}>
-                      ✓ {b.group}
+                      <Check size={11} strokeWidth={2.2} /> {b.group}
                     </span>
-                    <div className="medal-icon">{b.icon}</div>
+                    <div
+                      className="medal-icon-box medal-icon-unlocked"
+                      style={{ color: b.color, borderColor: `${b.color}44` }}
+                    >
+                      <AppIcon name={b.icon} size={22} />
+                    </div>
                     <h3 style={{ color: b.color }}>{b.title}</h3>
                     <p>{b.desc}</p>
                   </article>
@@ -643,7 +684,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     style={{ '--stagger-i': Math.min(i, 8) } as React.CSSProperties}
                   >
                     <span className="medal-group-tag">{b.group}</span>
-                    <div className="medal-icon">{b.icon}</div>
+                    <div className="medal-icon-box">
+                      <AppIcon name={b.icon} size={22} />
+                    </div>
                     <h3>{b.title}</h3>
                     <p>{b.desc}</p>
                     <div className="medal-progress-wrap">
@@ -656,7 +699,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                           }}
                         />
                       </div>
-                      <span className="medal-progress-text">
+                      <span className="medal-progress-text tabular">
                         {b.current}/{b.target}
                       </span>
                     </div>
@@ -666,11 +709,12 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             )}
           </section>
 
-          {/* Top 5 of the Period (with visual photo support!) */}
+          {/* Top 5 of the Period */}
           <section>
             <div className="section-heading">
-              <h2>
-                👑 {mode === 'monthly' ? 'Lo Mejor del Mes' : 'Top 5 Absoluto del Año'}
+              <h2 className="heading-with-icon">
+                <Crown size={18} strokeWidth={1.75} className="accent-icon" />
+                {mode === 'monthly' ? 'Lo mejor del mes' : 'Top 5 del año'}
               </h2>
             </div>
             <div className="wrapped-list">
@@ -688,31 +732,34 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                       aria-label={`Ver foto de ${item.nombre}`}
                     >
                       <img src={item.foto} alt={item.nombre} loading="lazy" />
-                      <span className="wrapped-thumb-rank">
-                        {idx === 0 ? '👑' : `#${idx + 1}`}
+                      <span className="wrapped-thumb-rank tabular">
+                        {idx === 0 ? <Crown size={12} strokeWidth={2} /> : `#${idx + 1}`}
                       </span>
                     </button>
                   ) : (
-                    <div className="wrapped-rank">{idx === 0 ? '👑' : `#${idx + 1}`}</div>
+                    <div className="wrapped-rank tabular">
+                      {idx === 0 ? <Crown size={20} strokeWidth={1.75} /> : `#${idx + 1}`}
+                    </div>
                   )}
 
                   <div className="wrapped-item-info">
                     <h3>{item.nombre}</h3>
                     <div className="wrapped-item-meta">
                       <span>
-                        {item.category_icon} {item.categoria}
+                        <AppIcon name={item.category_icon} size={12} /> {item.categoria}
                       </span>
-                      <span>
-                        <Calendar size={12} /> {item.fecha}
+                      <span className="tabular">
+                        <Calendar size={12} strokeWidth={1.75} /> {item.fecha}
                       </span>
                       {item.direccion && (
                         <span>
-                          <MapPin size={12} /> {item.direccion}
+                          <MapPin size={12} strokeWidth={1.75} /> {item.direccion}
                         </span>
                       )}
                       {item.monto != null && (
-                        <span>
-                          💵 {item.moneda === 'USD' ? '$' : 'S/'} {item.monto.toFixed(2)}
+                        <span className="tabular">
+                          <Coins size={12} strokeWidth={1.75} /> {item.moneda === 'USD' ? '$' : 'S/'}{' '}
+                          {item.monto.toFixed(2)}
                         </span>
                       )}
                     </div>
@@ -720,8 +767,8 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                       <p className="wrapped-quote">“{item.comentarios}”</p>
                     )}
                   </div>
-                  <div className="score-pill">
-                    <Star size={13} fill="currentColor" /> {item.puntaje.toFixed(1)}
+                  <div className="score-pill tabular">
+                    <Star size={13} strokeWidth={1.75} fill="currentColor" /> {item.puntaje.toFixed(1)}
                   </div>
                 </article>
               ))}
@@ -733,11 +780,10 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
       {/* Fullscreen Photo Lightbox */}
       <PhotoLightbox experience={lightboxExp} onClose={() => setLightboxExp(null)} />
 
-      {/* Fullscreen Interactive Spotify-Wrapped Story Mode */}
+      {/* Fullscreen Interactive Story Mode */}
       {storyOpen && recap && recap.total > 0 && (
         <div className="story-overlay" role="dialog" aria-modal="true">
           <div className="story-shell">
-            {/* Progress Bars */}
             <div className="story-bars">
               {Array.from({ length: totalSlides }).map((_, idx) => (
                 <div key={idx} className="story-bar-track">
@@ -756,9 +802,10 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
               ))}
             </div>
 
-            {/* Top Controls */}
             <div className="story-header">
-              <span className="story-tag">✨ CookUp Wrapped • {periodTitle}</span>
+              <span className="story-tag">
+                <DoruletLogo size={18} mode="static" /> Dorulet Wrapped • {periodTitle}
+              </span>
               <div className="story-header-btns">
                 <button
                   type="button"
@@ -766,7 +813,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   onClick={() => setStoryPaused((p) => !p)}
                   aria-label={storyPaused ? 'Reanudar' : 'Pausar'}
                 >
-                  {storyPaused ? <Play size={16} /> : <Pause size={16} />}
+                  {storyPaused ? <Play size={16} strokeWidth={1.75} /> : <Pause size={16} strokeWidth={1.75} />}
                 </button>
                 <button
                   type="button"
@@ -774,12 +821,11 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   onClick={() => setStoryOpen(false)}
                   aria-label="Cerrar Story"
                 >
-                  <X size={18} />
+                  <X size={18} strokeWidth={1.75} />
                 </button>
               </div>
             </div>
 
-            {/* Tap Navigation Zones */}
             <button
               type="button"
               className="story-tap-left"
@@ -796,31 +842,30 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
               }}
             />
 
-            {/* Slide Content */}
             <div key={storySlide} className={`story-slide story-bg-${storySlide % 4}`}>
               {storySlide === 0 && (
                 <div className="story-center">
                   <span className="story-kicker">
                     {mode === 'monthly' ? 'RESUMEN DEL MES' : 'BALANCE DEL AÑO'}
                   </span>
-                  <div className="story-hero-number">{recap.total}</div>
+                  <div className="story-hero-number tabular">{recap.total}</div>
                   <h2>
                     {recap.total === 1
-                      ? 'Recuerdo increíble guardado'
-                      : 'Recuerdos increíbles guardados'}
+                      ? 'Recuerdo que vale la pena repetir'
+                      : 'Recuerdos que vale la pena repetir'}
                   </h2>
-                  <p className="story-desc">
-                    Promedio de disfrute de <strong>⭐ {recap.avg_score.toFixed(2)} / 10</strong>
+                  <p className="story-desc tabular">
+                    Promedio de disfrute: <strong>{recap.avg_score.toFixed(2)} / 10</strong>
                     {recap.top_reason ? (
                       <>
                         <br />
-                        Su ocasión estrella fue <strong>✨ {recap.top_reason}</strong>
+                        Ocasión favorita: <strong>{recap.top_reason}</strong>
                       </>
                     ) : null}
                     {recap.top_zone ? (
                       <>
                         <br />
-                        Zona favorita: <strong>📍 {recap.top_zone}</strong>
+                        Zona favorita: <strong>{recap.top_zone}</strong>
                       </>
                     ) : null}
                   </p>
@@ -829,16 +874,18 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
               {storySlide === 1 && kingItem && (
                 <div className="story-center">
-                  <span className="story-kicker">👑 EL #1 INDISCUTIBLE</span>
+                  <span className="story-kicker">EL #1 INDISCUTIBLE</span>
                   {kingItem.foto && (
                     <div className="story-king-photo">
                       <img src={kingItem.foto} alt={kingItem.nombre} />
                     </div>
                   )}
-                  <div className="story-king-score">⭐ {kingItem.puntaje.toFixed(1)} / 10</div>
+                  <div className="story-king-score tabular">
+                    <Star size={15} strokeWidth={1.75} fill="currentColor" /> {kingItem.puntaje.toFixed(1)} / 10
+                  </div>
                   <h2>{kingItem.nombre}</h2>
-                  <p className="story-desc">
-                    {kingItem.category_icon} {kingItem.categoria} • {kingItem.fecha}
+                  <p className="story-desc tabular">
+                    {kingItem.categoria} • {kingItem.fecha}
                     {kingItem.direccion ? ` • ${kingItem.direccion}` : ''}
                   </p>
                   {kingItem.comentarios && (
@@ -849,8 +896,8 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
               {photos.length > 0 && storySlide === 2 && (
                 <div className="story-center">
-                  <span className="story-kicker">📸 SUS CARTAS DE FOTOS</span>
-                  <h2>{photos.length} momentos capturados</h2>
+                  <span className="story-kicker">CARTAS DE RECUERDOS</span>
+                  <h2 className="tabular">{photos.length} momentos en fotos</h2>
                   <div className="story-polaroid-fan">
                     {photos.slice(0, 3).map((p, i) => (
                       <div key={p.id} className={`story-fan-card fan-${i}`}>
@@ -860,14 +907,14 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     ))}
                   </div>
                   <p className="story-desc">
-                    Cada foto cuenta una historia que vale oro ✨
+                    Donde viven los recuerdos que querrás repetir.
                   </p>
                 </div>
               )}
 
               {storySlide === totalSlides - 1 && (
                 <div className="story-center">
-                  <span className="story-kicker">🏅 LOGROS DESBLOQUEADOS</span>
+                  <span className="story-kicker">LOGROS DESBLOQUEADOS</span>
                   <h2>¡Gran {mode === 'monthly' ? 'mes' : 'año'} juntos!</h2>
                   <div className="story-medals">
                     {(unlockedBadges.length > 0 ? unlockedBadges.slice(0, 4) : lockedBadges.slice(0, 3)).map((b, i) => (
@@ -876,7 +923,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                         className="story-medal-pill stagger-in"
                         style={{ '--stagger-i': i } as React.CSSProperties}
                       >
-                        <span>{b.icon}</span>
+                        <span className="story-medal-icon" style={{ color: b.color }}>
+                          <AppIcon name={b.icon} size={20} />
+                        </span>
                         <div>
                           <strong style={{ color: b.color }}>{b.title}</strong>
                           <small>{b.desc}</small>

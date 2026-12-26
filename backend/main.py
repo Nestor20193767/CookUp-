@@ -55,9 +55,9 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="CookUp API",
-    description="API REST para CookUp — Rankings, Experiencias, Analytics & Wrapped (Azure SQL)",
-    version="2.0.0",
+    title="Dorulet API",
+    description="API REST para Dorulet — Donde viven los recuerdos que querrás repetir",
+    version="3.0.0",
     lifespan=lifespan,
 )
 
@@ -127,7 +127,7 @@ def _serialize_experience(exp: Experience) -> ExperienceOut:
 def health_check():
     return {
         "status": "ok",
-        "service": "cookup-api",
+        "service": "dorulet-api",
         "database": DB_ENGINE_KIND,
         "auth_required": bool(APP_ACCESS_CODE),
         "timestamp": utc_now_iso(),
@@ -743,7 +743,7 @@ def export_excel(
     db: Session = Depends(get_db),
 ):
     data = export_db_to_excel_bytes(db, space_id=space_id)
-    filename = f"CookUp_Database_{datetime.now().strftime('%Y%m%d')}.xlsx"
+    filename = f"Dorulet_Recuerdos_{datetime.now().strftime('%Y%m%d')}.xlsx"
     return StreamingResponse(
         iter([data]),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

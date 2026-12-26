@@ -1,7 +1,13 @@
 {
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/assets/*", "/icon.svg", "/apple-touch-icon.png", "/manifest.webmanifest"]
+    "exclude": [
+      "/assets/*",
+      "/icon.svg",
+      "/apple-touch-icon.png",
+      "/icon-512.png",
+      "/manifest.webmanifest"
+    ]
   },
   "globalHeaders": {
     "X-Content-Type-Options": "nosniff",

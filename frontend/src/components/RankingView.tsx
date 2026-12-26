@@ -1,17 +1,28 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Award,
+  Bookmark,
   Calendar,
+  Coins,
+  Crown,
   Edit3,
+  Expand,
   MapPin,
+  Medal,
+  Plus,
+  Repeat,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Star,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
 import type { AnalyticsSummary, Category, Experience } from '../types';
+import { AppIcon } from './AppIcon';
+import { DoruletLogo } from './DoruletLogo';
 import { PhotoLightbox } from './PhotoLightbox';
 
 interface RankingViewProps {
@@ -79,51 +90,67 @@ export const RankingView: React.FC<RankingViewProps> = ({
       {summary && (
         <section className="kpi-grid">
           <div className="kpi-card kpi-gold">
-            <span className="kpi-label">👑 Top #1</span>
+            <span className="kpi-label">
+              <Crown size={13} strokeWidth={1.75} className="accent-icon" /> Top #1
+            </span>
             <strong className="kpi-value truncate">
-              {summary.top_experience ? summary.top_experience.nombre : 'Sin registros'}
+              {summary.top_experience ? summary.top_experience.nombre : 'Aún sin Top #1'}
             </strong>
-            <span className="kpi-sub">
+            <span className="kpi-sub tabular">
               {summary.top_experience
-                ? `⭐ ${summary.top_experience.puntaje.toFixed(1)} • ${summary.top_experience.categoria}`
-                : 'Agrega tu primer favorito'}
+                ? `${summary.top_experience.puntaje.toFixed(1)} / 10 • ${summary.top_experience.categoria}`
+                : 'Guarda tu primer recuerdo'}
             </span>
           </div>
+
           <div className="kpi-card">
-            <span className="kpi-label">⭐ Promedio</span>
-            <strong className="kpi-value">
+            <span className="kpi-label">
+              <Star size={13} strokeWidth={1.75} className="accent-icon" /> Promedio
+            </span>
+            <strong className="kpi-value tabular">
               {summary.avg_score.toFixed(2)} <small>/10</small>
             </strong>
-            <span className="kpi-sub">{summary.total} experiencias guardadas</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">✨ Ocasión Top</span>
-            <strong className="kpi-value truncate">
-              {summary.top_reason ? summary.top_reason.name : '—'}
-            </strong>
-            <span className="kpi-sub">
-              {summary.top_reason ? `${summary.top_reason.count} veces` : 'Sin datos'}
+            <span className="kpi-sub tabular">
+              {summary.total === 0
+                ? 'Tu archivo está listo'
+                : `${summary.total} recuerdos guardados`}
             </span>
           </div>
+
           <div className="kpi-card">
-            <span className="kpi-label">🔄 Volverían</span>
-            <strong className="kpi-value">{summary.would_return_pct}%</strong>
-            <span className="kpi-sub">
-              {summary.latest_date ? `Última: ${summary.latest_date}` : 'Sin fechas'}
+            <span className="kpi-label">
+              <Sparkles size={13} strokeWidth={1.75} className="indigo-icon" /> Ocasión Top
+            </span>
+            <strong className="kpi-value truncate">
+              {summary.top_reason ? summary.top_reason.name : 'Por descubrir'}
+            </strong>
+            <span className="kpi-sub tabular">
+              {summary.top_reason ? `${summary.top_reason.count} veces` : 'Aún sin ocasiones'}
+            </span>
+          </div>
+
+          <div className="kpi-card">
+            <span className="kpi-label">
+              <Repeat size={13} strokeWidth={1.75} className="coral-icon" /> Volverían
+            </span>
+            <strong className="kpi-value tabular">{summary.would_return_pct}%</strong>
+            <span className="kpi-sub tabular">
+              {summary.latest_date ? `Último: ${summary.latest_date}` : 'Califica el presente'}
             </span>
           </div>
         </section>
       )}
 
-      {/* Horizontal Scrollable Category Chips (Thumb-Friendly Mobile) */}
+      {/* Horizontal Scrollable Category Chips */}
       <section className="chip-rail" aria-label="Categorías">
         <button
           type="button"
           className={`cat-chip ${selectedCategoryId === null ? 'active' : ''}`}
           onClick={() => onSelectCategory(null)}
         >
-          <span>🌟 Todas</span>
-          <span className="chip-count">{summary?.total ?? experiences.length}</span>
+          <Sparkles size={15} strokeWidth={1.75} />
+          <span>Todas</span>
+          <span className="chip-count tabular">{summary?.total ?? experiences.length}</span>
         </button>
         {categories.map((cat) => (
           <button
@@ -132,10 +159,9 @@ export const RankingView: React.FC<RankingViewProps> = ({
             className={`cat-chip ${selectedCategoryId === cat.id ? 'active' : ''}`}
             onClick={() => onSelectCategory(cat.id)}
           >
-            <span>
-              {cat.icon} {cat.name}
-            </span>
-            <span className="chip-count">{cat.count}</span>
+            <AppIcon name={cat.icon} size={15} />
+            <span>{cat.name}</span>
+            <span className="chip-count tabular">{cat.count}</span>
           </button>
         ))}
       </section>
@@ -143,12 +169,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
       {/* Search + Filter Toggle Bar */}
       <section className="search-bar-row">
         <div className="search-input-wrap">
-          <Search size={18} />
+          <Search size={17} strokeWidth={1.75} />
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Buscar lugar, distrito, etiqueta o reseña..."
+            placeholder="Buscar lugar, zona, etiqueta o recuerdo..."
           />
           {searchQuery && (
             <button
@@ -157,7 +183,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
               onClick={() => onSearchChange('')}
               aria-label="Limpiar búsqueda"
             >
-              <X size={16} />
+              <X size={16} strokeWidth={1.75} />
             </button>
           )}
         </div>
@@ -166,9 +192,9 @@ export const RankingView: React.FC<RankingViewProps> = ({
           className={`filter-toggle-btn ${showFilters || activeFiltersCount > 0 ? 'active' : ''}`}
           onClick={() => setShowFilters((v) => !v)}
         >
-          <SlidersHorizontal size={18} />
+          <SlidersHorizontal size={17} strokeWidth={1.75} />
           <span>Filtros</span>
-          {activeFiltersCount > 0 && <span className="filter-dot">{activeFiltersCount}</span>}
+          {activeFiltersCount > 0 && <span className="filter-dot tabular">{activeFiltersCount}</span>}
         </button>
       </section>
 
@@ -176,8 +202,8 @@ export const RankingView: React.FC<RankingViewProps> = ({
       {showFilters && (
         <section className="filter-panel">
           <div className="filter-field">
-            <label>
-              Puntaje mínimo: <strong>{minScore.toFixed(1)} ⭐</strong>
+            <label className="tabular">
+              Puntaje mínimo: <strong>{minScore.toFixed(1)} / 10</strong>
             </label>
             <input
               type="range"
@@ -190,7 +216,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           </div>
 
           <div className="filter-field">
-            <label>Ocasión Especial</label>
+            <label>Ocasión especial</label>
             <select value={selectedReason} onChange={(e) => onReasonChange(e.target.value)}>
               {reasons.map((r) => (
                 <option key={r} value={r}>
@@ -205,7 +231,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
             <select value={sortBy} onChange={(e) => onSortByChange(e.target.value)}>
               <option value="score_desc">Mejor puntaje primero</option>
               <option value="date_desc">Más recientes primero</option>
-              <option value="date_asc">Más antiguas primero</option>
+              <option value="date_asc">Más antiguos primero</option>
               <option value="score_asc">Menor puntaje primero</option>
             </select>
           </div>
@@ -220,7 +246,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 onSortByChange('score_desc');
               }}
             >
-              <RotateCcw size={14} /> Restablecer
+              <RotateCcw size={14} strokeWidth={1.75} /> Restablecer
             </button>
           )}
         </section>
@@ -230,16 +256,21 @@ export const RankingView: React.FC<RankingViewProps> = ({
       {topThree.length >= 2 && (
         <section className="podium-section">
           <div className="section-heading">
-            <h2>🎖️ Podio de Honor</h2>
+            <h2 className="heading-with-icon">
+              <Award size={18} strokeWidth={1.75} className="accent-icon" />
+              Podio de Honor
+            </h2>
           </div>
           <div className="podium-grid">
             {/* Silver #2 */}
             {topThree[1] && (
               <article className="podium-card podium-silver podium-rise-2" onClick={() => onEdit(topThree[1])}>
-                <div className="podium-medal">🥈</div>
-                <div className="podium-rank">#2</div>
+                <div className="podium-medal medal-silver">
+                  <Medal size={22} strokeWidth={1.75} />
+                </div>
+                <div className="podium-rank tabular">#2</div>
                 <h3 className="podium-name">{topThree[1].nombre}</h3>
-                <div className="score-pill">{topThree[1].puntaje.toFixed(1)}</div>
+                <div className="score-pill tabular">{topThree[1].puntaje.toFixed(1)}</div>
                 <p className="podium-meta">{topThree[1].categoria}</p>
               </article>
             )}
@@ -247,15 +278,19 @@ export const RankingView: React.FC<RankingViewProps> = ({
             {/* Gold #1 */}
             {topThree[0] && (
               <article className="podium-card podium-gold podium-rise-1" onClick={() => onEdit(topThree[0])}>
-                <div className="podium-medal">👑</div>
-                <div className="podium-rank">#1 CAMPEÓN</div>
+                <div className="podium-medal medal-gold">
+                  <Crown size={26} strokeWidth={1.75} />
+                </div>
+                <div className="podium-rank tabular">#1 FAVORITO</div>
                 <h3 className="podium-name">{topThree[0].nombre}</h3>
-                <div className="score-pill score-pill-lg">
-                  <Star size={14} fill="currentColor" /> {topThree[0].puntaje.toFixed(1)}
+                <div className="score-pill score-pill-lg tabular">
+                  <Star size={14} strokeWidth={1.75} fill="currentColor" /> {topThree[0].puntaje.toFixed(1)}
                 </div>
                 <p className="podium-meta">{topThree[0].categoria}</p>
                 {topThree[0].direccion && (
-                  <p className="podium-addr truncate">📍 {topThree[0].direccion}</p>
+                  <p className="podium-addr truncate">
+                    <MapPin size={11} strokeWidth={1.75} /> {topThree[0].direccion}
+                  </p>
                 )}
               </article>
             )}
@@ -263,10 +298,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
             {/* Bronze #3 */}
             {topThree[2] && (
               <article className="podium-card podium-bronze podium-rise-3" onClick={() => onEdit(topThree[2])}>
-                <div className="podium-medal">🥉</div>
-                <div className="podium-rank">#3</div>
+                <div className="podium-medal medal-bronze">
+                  <Medal size={22} strokeWidth={1.75} />
+                </div>
+                <div className="podium-rank tabular">#3</div>
                 <h3 className="podium-name">{topThree[2].nombre}</h3>
-                <div className="score-pill">{topThree[2].puntaje.toFixed(1)}</div>
+                <div className="score-pill tabular">{topThree[2].puntaje.toFixed(1)}</div>
                 <p className="podium-meta">{topThree[2].categoria}</p>
               </article>
             )}
@@ -277,30 +314,36 @@ export const RankingView: React.FC<RankingViewProps> = ({
       {/* Experience Cards List */}
       <section className="cards-section">
         <div className="section-heading">
-          <h2>📋 Experiencias ({experiences.length})</h2>
+          <h2 className="heading-with-icon tabular">
+            <Bookmark size={18} strokeWidth={1.75} className="accent-icon" />
+            Archivo de Recuerdos ({experiences.length})
+          </h2>
         </div>
 
         {experiences.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-emoji">✨</div>
+            <div className="empty-mark">
+              <DoruletLogo size={54} mode="static" />
+            </div>
             <h3>
               {summary && summary.total === 0
-                ? '¡Listos para estrenar CookUp!'
-                : 'No hay experiencias con estos filtros'}
+                ? '¡Estrenemos Dorulet!'
+                : 'No hay recuerdos con estos filtros'}
             </h3>
             <p>
               {summary && summary.total === 0
-                ? 'Aún no tienen recuerdos guardados. Registren su primera cita, restaurante o escapada.'
-                : 'Ajusta tu búsqueda o registra un nuevo momento inolvidable.'}
+                ? 'Califica el presente, colecciona el futuro. Guarda su primera cita, ruta de trekking o escapada.'
+                : 'Prueba ajustando tu búsqueda o agrega un nuevo recuerdo para recordar siempre.'}
             </p>
             <button type="button" className="btn-gold" onClick={onOpenCreate}>
-              + Registrar primera experiencia
+              <Plus size={17} strokeWidth={2} />
+              {summary && summary.total === 0 ? 'Guardar primer recuerdo' : 'Nuevo recuerdo'}
             </button>
           </div>
         ) : (
           <div className="exp-grid">
             {experiences.map((exp, idx) => {
-              const isGold = exp.puntaje >= 9.0;
+              const isHigh = exp.puntaje >= 9.0;
               const tags = exp.etiquetas
                 ? exp.etiquetas
                     .split(',')
@@ -312,7 +355,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
               return (
                 <article
                   key={exp.id}
-                  className={`exp-card stagger-in ${isGold ? 'exp-card-gold' : ''}`}
+                  className={`exp-card stagger-in ${isHigh ? 'exp-card-gold' : ''}`}
                   style={{ '--stagger-i': Math.min(idx, 10) } as React.CSSProperties}
                 >
                   {exp.foto && (
@@ -321,57 +364,64 @@ export const RankingView: React.FC<RankingViewProps> = ({
                       onClick={() => setLightboxExp(exp)}
                     >
                       <img src={exp.foto} alt={exp.nombre} loading="lazy" />
-                      <span className="exp-photo-hint">🔍 Ver foto</span>
+                      <span className="exp-photo-hint">
+                        <Expand size={12} strokeWidth={1.75} /> Ver foto
+                      </span>
                     </div>
                   )}
 
                   <div className="exp-card-body">
                     <div className="exp-header">
                       <div className="exp-title-block">
-                        <span className="exp-rank">#{idx + 1}</span>
+                        <span className="exp-rank tabular">#{idx + 1}</span>
                         <h3>{exp.nombre}</h3>
                       </div>
-                      <div className="score-pill">
-                        <Star size={13} fill="currentColor" />
+                      <div className={`score-pill tabular ${isHigh ? 'score-pill-high' : ''}`}>
+                        <Star size={13} strokeWidth={1.75} fill="currentColor" />
                         <span>{exp.puntaje.toFixed(1)}</span>
                       </div>
                     </div>
 
                     {exp.direccion && (
                       <div className="exp-address">
-                        <MapPin size={14} />
+                        <MapPin size={14} strokeWidth={1.75} />
                         <span>{exp.direccion}</span>
                       </div>
                     )}
 
                     <div className="exp-badges">
                       <span className="pill pill-cat">
-                        {exp.category_icon} {exp.categoria}
+                        <AppIcon name={exp.category_icon} size={12} /> {exp.categoria}
                       </span>
-                      <span className="pill pill-date">
-                        <Calendar size={12} /> {exp.fecha}
+                      <span className="pill pill-date tabular">
+                        <Calendar size={12} strokeWidth={1.75} /> {exp.fecha}
                       </span>
                       {exp.razon_especial && (
-                        <span className="pill pill-occasion">✨ {exp.razon_especial}</span>
+                        <span className="pill pill-occasion">
+                          <Sparkles size={12} strokeWidth={1.75} /> {exp.razon_especial}
+                        </span>
                       )}
                       {exp.compania && (
                         <span className="pill pill-company">
-                          <Users size={12} />{' '}
+                          <Users size={12} strokeWidth={1.75} />{' '}
                           {exp.compania === 'Solo' && exp.quien_fue
                             ? `Solo • ${exp.quien_fue}`
                             : exp.compania}
                         </span>
                       )}
                       {exp.monto != null && (
-                        <span className="pill pill-cost">
-                          💵 {exp.moneda === 'USD' ? '$' : 'S/'} {exp.monto.toFixed(2)}
+                        <span className="pill pill-cost tabular">
+                          <Coins size={12} strokeWidth={1.75} /> {exp.moneda === 'USD' ? '$' : 'S/'}{' '}
+                          {exp.monto.toFixed(2)}
                         </span>
                       )}
                       {exp.rango_costo && (
                         <span className="pill pill-cost">{exp.rango_costo}</span>
                       )}
                       {exp.volveria && (
-                        <span className="pill pill-return">{exp.volveria}</span>
+                        <span className="pill pill-return">
+                          <Repeat size={11} strokeWidth={1.75} /> {exp.volveria}
+                        </span>
                       )}
                     </div>
 
@@ -395,7 +445,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                         className="action-btn"
                         onClick={() => onEdit(exp)}
                       >
-                        <Edit3 size={14} /> Editar
+                        <Edit3 size={14} strokeWidth={1.75} /> Editar
                       </button>
 
                       {isConfirming ? (
@@ -408,7 +458,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                               onDelete(exp);
                             }}
                           >
-                            Confirmar borrar
+                            Confirmar
                           </button>
                           <button
                             type="button"
@@ -424,7 +474,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                           className="action-btn action-muted"
                           onClick={() => setConfirmDeleteId(exp.id)}
                         >
-                          <Trash2 size={14} /> Eliminar
+                          <Trash2 size={14} strokeWidth={1.75} /> Eliminar
                         </button>
                       )}
                     </div>
@@ -435,6 +485,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           </div>
         )}
       </section>
+
       <PhotoLightbox experience={lightboxExp} onClose={() => setLightboxExp(null)} />
     </div>
   );

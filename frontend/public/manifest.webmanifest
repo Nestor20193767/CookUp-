@@ -1,15 +1,21 @@
 {
-  "name": "CookUp — Rankings & Experiencias",
-  "short_name": "CookUp",
-  "description": "Registro VIP de lugares, experiencias, rankings y Wrapped mensual/anual",
+  "name": "Dorulet — Donde viven los recuerdos que querrás repetir",
+  "short_name": "Dorulet",
+  "description": "Tus experiencias, tus ratings, tu Wrapped.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0B1120",
-  "theme_color": "#0B1120",
+  "background_color": "#0E1320",
+  "theme_color": "#0E1320",
   "icons": [
     {
       "src": "/apple-touch-icon.png",
       "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
     },

@@ -1,5 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Plus, Settings, Sparkles, Trophy } from 'lucide-react';
+import {
+  BarChart3,
+  Camera,
+  Crown,
+  Footprints,
+  Play,
+  Plus,
+  Settings,
+  Smartphone,
+  Sparkles,
+  Star,
+  Trophy,
+} from 'lucide-react';
 import { ApiError, api } from './api';
 import type {
   AnalyticsData,
@@ -11,6 +23,7 @@ import type {
   ZoneOption,
 } from './types';
 import { AnalyticsView } from './components/AnalyticsView';
+import { DoruletLogo } from './components/DoruletLogo';
 import { ExperienceModal } from './components/ExperienceModal';
 import { PinGate } from './components/PinGate';
 import { RankingView } from './components/RankingView';
@@ -18,6 +31,7 @@ import { SettingsView } from './components/SettingsView';
 import { WrappedView } from './components/WrappedView';
 
 type TabKey = 'ranking' | 'analytics' | 'wrapped' | 'settings';
+type SplashStage = 'loading' | 'launching' | 'done';
 
 interface SpecialWrapEvent {
   kind: 'annual' | 'monthly';
@@ -36,17 +50,17 @@ const ES_MONTHS = [
 function getTodaySpecialWrap(): SpecialWrapEvent | null {
   const now = new Date();
   const year = now.getFullYear();
-  const monthIdx = now.getMonth(); // 0-11
+  const monthIdx = now.getMonth();
   const day = now.getDate();
   const lastDayOfMonth = new Date(year, monthIdx + 1, 0).getDate();
 
   if (monthIdx === 11 && day === 31) {
     return {
       kind: 'annual',
-      storageKey: `cookup_seen_wrap_annual_${year}`,
-      badge: `🎆 31 DE DICIEMBRE • CIERRE ${year}`,
-      title: `¡Tu CookUp Wrapped Anual ${year} ya está listo!`,
-      subtitle: 'Revivan sus mejores momentos, cartas de fotos, cumbres y logros de todo el año.',
+      storageKey: `dorulet_seen_wrap_annual_${year}`,
+      badge: `31 DE DICIEMBRE • CIERRE ${year}`,
+      title: `Tu Dorulet Wrapped Anual ${year} ya está listo`,
+      subtitle: 'Revivan sus mejores recuerdos, cartas de fotos, cumbres y logros de todo el año.',
       cta: 'Ver Wrapped Anual',
     };
   }
@@ -56,10 +70,10 @@ function getTodaySpecialWrap(): SpecialWrapEvent | null {
     const monthName = ES_MONTHS[monthIdx];
     return {
       kind: 'monthly',
-      storageKey: `cookup_seen_wrap_monthly_${ym}`,
-      badge: `✨ CIERRE DE ${monthName.toUpperCase()}`,
-      title: `¡Llegó el último día de ${monthName}!`,
-      subtitle: 'Su CookUp Wrapped Mensual está listo con sus fotos, podio y medallas del mes.',
+      storageKey: `dorulet_seen_wrap_monthly_${ym}`,
+      badge: `CIERRE DE ${monthName.toUpperCase()}`,
+      title: `Llegó el último día de ${monthName}`,
+      subtitle: 'Su Dorulet Wrapped Mensual está listo con sus fotos, podio y medallas del mes.',
       cta: 'Ver Wrapped del Mes',
     };
   }
@@ -69,41 +83,37 @@ function getTodaySpecialWrap(): SpecialWrapEvent | null {
 
 const LOADING_TIPS = [
   {
-    emoji: '✨',
-    title: 'Preparando sus mejores recuerdos...',
-    tip: 'Toca el botón dorado + para guardar una cita, restaurante o escapada en segundos.',
+    icon: Sparkles,
+    title: 'Abriendo tu archivo de recuerdos...',
+    tip: 'Toca el botón central + para guardar una cita, restaurante o escapada en segundos.',
   },
   {
-    emoji: '👑',
-    title: 'Ordenando el podio VIP...',
-    tip: 'Las experiencias con 9.0 o más brillan con borde dorado y suben al podio de honor.',
+    icon: Crown,
+    title: 'Preparando su podio favorito...',
+    tip: 'Los recuerdos calificados de 9.0 a 10.0 destacan en oro y coral como momentos inolvidables.',
   },
   {
-    emoji: '📸',
-    title: 'Buscando sus momentos favoritos...',
-    tip: 'Puedes añadir una foto en cada experiencia para revivir el lugar cuando quieran.',
+    icon: Camera,
+    title: 'Alistando su galería privada...',
+    tip: 'Sube una foto en cada recuerdo para desbloquear la baraja interactiva de cartas en Wrapped.',
   },
   {
-    emoji: '🎆',
-    title: 'Alistando su CookUp Wrapped...',
-    tip: 'En la pestaña Wrapped pueden ver su resumen del mes, el Top 5 y medallas desbloqueadas.',
+    icon: Footprints,
+    title: 'Revisando sus 22 logros...',
+    tip: 'Desde rutas de trekking hasta cenas románticas, cada experiencia suma a su vitrina de medallas.',
   },
   {
-    emoji: '📍',
-    title: 'Cargando sus zonas y ocasiones...',
-    tip: 'Usa la ocasión especial (Aniversario, Cita Romántica, Antojo...) para filtrar recuerdos fácilmente.',
-  },
-  {
-    emoji: '📱',
-    title: 'Casi listo, un momentito más...',
-    tip: 'Tip: agrega CookUp a la pantalla de inicio de tu celular para abrirla como una app.',
+    icon: Smartphone,
+    title: 'Casi listo, un instante más...',
+    tip: 'Agrega Dorulet a la pantalla de inicio de tu celular para abrirla como app en pantalla completa.',
   },
 ];
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('ranking');
   const [locked, setLocked] = useState(false);
-  const [booting, setBooting] = useState(true);
+  const [splashStage, setSplashStage] = useState<SplashStage>('loading');
+  const [showTips, setShowTips] = useState(false);
   const [tipIndex, setTipIndex] = useState(0);
   const [bootFailed, setBootFailed] = useState(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
@@ -130,15 +140,15 @@ export function App() {
   const [wrappedMode, setWrappedMode] = useState<'monthly' | 'annual'>('monthly');
   const [autoLaunchStory, setAutoLaunchStory] = useState(false);
 
+  // Toast
+  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+
   useEffect(() => {
     const evt = getTodaySpecialWrap();
     if (evt && !localStorage.getItem(evt.storageKey)) {
       setSpecialWrap(evt);
     }
   }, []);
-
-  // Toast
-  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
   const notify = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type });
@@ -181,17 +191,37 @@ export function App() {
     }
   }, [fetchExperiences]);
 
-  // Rotate friendly non-technical tips while loading
+  // Rotate warm Dorulet tips if loading takes more than 1.6s
   useEffect(() => {
-    if (!booting) return;
+    if (splashStage !== 'loading') return;
+    const revealTimer = window.setTimeout(() => setShowTips(true), 1600);
     const interval = window.setInterval(() => {
       setTipIndex((prev) => (prev + 1) % LOADING_TIPS.length);
     }, 3400);
-    return () => window.clearInterval(interval);
-  }, [booting]);
+    return () => {
+      window.clearTimeout(revealTimer);
+      window.clearInterval(interval);
+    };
+  }, [splashStage]);
+
+  const finishWithTwitterLaunch = useCallback((startedAt: number) => {
+    // Keep the spinning/blooming star visible at least 1.15s so the iOS launch feels intentional
+    const elapsed = performance.now() - startedAt;
+    const remaining = Math.max(0, 1150 - elapsed);
+
+    window.setTimeout(() => {
+      setShowTips(false);
+      setSplashStage('launching');
+      window.setTimeout(() => {
+        setSplashStage('done');
+      }, 620);
+    }, remaining);
+  }, []);
 
   const bootApp = useCallback(async () => {
-    setBooting(true);
+    const startedAt = performance.now();
+    setSplashStage('loading');
+    setShowTips(false);
     setBootFailed(false);
     const maxAttempts = 5;
 
@@ -200,12 +230,12 @@ export function App() {
         const h = await api.health();
         setHealth(h);
         await refreshAll();
-        setBooting(false);
+        finishWithTwitterLaunch(startedAt);
         return;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           setLocked(true);
-          setBooting(false);
+          finishWithTwitterLaunch(startedAt);
           return;
         }
         if (attempt < maxAttempts) {
@@ -215,32 +245,31 @@ export function App() {
     }
 
     setBootFailed(true);
-    setBooting(false);
-  }, [refreshAll]);
+    setSplashStage('done');
+  }, [refreshAll, finishWithTwitterLaunch]);
 
-  // Initial boot (handles cold wake-up seamlessly with friendly tips)
   useEffect(() => {
     bootApp();
   }, [bootApp]);
 
   // Refetch experiences when filters change
   useEffect(() => {
-    if (booting || locked) return;
+    if (splashStage !== 'done' || locked || bootFailed) return;
     const debounce = window.setTimeout(() => {
       fetchExperiences().catch((err) => {
         if (err instanceof ApiError && err.status === 401) setLocked(true);
       });
     }, 180);
     return () => window.clearTimeout(debounce);
-  }, [booting, locked, fetchExperiences]);
+  }, [splashStage, locked, bootFailed, fetchExperiences]);
 
   const handleSaveExperience = async (payload: ExperiencePayload, editingId?: string) => {
     if (editingId) {
       await api.updateExperience(editingId, payload);
-      notify(`"${payload.nombre}" actualizada.`);
+      notify(`"${payload.nombre}" actualizado.`);
     } else {
       await api.createExperience(payload);
-      notify(`"${payload.nombre}" guardada en tu ranking VIP.`);
+      notify(`"${payload.nombre}" guardado en Dorulet.`);
     }
     await refreshAll();
   };
@@ -249,7 +278,7 @@ export function App() {
     try {
       await api.deleteExperience(exp.id);
       await refreshAll();
-      notify(`"${exp.nombre}" eliminada.`);
+      notify(`"${exp.nombre}" eliminado.`);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Error al eliminar', 'error');
     }
@@ -257,7 +286,7 @@ export function App() {
 
   const handleQuickCreateCategory = async (name: string): Promise<Category | null> => {
     try {
-      const created = await api.createCategory(name);
+      const created = await api.createCategory(name, 'sparkles');
       await refreshAll();
       notify(`Categoría "${created.name}" creada.`);
       return created;
@@ -281,307 +310,337 @@ export function App() {
     }
   };
 
-  if (booting) {
-    const currentTip = LOADING_TIPS[tipIndex];
-    return (
-      <div className="boot-screen">
-        <div className="boot-card">
-          <div className="boot-spinner" />
-          <h1>✨ CookUp</h1>
-          <p className="boot-subtitle">{currentTip.title}</p>
-          <div key={tipIndex} className="boot-tip-box">
-            <span className="boot-tip-emoji">{currentTip.emoji}</span>
-            <p>{currentTip.tip}</p>
-          </div>
-          <div className="boot-dots" aria-hidden="true">
-            {LOADING_TIPS.map((_, i) => (
-              <span key={i} className={`boot-dot ${i === tipIndex ? 'active' : ''}`} />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   if (bootFailed) {
     return (
       <div className="boot-screen">
         <div className="boot-card">
-          <div className="empty-emoji">🌙</div>
-          <h1>CookUp está despertando</h1>
+          <div className="empty-mark">
+            <DoruletLogo size={64} mode="static" />
+          </div>
+          <h1>Dorulet está despertando</h1>
           <p className="boot-subtitle">
-            Tardó un poquito más de lo normal en abrir sus recuerdos. Toca el botón para intentarlo otra vez.
+            Tardó un poquito más de lo normal en abrir tu archivo. Toca el botón para intentarlo otra vez.
           </p>
           <button type="button" className="btn-gold full-width mt-12" onClick={bootApp}>
-            Volver a intentar ✨
+            Volver a intentar
           </button>
         </div>
       </div>
     );
   }
 
-  if (locked) {
-    return (
-      <PinGate
-        onUnlocked={async () => {
-          setBooting(true);
-          try {
-            await refreshAll();
-          } finally {
-            setBooting(false);
-          }
-        }}
-      />
-    );
-  }
+  const currentTip = LOADING_TIPS[tipIndex];
+  const TipIcon = currentTip.icon;
+  const totalMemories = analytics?.summary.total ?? 0;
 
   return (
-    <div className="app-shell">
-      {/* Desktop Sidebar Navigation */}
-      <aside className="desktop-sidebar">
-        <div className="brand-block">
-          <div className="brand-logo">⭐</div>
-          <div>
-            <h1>CookUp</h1>
-            <span>Rankings & Momentos VIP</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className="btn-gold full-width sidebar-cta"
-          onClick={() => {
-            setEditingExp(null);
-            setModalOpen(true);
-          }}
+    <>
+      {/* Splash Screen Overlay (Loop with splitting rays -> Twitter/X iOS Zoom Launch) */}
+      {splashStage !== 'done' && (
+        <div
+          className={`splash-overlay ${splashStage === 'launching' ? 'splash-fading' : ''}`}
+          aria-live="polite"
         >
-          <Plus size={18} /> Nueva Experiencia
-        </button>
-
-        <nav className="sidebar-nav">
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'ranking' ? 'active' : ''}`}
-            onClick={() => setActiveTab('ranking')}
-          >
-            <Trophy size={18} /> Rankings
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'analytics' ? 'active' : ''}`}
-            onClick={() => setActiveTab('analytics')}
-          >
-            <BarChart3 size={18} /> Analytics
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'wrapped' ? 'active' : ''}`}
-            onClick={() => setActiveTab('wrapped')}
-          >
-            <Sparkles size={18} /> Wrapped
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
-            onClick={() => setActiveTab('settings')}
-          >
-            <Settings size={18} /> Gestión
-          </button>
-        </nav>
-
-        <div className="sidebar-footer">
-          <div className="mini-stat">
-            <span>Total registros</span>
-            <strong>{analytics?.summary.total ?? 0}</strong>
-          </div>
-          <div className="mini-stat">
-            <span>Promedio global</span>
-            <strong>⭐ {(analytics?.summary.avg_score ?? 0).toFixed(2)}</strong>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <main className="main-content">
-        {/* Mobile Top Bar */}
-        <header className="mobile-header">
-          <div className="mobile-brand">
-            <span className="mobile-star">⭐</span>
-            <div>
-              <h1>CookUp</h1>
-              <span>{analytics?.summary.total ?? 0} recuerdos VIP</span>
-            </div>
-          </div>
-          <div className="header-avg-pill">
-            ⭐ {(analytics?.summary.avg_score ?? 0).toFixed(1)}
-          </div>
-        </header>
-
-        <div key={activeTab} className="content-container view-transition">
-          {/* Automatic Celebration Banner on Last Day of Month & Dec 31 */}
-          {specialWrap && activeTab !== 'wrapped' && (analytics?.summary.total ?? 0) > 0 && (
-            <section
-              className={`wrap-auto-banner ${
-                specialWrap.kind === 'annual' ? 'wrap-auto-annual' : ''
+          <div className="splash-center">
+            <DoruletLogo
+              size={112}
+              mode={splashStage === 'launching' ? 'launching' : 'loading'}
+            />
+            <div
+              className={`splash-wordmark ${
+                splashStage === 'launching' ? 'splash-wordmark-hide' : ''
               }`}
             >
-              <div className="wrap-auto-text">
-                <span className="wrap-auto-badge">{specialWrap.badge}</span>
-                <h3>{specialWrap.title}</h3>
-                <p>{specialWrap.subtitle}</p>
-              </div>
-              <div className="wrap-auto-actions">
-                <button
-                  type="button"
-                  className="btn-gold btn-sm"
-                  onClick={() => {
-                    localStorage.setItem(specialWrap.storageKey, '1');
-                    setWrappedMode(specialWrap.kind);
-                    setAutoLaunchStory(true);
-                    setSpecialWrap(null);
-                    setActiveTab('wrapped');
-                  }}
-                >
-                  ▶ {specialWrap.cta}
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost btn-sm"
-                  onClick={() => {
-                    localStorage.setItem(specialWrap.storageKey, '1');
-                    setSpecialWrap(null);
-                  }}
-                >
-                  Después
-                </button>
-              </div>
-            </section>
-          )}
+              <h1>Dorulet</h1>
+              <p>Donde viven los recuerdos que querrás repetir.</p>
+            </div>
 
-          {activeTab === 'ranking' && (
-            <RankingView
-              categories={categories}
-              experiences={experiences}
-              summary={analytics?.summary ?? null}
-              selectedCategoryId={selectedCategoryId}
-              onSelectCategory={setSelectedCategoryId}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              minScore={minScore}
-              onMinScoreChange={setMinScore}
-              selectedReason={selectedReason}
-              onReasonChange={setSelectedReason}
-              sortBy={sortBy}
-              onSortByChange={setSortBy}
-              onEdit={(exp) => {
-                setEditingExp(exp);
-                setModalOpen(true);
-              }}
-              onDelete={handleDeleteExperience}
-              onOpenCreate={() => {
+            {showTips && splashStage === 'loading' && (
+              <div key={tipIndex} className="boot-tip-box splash-tip-reveal">
+                <span className="boot-tip-icon">
+                  <TipIcon size={18} strokeWidth={1.75} />
+                </span>
+                <div>
+                  <strong className="boot-tip-title">{currentTip.title}</strong>
+                  <p>{currentTip.tip}</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {locked ? (
+        <PinGate
+          onUnlocked={async () => {
+            const startedAt = performance.now();
+            setSplashStage('loading');
+            try {
+              await refreshAll();
+            } finally {
+              finishWithTwitterLaunch(startedAt);
+            }
+          }}
+        />
+      ) : (
+        <div className={`app-shell ${splashStage === 'done' ? 'app-revealed' : 'app-hidden'}`}>
+          {/* Desktop Sidebar Navigation */}
+          <aside className="desktop-sidebar">
+            <div className="brand-block">
+              <div className="brand-logo-clean">
+                <DoruletLogo size={40} mode="static" />
+              </div>
+              <div>
+                <h1>Dorulet</h1>
+                <span>Tus recuerdos, tu Wrapped</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn-gold full-width sidebar-cta"
+              onClick={() => {
                 setEditingExp(null);
                 setModalOpen(true);
               }}
-            />
+            >
+              <Plus size={18} strokeWidth={2} /> Nuevo Recuerdo
+            </button>
+
+            <nav className="sidebar-nav">
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'ranking' ? 'active' : ''}`}
+                onClick={() => setActiveTab('ranking')}
+              >
+                <Trophy size={18} strokeWidth={1.75} /> Rankings
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'analytics' ? 'active' : ''}`}
+                onClick={() => setActiveTab('analytics')}
+              >
+                <BarChart3 size={18} strokeWidth={1.75} /> Mapa & Gráficos
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'wrapped' ? 'active' : ''}`}
+                onClick={() => setActiveTab('wrapped')}
+              >
+                <Sparkles size={18} strokeWidth={1.75} /> Wrapped
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
+                onClick={() => setActiveTab('settings')}
+              >
+                <Settings size={18} strokeWidth={1.75} /> Ajustes
+              </button>
+            </nav>
+
+            <div className="sidebar-footer">
+              <div className="mini-stat">
+                <span>Recuerdos</span>
+                <strong className="tabular">{totalMemories}</strong>
+              </div>
+              <div className="mini-stat">
+                <span>Promedio</span>
+                <strong className="tabular">
+                  <Star size={13} strokeWidth={1.75} fill="currentColor" />{' '}
+                  {(analytics?.summary.avg_score ?? 0).toFixed(2)}
+                </strong>
+              </div>
+            </div>
+          </aside>
+
+          {/* Main Content Area */}
+          <main className="main-content">
+            {/* Mobile Top Bar */}
+            <header className="mobile-header">
+              <div className="mobile-brand">
+                <DoruletLogo size={34} mode="static" />
+                <div>
+                  <h1>Dorulet</h1>
+                  <span className="tabular">
+                    {totalMemories === 0
+                      ? 'Tu archivo está listo'
+                      : `${totalMemories} recuerdos guardados`}
+                  </span>
+                </div>
+              </div>
+              <div className="header-avg-pill tabular">
+                <Star size={13} strokeWidth={1.75} fill="currentColor" />
+                <span>{(analytics?.summary.avg_score ?? 0).toFixed(1)}</span>
+              </div>
+            </header>
+
+            <div key={activeTab} className="content-container view-transition">
+              {/* Automatic Celebration Banner on Last Day of Month & Dec 31 */}
+              {specialWrap && activeTab !== 'wrapped' && totalMemories > 0 && (
+                <section
+                  className={`wrap-auto-banner ${
+                    specialWrap.kind === 'annual' ? 'wrap-auto-annual' : ''
+                  }`}
+                >
+                  <div className="wrap-auto-text">
+                    <span className="wrap-auto-badge">{specialWrap.badge}</span>
+                    <h3>{specialWrap.title}</h3>
+                    <p>{specialWrap.subtitle}</p>
+                  </div>
+                  <div className="wrap-auto-actions">
+                    <button
+                      type="button"
+                      className="btn-gold btn-sm"
+                      onClick={() => {
+                        localStorage.setItem(specialWrap.storageKey, '1');
+                        setWrappedMode(specialWrap.kind);
+                        setAutoLaunchStory(true);
+                        setSpecialWrap(null);
+                        setActiveTab('wrapped');
+                      }}
+                    >
+                      <Play size={14} strokeWidth={1.75} fill="currentColor" /> {specialWrap.cta}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost btn-sm"
+                      onClick={() => {
+                        localStorage.setItem(specialWrap.storageKey, '1');
+                        setSpecialWrap(null);
+                      }}
+                    >
+                      Después
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {activeTab === 'ranking' && (
+                <RankingView
+                  categories={categories}
+                  experiences={experiences}
+                  summary={analytics?.summary ?? null}
+                  selectedCategoryId={selectedCategoryId}
+                  onSelectCategory={setSelectedCategoryId}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  minScore={minScore}
+                  onMinScoreChange={setMinScore}
+                  selectedReason={selectedReason}
+                  onReasonChange={setSelectedReason}
+                  sortBy={sortBy}
+                  onSortByChange={setSortBy}
+                  onEdit={(exp) => {
+                    setEditingExp(exp);
+                    setModalOpen(true);
+                  }}
+                  onDelete={handleDeleteExperience}
+                  onOpenCreate={() => {
+                    setEditingExp(null);
+                    setModalOpen(true);
+                  }}
+                />
+              )}
+
+              {activeTab === 'analytics' && <AnalyticsView data={analytics} />}
+
+              {activeTab === 'wrapped' && (
+                <WrappedView
+                  initialMode={wrappedMode}
+                  autoStartStory={autoLaunchStory}
+                  onStoryAutoStarted={() => setAutoLaunchStory(false)}
+                />
+              )}
+
+              {activeTab === 'settings' && (
+                <SettingsView
+                  categories={categories}
+                  health={health}
+                  currency={currency}
+                  onChangeCurrency={handleChangeCurrency}
+                  onRefresh={refreshAll}
+                  onNotify={notify}
+                  onLockedOut={() => setLocked(true)}
+                />
+              )}
+            </div>
+          </main>
+
+          {/* Mobile Bottom Tab Bar */}
+          <nav className="mobile-bottom-nav" aria-label="Navegación principal">
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'ranking' ? 'active' : ''}`}
+              onClick={() => setActiveTab('ranking')}
+            >
+              <Trophy size={20} strokeWidth={1.75} />
+              <span>Ranking</span>
+            </button>
+
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'analytics' ? 'active' : ''}`}
+              onClick={() => setActiveTab('analytics')}
+            >
+              <BarChart3 size={20} strokeWidth={1.75} />
+              <span>Mapa</span>
+            </button>
+
+            <button
+              type="button"
+              className="fab-add-btn"
+              aria-label="Nuevo recuerdo"
+              onClick={() => {
+                setEditingExp(null);
+                setModalOpen(true);
+              }}
+            >
+              <Plus size={26} strokeWidth={2.4} />
+            </button>
+
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'wrapped' ? 'active' : ''}`}
+              onClick={() => setActiveTab('wrapped')}
+            >
+              <Sparkles size={20} strokeWidth={1.75} />
+              <span>Wrapped</span>
+            </button>
+
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
+              onClick={() => setActiveTab('settings')}
+            >
+              <Settings size={20} strokeWidth={1.75} />
+              <span>Ajustes</span>
+            </button>
+          </nav>
+
+          {/* Create / Edit Bottom Sheet Modal */}
+          <ExperienceModal
+            isOpen={modalOpen}
+            categories={categories}
+            zones={zones}
+            defaultCurrency={currency}
+            editing={editingExp}
+            onClose={() => {
+              setModalOpen(false);
+              setEditingExp(null);
+            }}
+            onSave={handleSaveExperience}
+            onQuickCreateCategory={handleQuickCreateCategory}
+          />
+
+          {/* Toast Notification */}
+          {toast && (
+            <div className={`toast-pill ${toast.type === 'error' ? 'toast-error' : ''}`}>
+              {toast.msg}
+            </div>
           )}
-
-          {activeTab === 'analytics' && <AnalyticsView data={analytics} />}
-
-          {activeTab === 'wrapped' && (
-            <WrappedView
-              initialMode={wrappedMode}
-              autoStartStory={autoLaunchStory}
-              onStoryAutoStarted={() => setAutoLaunchStory(false)}
-            />
-          )}
-
-          {activeTab === 'settings' && (
-            <SettingsView
-              categories={categories}
-              health={health}
-              currency={currency}
-              onChangeCurrency={handleChangeCurrency}
-              onRefresh={refreshAll}
-              onNotify={notify}
-              onLockedOut={() => setLocked(true)}
-            />
-          )}
-        </div>
-      </main>
-
-      {/* Mobile Bottom Tab Bar (Thumb-friendly native app feel) */}
-      <nav className="mobile-bottom-nav" aria-label="Navegación principal">
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'ranking' ? 'active' : ''}`}
-          onClick={() => setActiveTab('ranking')}
-        >
-          <Trophy size={20} />
-          <span>Ranking</span>
-        </button>
-
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'analytics' ? 'active' : ''}`}
-          onClick={() => setActiveTab('analytics')}
-        >
-          <BarChart3 size={20} />
-          <span>Gráficos</span>
-        </button>
-
-        <button
-          type="button"
-          className="fab-add-btn"
-          aria-label="Agregar experiencia"
-          onClick={() => {
-            setEditingExp(null);
-            setModalOpen(true);
-          }}
-        >
-          <Plus size={26} strokeWidth={2.6} />
-        </button>
-
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'wrapped' ? 'active' : ''}`}
-          onClick={() => setActiveTab('wrapped')}
-        >
-          <Sparkles size={20} />
-          <span>Wrapped</span>
-        </button>
-
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
-          onClick={() => setActiveTab('settings')}
-        >
-          <Settings size={20} />
-          <span>Ajustes</span>
-        </button>
-      </nav>
-
-      {/* Create / Edit Bottom Sheet Modal */}
-      <ExperienceModal
-        isOpen={modalOpen}
-        categories={categories}
-        zones={zones}
-        defaultCurrency={currency}
-        editing={editingExp}
-        onClose={() => {
-          setModalOpen(false);
-          setEditingExp(null);
-        }}
-        onSave={handleSaveExperience}
-        onQuickCreateCategory={handleQuickCreateCategory}
-      />
-
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`toast-pill ${toast.type === 'error' ? 'toast-error' : ''}`}>
-          {toast.msg}
         </div>
       )}
-    </div>
+    </>
   );
 }
 

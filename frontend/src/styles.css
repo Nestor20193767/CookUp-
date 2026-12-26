@@ -1,24 +1,44 @@
 :root {
-  --bg: #0b1120;
-  --bg-elev: #111b2e;
-  --bg-card: rgba(24, 35, 56, 0.86);
-  --bg-card-solid: #162033;
-  --border: rgba(148, 163, 184, 0.14);
-  --border-gold: rgba(245, 158, 11, 0.42);
-  --text: #f8fafc;
-  --text-muted: #94a3b8;
-  --gold: #f59e0b;
-  --gold-light: #fde047;
-  --gold-dark: #d97706;
-  --sky: #38bdf8;
-  --pink: #f472b6;
+  /* Dorulet Official Design System Tokens */
+  --bg-primary: #0e1320;
+  --bg-surface: #161e31;
+  --bg-surface-elevated: #1e2942;
+  --border-subtle: rgba(248, 250, 252, 0.08);
+  --border-accent: rgba(242, 184, 75, 0.35);
+
+  --accent-gold: #f2b84b;
+  --accent-coral: #e87a5d;
+  --accent-indigo: #8b85f5;
+
+  --gradient-brand: linear-gradient(135deg, #f2b84b 0%, #e87a5d 100%);
+  --gradient-wrapped: linear-gradient(135deg, rgba(242, 184, 75, 0.16) 0%, rgba(139, 133, 245, 0.16) 100%);
+  --glow-gold: 0 0 24px rgba(242, 184, 75, 0.25);
+
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --text-on-accent: #0e1320;
+
+  /* Compatibility aliases */
+  --bg: var(--bg-primary);
+  --bg-elev: var(--bg-surface-elevated);
+  --bg-card: var(--bg-surface);
+  --bg-card-solid: var(--bg-surface);
+  --border: var(--border-subtle);
+  --border-gold: var(--border-accent);
+  --text: var(--text-primary);
+  --gold: var(--accent-gold);
+  --gold-light: #f6ce7c;
+  --gold-dark: var(--accent-coral);
+  --sky: #8b85f5;
+  --pink: var(--accent-coral);
   --emerald: #34d399;
-  --purple: #c084fc;
+  --purple: var(--accent-indigo);
   --danger: #f87171;
   --radius-lg: 20px;
-  --radius-md: 14px;
-  --radius-sm: 10px;
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --radius-md: 16px;
+  --radius-sm: 12px;
+  --shadow: 0 12px 32px rgba(4, 7, 15, 0.42);
 }
 
 *,
@@ -31,11 +51,11 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background: radial-gradient(circle at top right, rgba(245, 158, 11, 0.08), transparent 36%),
-    radial-gradient(circle at bottom left, rgba(56, 189, 248, 0.06), transparent 40%),
-    var(--bg);
-  color: var(--text);
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: radial-gradient(circle at top right, rgba(242, 184, 75, 0.06), transparent 36%),
+    radial-gradient(circle at bottom left, rgba(139, 133, 245, 0.07), transparent 42%),
+    var(--bg-primary);
+  color: var(--text-primary);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
 }
@@ -44,9 +64,13 @@ h1,
 h2,
 h3,
 h4 {
-  font-family: 'Outfit', sans-serif;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   margin: 0;
   letter-spacing: -0.02em;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 button,
@@ -2937,4 +2961,454 @@ button {
     align-items: center;
     justify-content: space-between;
   }
+}
+
+
+/* ============================================================================
+   DORULET BRAND MARK, SPLITTING RAYS LOADER & TWITTER/X iOS LAUNCH SPLASH
+   ============================================================================ */
+
+.dorulet-logo {
+  display: inline-block;
+  flex-shrink: 0;
+  will-change: transform, opacity;
+}
+
+.dorulet-front-star,
+.dorulet-back-rays {
+  transform-origin: 100px 100px;
+}
+
+/* 1. Seamless Loop Loader:
+   - Front 4-point star breathes warmly
+   - Back 4 diagonal rays rotate 90deg smoothly while each small point
+     separates outward radially and glides back together at the end of the turn! */
+.dorulet-logo.is-loading .dorulet-front-star {
+  animation: doruletPulse 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.dorulet-logo.is-loading .dorulet-back-rays {
+  animation: doruletRaysSpin 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.dorulet-logo.is-loading .dorulet-ray-tr {
+  animation: raySplitTR 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.dorulet-logo.is-loading .dorulet-ray-br {
+  animation: raySplitBR 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.dorulet-logo.is-loading .dorulet-ray-bl {
+  animation: raySplitBL 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.dorulet-logo.is-loading .dorulet-ray-tl {
+  animation: raySplitTL 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes doruletPulse {
+  0%, 100% {
+    transform: scale(0.96);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.04);
+    filter: brightness(1.1);
+  }
+}
+
+@keyframes doruletRaysSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(90deg);
+  }
+}
+
+@keyframes raySplitTR {
+  0%, 100% { transform: translate(0px, 0px); }
+  50%      { transform: translate(13px, -13px); }
+}
+
+@keyframes raySplitBR {
+  0%, 100% { transform: translate(0px, 0px); }
+  50%      { transform: translate(13px, 13px); }
+}
+
+@keyframes raySplitBL {
+  0%, 100% { transform: translate(0px, 0px); }
+  50%      { transform: translate(-13px, 13px); }
+}
+
+@keyframes raySplitTL {
+  0%, 100% { transform: translate(0px, 0px); }
+  50%      { transform: translate(-13px, -13px); }
+}
+
+/* 2. Twitter/X iOS Launch Transition: Anticipation squeeze -> 28x Zoom Burst */
+.dorulet-logo.is-launching {
+  animation: twitterLaunch 0.68s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+@keyframes twitterLaunch {
+  0% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  30% {
+    transform: scale(0.78) rotate(-8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(28) rotate(12deg);
+    opacity: 0;
+  }
+}
+
+/* Fullscreen Dorulet Splash Overlay */
+.splash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: var(--bg-primary);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  transition: opacity 0.36s ease;
+}
+
+.splash-overlay.splash-fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-center {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.splash-wordmark {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.splash-wordmark-hide {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.splash-wordmark h1 {
+  font-size: 1.9rem;
+  font-weight: 800;
+  background: var(--gradient-brand);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.splash-wordmark p {
+  margin: 6px 0 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.splash-tip-reveal {
+  margin-top: 10px;
+  animation: fadeTip 0.35s ease;
+}
+
+.boot-tip-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(242, 184, 75, 0.12);
+  color: var(--accent-gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.boot-tip-title {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+}
+
+/* Smooth App Reveal behind Twitter iOS Splash */
+.app-shell.app-hidden {
+  opacity: 0;
+  transform: scale(0.965);
+}
+
+.app-shell.app-revealed {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.42s ease, transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Dorulet Icon & Typography Polish */
+.heading-with-icon,
+.label-with-icon,
+.kpi-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.accent-icon {
+  color: var(--accent-gold);
+  flex-shrink: 0;
+}
+
+.coral-icon {
+  color: var(--accent-coral);
+  flex-shrink: 0;
+}
+
+.indigo-icon {
+  color: var(--accent-indigo);
+  flex-shrink: 0;
+}
+
+.pin-logo-wrap,
+.empty-mark {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.brand-logo-clean {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-avg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(242, 184, 75, 0.12);
+  border: 1px solid var(--border-accent);
+  color: var(--accent-gold);
+}
+
+.btn-gold,
+.cat-chip.active,
+.segmented-control button.active,
+.currency-switch button.active,
+.deck-mode-toggle button.active,
+.fab-add-btn,
+.story-launch-btn {
+  background: var(--gradient-brand);
+  color: var(--text-on-accent);
+}
+
+.btn-gold {
+  box-shadow: var(--glow-gold);
+}
+
+.kpi-card,
+.exp-card-body,
+.chart-card,
+.settings-card {
+  padding: 18px 20px;
+}
+
+.kpi-value,
+.wrapped-big-stat,
+.story-hero-number,
+.score-big {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.score-pill {
+  background: var(--gradient-brand);
+  color: var(--text-on-accent);
+}
+
+.score-pill-high {
+  box-shadow: 0 4px 16px rgba(232, 122, 93, 0.35);
+}
+
+.podium-medal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  margin-bottom: 4px;
+}
+
+.medal-gold {
+  background: rgba(242, 184, 75, 0.16);
+  color: var(--accent-gold);
+}
+
+.medal-silver {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+
+.medal-bronze {
+  background: rgba(232, 122, 93, 0.16);
+  color: var(--accent-coral);
+}
+
+.podium-addr {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.star-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.star-filled {
+  color: var(--accent-gold);
+}
+
+.star-empty {
+  color: var(--text-muted);
+}
+
+.select-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.segmented-control button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.medal-icon-box {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  margin: 6px auto 10px;
+  background: rgba(248, 250, 252, 0.05);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.medal-icon-unlocked {
+  background: rgba(242, 184, 75, 0.12);
+}
+
+.medal-group-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cat-manage-icon-wrap {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(242, 184, 75, 0.1);
+  border: 1px solid var(--border-accent);
+  color: var(--accent-gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.emoji-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.emoji-btn.active {
+  border-color: var(--accent-gold);
+  background: rgba(242, 184, 75, 0.16);
+  color: var(--accent-gold);
+}
+
+.wrapped-hero {
+  background: var(--gradient-wrapped),
+    radial-gradient(circle at 80% 18%, rgba(139, 133, 245, 0.28) 0%, #161e31 55%, #0e1320 100%);
+  border: 1px solid var(--border-accent);
+}
+
+.wrapped-annual {
+  background: var(--gradient-wrapped),
+    radial-gradient(circle at 80% 18%, rgba(232, 122, 93, 0.3) 0%, #1d193a 55%, #0e1320 100%);
+  border-color: rgba(242, 184, 75, 0.5);
+}
+
+.wrapped-eyebrow {
+  color: var(--accent-gold);
+}
+
+.w-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.polaroid-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.story-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.story-king-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.story-medal-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(248, 250, 252, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mini-stat strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.exp-photo-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wrapped-thumb-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }

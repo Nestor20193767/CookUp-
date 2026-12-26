@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Lock, Sparkles } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { api, savePin } from '../api';
+import { DoruletLogo } from './DoruletLogo';
 
 interface PinGateProps {
   onUnlocked: () => void;
@@ -30,19 +31,19 @@ export const PinGate: React.FC<PinGateProps> = ({ onUnlocked }) => {
   return (
     <div className="pin-screen">
       <div className="pin-card">
-        <div className="pin-badge">
-          <Sparkles size={28} />
+        <div className="pin-logo-wrap">
+          <DoruletLogo size={76} mode="loading" />
         </div>
-        <h1>CookUp VIP</h1>
-        <p>Espacio privado de rankings y recuerdos. Ingresa tu código de acceso.</p>
+        <h1>Dorulet</h1>
+        <p>Donde viven los recuerdos que querrás repetir. Ingresa tu código privado.</p>
 
         <form onSubmit={handleSubmit} className="pin-form">
           <div className="input-icon-wrap">
-            <Lock size={18} />
+            <Lock size={17} strokeWidth={1.75} />
             <input
               type="password"
               inputMode="text"
-              placeholder="Código secreto"
+              placeholder="Código de acceso"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
               autoFocus
@@ -50,7 +51,7 @@ export const PinGate: React.FC<PinGateProps> = ({ onUnlocked }) => {
           </div>
           {error && <div className="inline-error">{error}</div>}
           <button type="submit" className="btn-gold full-width" disabled={loading || !pin.trim()}>
-            {loading ? 'Verificando...' : 'Desbloquear CookUp'}
+            {loading ? 'Abriendo archivo...' : 'Entrar a Dorulet'}
           </button>
         </form>
       </div>

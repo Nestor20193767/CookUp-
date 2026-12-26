@@ -1,7 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Database, Download, Edit2, Lock, Plus, Trash2, Upload, X } from 'lucide-react';
+import {
+  Check,
+  Cloud,
+  Coins,
+  Download,
+  Edit2,
+  FileSpreadsheet,
+  Lock,
+  Plus,
+  Settings,
+  Tag,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { api, savePin } from '../api';
 import type { Category, CurrencyCode, HealthInfo } from '../types';
+import { AppIcon, CATEGORY_ICON_OPTIONS } from './AppIcon';
 
 interface SettingsViewProps {
   categories: Category[];
@@ -12,8 +27,6 @@ interface SettingsViewProps {
   onNotify: (msg: string, type?: 'success' | 'error') => void;
   onLockedOut: () => void;
 }
-
-const EMOJI_PRESETS = ['🍽️', '🥾', '🏔️', '🏕️', '✈️', '🎉', '🛍️', '☕', '🍸', '🎬', '🏖️', '🎮', '💖', '✨'];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   categories,
@@ -26,16 +39,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(currency);
   const [savingCurrency, setSavingCurrency] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newIcon, setNewIcon] = useState('sparkles');
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editIcon, setEditIcon] = useState('sparkles');
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     setSelectedCurrency(currency);
   }, [currency]);
-  const [newName, setNewName] = useState('');
-  const [newIcon, setNewIcon] = useState('✨');
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editIcon, setEditIcon] = useState('✨');
-  const [importing, setImporting] = useState(false);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,7 +81,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       return;
     }
     const ok = window.confirm(
-      `¿Eliminar "${cat.name}"? También se borrarán sus ${cat.count} experiencia(s).`
+      `¿Eliminar "${cat.name}"? También se borrarán sus ${cat.count} recuerdo(s).`
     );
     if (!ok) return;
     try {
@@ -93,7 +106,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const ok = window.confirm(
-      'Esto reemplazará las categorías y experiencias actuales por las del archivo Excel. ¿Continuar?'
+      'Esto reemplazará las categorías y recuerdos actuales por los del archivo Excel. ¿Continuar?'
     );
     if (!ok) {
       e.target.value = '';
@@ -116,14 +129,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="view-stack">
       <div className="section-heading">
         <div>
-          <h2>⚙️ Gestión & Respaldo</h2>
-          <p className="muted-sub">Administra tus categorías y descarga copias de seguridad en Excel</p>
+          <h2 className="heading-with-icon">
+            <Settings size={18} strokeWidth={1.75} className="accent-icon" />
+            Ajustes & Archivo
+          </h2>
+          <p className="muted-sub">Personaliza tu moneda, categorías y respaldo en Excel</p>
         </div>
       </div>
 
       {/* Default Currency Preference */}
       <section className="settings-card">
-        <h3>💱 Moneda predeterminada</h3>
+        <h3 className="heading-with-icon">
+          <Coins size={16} strokeWidth={1.75} className="accent-icon" />
+          Moneda predeterminada
+        </h3>
         <p className="muted-sub">
           Elige si prefieres registrar tus montos por defecto en Soles (S/) o Dólares ($).
         </p>
@@ -135,14 +154,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className={selectedCurrency === 'PEN' ? 'active' : ''}
               onClick={() => setSelectedCurrency('PEN')}
             >
-              🇵🇪 Soles (S/)
+              Soles (S/)
             </button>
             <button
               type="button"
               className={selectedCurrency === 'USD' ? 'active' : ''}
               onClick={() => setSelectedCurrency('USD')}
             >
-              🇺🇸 Dólares ($)
+              Dólares ($)
             </button>
           </div>
           <button
@@ -167,17 +186,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <section className="settings-card">
         <div className="status-row">
           <div className="status-icon">
-            <Database size={20} />
+            <Cloud size={20} strokeWidth={1.75} />
           </div>
           <div>
-            <h3>Tus recuerdos en la nube</h3>
+            <h3>Tu archivo privado</h3>
             <p className="muted-sub">
               {health?.database === 'azure_sql'
-                ? 'Sincronizados y guardados de forma segura'
+                ? 'Sincronizado y protegido en la nube de Dorulet'
                 : 'Modo local activo'}
             </p>
           </div>
-          <span className="status-pill-ok">● Activo</span>
+          <span className="status-pill-ok">Activo</span>
         </div>
 
         {health?.auth_required && (
@@ -189,23 +208,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onLockedOut();
             }}
           >
-            <Lock size={14} /> Cerrar sesión (bloquear con PIN)
+            <Lock size={14} strokeWidth={1.75} /> Bloquear con código
           </button>
         )}
       </section>
 
       {/* Categories CRUD */}
       <section className="settings-card">
-        <h3>🏷️ Categorías Activas ({categories.length})</h3>
+        <h3 className="heading-with-icon tabular">
+          <Tag size={16} strokeWidth={1.75} className="accent-icon" />
+          Categorías activas ({categories.length})
+        </h3>
         <div className="cat-manage-list">
           {categories.map((cat) => (
             <div key={cat.id} className="cat-manage-row">
               {editingId === cat.id ? (
                 <div className="cat-edit-inline">
                   <select value={editIcon} onChange={(e) => setEditIcon(e.target.value)}>
-                    {EMOJI_PRESETS.map((em) => (
-                      <option key={em} value={em}>
-                        {em}
+                    {CATEGORY_ICON_OPTIONS.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
                       </option>
                     ))}
                   </select>
@@ -221,7 +243,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={() => handleSaveRename(cat.id)}
                     aria-label="Guardar"
                   >
-                    <Check size={16} />
+                    <Check size={16} strokeWidth={1.75} />
                   </button>
                   <button
                     type="button"
@@ -229,17 +251,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={() => setEditingId(null)}
                     aria-label="Cancelar"
                   >
-                    <X size={16} />
+                    <X size={16} strokeWidth={1.75} />
                   </button>
                 </div>
               ) : (
                 <>
                   <div className="cat-manage-info">
-                    <span className="cat-manage-emoji">{cat.icon}</span>
+                    <span className="cat-manage-icon-wrap">
+                      <AppIcon name={cat.icon} size={18} />
+                    </span>
                     <div>
                       <strong>{cat.name}</strong>
-                      <span className="muted-sub">
-                        {cat.count} registros • ⭐ {cat.avg_score.toFixed(1)}
+                      <span className="muted-sub tabular">
+                        {cat.count} recuerdos • {cat.avg_score.toFixed(1)} / 10
                       </span>
                     </div>
                   </div>
@@ -254,7 +278,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       }}
                       aria-label="Renombrar"
                     >
-                      <Edit2 size={16} />
+                      <Edit2 size={15} strokeWidth={1.75} />
                     </button>
                     {categories.length > 1 && (
                       <button
@@ -263,7 +287,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={() => handleDelete(cat)}
                         aria-label="Eliminar"
                       >
-                        <Trash2 size={16} />
+                        <Trash2 size={15} strokeWidth={1.75} />
                       </button>
                     )}
                   </div>
@@ -274,15 +298,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <form onSubmit={handleCreate} className="add-cat-form">
-          <div className="emoji-picker-row">
-            {EMOJI_PRESETS.map((em) => (
+          <div className="emoji-picker-row" aria-label="Elegir ícono de categoría">
+            {CATEGORY_ICON_OPTIONS.map((opt) => (
               <button
-                key={em}
+                key={opt.key}
                 type="button"
-                className={`emoji-btn ${newIcon === em ? 'active' : ''}`}
-                onClick={() => setNewIcon(em)}
+                title={opt.label}
+                className={`emoji-btn ${newIcon === opt.key ? 'active' : ''}`}
+                onClick={() => setNewIcon(opt.key)}
               >
-                {em}
+                <AppIcon name={opt.key} size={17} />
               </button>
             ))}
           </div>
@@ -294,7 +319,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onChange={(e) => setNewName(e.target.value)}
             />
             <button type="submit" className="btn-gold btn-sm">
-              <Plus size={16} /> Crear
+              <Plus size={16} strokeWidth={1.75} /> Crear
             </button>
           </div>
         </form>
@@ -302,18 +327,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Excel Export / Import */}
       <section className="settings-card">
-        <h3>📑 Respaldo en Excel (.xlsx)</h3>
+        <h3 className="heading-with-icon">
+          <FileSpreadsheet size={16} strokeWidth={1.75} className="indigo-icon" />
+          Respaldo en Excel (.xlsx)
+        </h3>
         <p className="muted-sub">
           Descarga todos tus recuerdos en Excel cuando quieras o sube un archivo para importarlos.
         </p>
 
         <div className="backup-actions">
           <button type="button" className="btn-gold" onClick={handleExport}>
-            <Download size={16} /> Descargar Excel (.xlsx)
+            <Download size={16} strokeWidth={1.75} /> Descargar Excel (.xlsx)
           </button>
 
           <label className="btn-ghost upload-label">
-            <Upload size={16} />
+            <Upload size={16} strokeWidth={1.75} />
             <span>{importing ? 'Importando...' : 'Importar Excel (.xlsx)'}</span>
             <input
               type="file"
