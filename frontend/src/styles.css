@@ -1317,6 +1317,52 @@ button {
   color: var(--gold-light);
 }
 
+.solo-name-box {
+  background: rgba(192, 132, 252, 0.08);
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.amount-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.currency-switch {
+  display: flex;
+  background: rgba(11, 17, 32, 0.85);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.currency-switch button {
+  min-width: 44px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.currency-switch button.active {
+  background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+  color: #0b1120;
+}
+
+.currency-pref-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .segmented-control {
   display: flex;
   background: rgba(11, 17, 32, 0.8);

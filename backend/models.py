@@ -15,6 +15,14 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
+class SpaceSetting(Base):
+    __tablename__ = "space_settings"
+
+    space_id = Column(Unicode(64), primary_key=True, default="default")
+    currency = Column(Unicode(8), nullable=False, default="PEN")  # 'PEN' (S/) or 'USD' ($)
+    updated_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+
 class Category(Base):
     __tablename__ = "categories"
 
@@ -56,7 +64,10 @@ class Experience(Base):
     razon_especial = Column(Unicode(120), nullable=False, default="Casual / Salida cotidiana")
     comentarios = Column(UnicodeText, nullable=False, default="")
     compania = Column(Unicode(80), nullable=False, default="En Pareja")
+    quien_fue = Column(Unicode(120), nullable=False, default="")  # Nombre cuando compania == 'Solo'
     rango_costo = Column(Unicode(16), nullable=False, default="$$")
+    monto = Column(Float, nullable=True)
+    moneda = Column(Unicode(8), nullable=False, default="PEN")  # 'PEN' or 'USD'
     volveria = Column(Unicode(40), nullable=False, default="¡Sin duda!")
     etiquetas = Column(Unicode(300), nullable=False, default="")
     foto = Column(UnicodeText, nullable=False, default="")  # Compressed data URL or Blob URL

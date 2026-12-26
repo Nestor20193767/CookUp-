@@ -1,10 +1,12 @@
 import type {
   AnalyticsData,
   Category,
+  CurrencyCode,
   Experience,
   ExperiencePayload,
   HealthInfo,
   RecapData,
+  SpaceSettings,
   ZoneOption,
 } from './types';
 
@@ -71,6 +73,14 @@ export const api = {
       body: JSON.stringify({ code }),
     }),
   zones: () => request<ZoneOption[]>('/api/zones'),
+
+  // Settings
+  getSettings: () => request<SpaceSettings>('/api/settings'),
+  updateSettings: (currency: CurrencyCode) =>
+    request<SpaceSettings>('/api/settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ currency }),
+    }),
 
   // Categories
   listCategories: () => request<Category[]>('/api/categories'),

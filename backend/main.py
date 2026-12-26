@@ -16,7 +16,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.database import Base, DB_ENGINE_KIND, SessionLocal, engine, get_db, wait_for_database_ready
-from backend.models import Category, Experience, utc_now_iso
+from backend.models import Category, Experience, SpaceSetting, utc_now_iso
 from backend.schemas import (
     AuthVerifyRequest,
     CategoryCreate,
@@ -25,12 +25,15 @@ from backend.schemas import (
     ExperienceCreate,
     ExperienceOut,
     ExperienceUpdate,
+    SpaceSettingsOut,
+    SpaceSettingsUpdate,
 )
 from backend.seed import (
     export_db_to_excel_bytes,
     import_excel_into_db,
+    initialize_clean_space,
     pick_category_icon,
-    seed_database_if_empty,
+    run_schema_migrations,
 )
 from backend.constants import POPULAR_ZONES
 
@@ -41,9 +44,10 @@ APP_ACCESS_CODE = os.getenv("APP_ACCESS_CODE", "").strip()
 async def lifespan(_app: FastAPI):
     wait_for_database_ready()
     Base.metadata.create_all(bind=engine)
+    run_schema_migrations(engine)
     db = SessionLocal()
     try:
-        seed_database_if_empty(db)
+        initialize_clean_space(db)
     finally:
         db.close()
     yield
@@ -102,7 +106,10 @@ def _serialize_experience(exp: Experience) -> ExperienceOut:
         razon_especial=exp.razon_especial or "Casual / Salida cotidiana",
         comentarios=exp.comentarios or "",
         compania=exp.compania or "En Pareja",
+        quien_fue=exp.quien_fue or "",
         rango_costo=exp.rango_costo or "$$",
+        monto=round(float(exp.monto), 2) if exp.monto is not None else None,
+        moneda=exp.moneda or "PEN",
         volveria=exp.volveria or "¡Sin duda!",
         etiquetas=exp.etiquetas or "",
         foto=exp.foto or "",
@@ -146,6 +153,43 @@ def list_zones():
         {"label": label, "nombre": info["nombre"], "lat": info["lat"], "lon": info["lon"]}
         for label, info in POPULAR_ZONES.items()
     ]
+
+
+# ==============================================================================
+# SPACE SETTINGS (CURRENCY: PEN / USD)
+# ==============================================================================
+
+
+@app.get("/api/settings", response_model=SpaceSettingsOut)
+def get_settings(
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    setting = db.query(SpaceSetting).filter(SpaceSetting.space_id == space_id).first()
+    if not setting:
+        setting = SpaceSetting(space_id=space_id, currency="PEN")
+        db.add(setting)
+        db.commit()
+        db.refresh(setting)
+    return SpaceSettingsOut(currency=setting.currency if setting.currency in ("PEN", "USD") else "PEN")
+
+
+@app.patch("/api/settings", response_model=SpaceSettingsOut)
+def update_settings(
+    payload: SpaceSettingsUpdate,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    setting = db.query(SpaceSetting).filter(SpaceSetting.space_id == space_id).first()
+    if not setting:
+        setting = SpaceSetting(space_id=space_id, currency=payload.currency, updated_at=utc_now_iso())
+        db.add(setting)
+    else:
+        setting.currency = payload.currency
+        setting.updated_at = utc_now_iso()
+    db.commit()
+    db.refresh(setting)
+    return SpaceSettingsOut(currency=setting.currency)
 
 
 # ==============================================================================
@@ -329,6 +373,7 @@ def list_experiences(
             or needle in (e.etiquetas or "").lower()
             or needle in (e.comentarios or "").lower()
             or needle in (e.razon_especial or "").lower()
+            or needle in (e.quien_fue or "").lower()
         ]
 
     return [_serialize_experience(e) for e in items]
@@ -348,6 +393,9 @@ def create_experience(
     if not cat:
         raise HTTPException(status_code=404, detail="La categoría seleccionada no existe.")
 
+    compania_val = payload.compania.strip() or "En Pareja"
+    quien_fue_val = payload.quien_fue.strip() if compania_val == "Solo" else ""
+
     exp = Experience(
         id=f"exp-{uuid.uuid4().hex[:8]}",
         space_id=space_id,
@@ -360,8 +408,11 @@ def create_experience(
         lon=payload.lon,
         razon_especial=payload.razon_especial.strip() or "Casual / Salida cotidiana",
         comentarios=payload.comentarios.strip(),
-        compania=payload.compania.strip() or "En Pareja",
+        compania=compania_val,
+        quien_fue=quien_fue_val,
         rango_costo=payload.rango_costo.strip() or "$$",
+        monto=payload.monto,
+        moneda=payload.moneda,
         volveria=payload.volveria.strip() or "¡Sin duda!",
         etiquetas=payload.etiquetas.strip(),
         foto=payload.foto.strip(),
@@ -403,7 +454,12 @@ def update_experience(
             value = value.strip()
         if field == "puntaje" and value is not None:
             value = round(float(value), 1)
+        if field == "monto" and value is not None:
+            value = round(float(value), 2)
         setattr(exp, field, value)
+
+    if exp.compania != "Solo":
+        exp.quien_fue = ""
 
     db.commit()
     db.refresh(exp)
@@ -498,7 +554,12 @@ def get_analytics(
             zone_label = parts[-1] if len(parts) > 1 else parts[0]
             loc_scores[zone_label].append(e.puntaje)
 
-        comp_scores[e.compania or "En Pareja"].append(e.puntaje)
+        comp_label = (
+            f"Solo ({e.quien_fue})"
+            if e.compania == "Solo" and e.quien_fue
+            else (e.compania or "En Pareja")
+        )
+        comp_scores[comp_label].append(e.puntaje)
         cost_scores[e.rango_costo or "$$"].append(e.puntaje)
 
         bucket_idx = min(9, max(1, int(e.puntaje)))

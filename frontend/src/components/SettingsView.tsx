@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Database, Download, Edit2, Lock, Plus, Trash2, Upload, X } from 'lucide-react';
 import { api, savePin } from '../api';
-import type { Category, HealthInfo } from '../types';
+import type { Category, CurrencyCode, HealthInfo } from '../types';
 
 interface SettingsViewProps {
   categories: Category[];
   health: HealthInfo | null;
+  currency: CurrencyCode;
+  onChangeCurrency: (next: CurrencyCode) => Promise<void>;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
   onLockedOut: () => void;
@@ -16,10 +18,18 @@ const EMOJI_PRESETS = ['🍽️', '✈️', '🎉', '🛍️', '☕', '🍸', '�
 export const SettingsView: React.FC<SettingsViewProps> = ({
   categories,
   health,
+  currency,
+  onChangeCurrency,
   onRefresh,
   onNotify,
   onLockedOut,
 }) => {
+  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(currency);
+  const [savingCurrency, setSavingCurrency] = useState(false);
+
+  useEffect(() => {
+    setSelectedCurrency(currency);
+  }, [currency]);
   const [newName, setNewName] = useState('');
   const [newIcon, setNewIcon] = useState('✨');
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -110,6 +120,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p className="muted-sub">Administra tus categorías y descarga copias de seguridad en Excel</p>
         </div>
       </div>
+
+      {/* Default Currency Preference */}
+      <section className="settings-card">
+        <h3>💱 Moneda predeterminada</h3>
+        <p className="muted-sub">
+          Elige si prefieres registrar tus montos por defecto en Soles (S/) o Dólares ($).
+        </p>
+
+        <div className="currency-pref-row mt-12">
+          <div className="segmented-control">
+            <button
+              type="button"
+              className={selectedCurrency === 'PEN' ? 'active' : ''}
+              onClick={() => setSelectedCurrency('PEN')}
+            >
+              🇵🇪 Soles (S/)
+            </button>
+            <button
+              type="button"
+              className={selectedCurrency === 'USD' ? 'active' : ''}
+              onClick={() => setSelectedCurrency('USD')}
+            >
+              🇺🇸 Dólares ($)
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn-gold btn-sm"
+            disabled={savingCurrency || selectedCurrency === currency}
+            onClick={async () => {
+              setSavingCurrency(true);
+              try {
+                await onChangeCurrency(selectedCurrency);
+              } finally {
+                setSavingCurrency(false);
+              }
+            }}
+          >
+            {savingCurrency ? 'Guardando...' : 'Guardar moneda'}
+          </button>
+        </div>
+      </section>
 
       {/* Cloud Sync Status Card */}
       <section className="settings-card">

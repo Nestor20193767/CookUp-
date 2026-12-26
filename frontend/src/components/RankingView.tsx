@@ -281,10 +281,18 @@ export const RankingView: React.FC<RankingViewProps> = ({
         {experiences.length === 0 ? (
           <div className="empty-state">
             <div className="empty-emoji">✨</div>
-            <h3>No hay experiencias con estos filtros</h3>
-            <p>Ajusta tu búsqueda o registra un nuevo momento inolvidable.</p>
+            <h3>
+              {summary && summary.total === 0
+                ? '¡Listos para estrenar CookUp!'
+                : 'No hay experiencias con estos filtros'}
+            </h3>
+            <p>
+              {summary && summary.total === 0
+                ? 'Aún no tienen recuerdos guardados. Registren su primera cita, restaurante o escapada.'
+                : 'Ajusta tu búsqueda o registra un nuevo momento inolvidable.'}
+            </p>
             <button type="button" className="btn-gold" onClick={onOpenCreate}>
-              + Registrar experiencia
+              + Registrar primera experiencia
             </button>
           </div>
         ) : (
@@ -341,7 +349,15 @@ export const RankingView: React.FC<RankingViewProps> = ({
                       )}
                       {exp.compania && (
                         <span className="pill pill-company">
-                          <Users size={12} /> {exp.compania}
+                          <Users size={12} />{' '}
+                          {exp.compania === 'Solo' && exp.quien_fue
+                            ? `Solo • ${exp.quien_fue}`
+                            : exp.compania}
+                        </span>
+                      )}
+                      {exp.monto != null && (
+                        <span className="pill pill-cost">
+                          💵 {exp.moneda === 'USD' ? '$' : 'S/'} {exp.monto.toFixed(2)}
                         </span>
                       )}
                       {exp.rango_costo && (

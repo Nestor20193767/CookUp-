@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Camera, Plus, Star, Trash2, X } from 'lucide-react';
-import type { Category, Experience, ExperiencePayload, ZoneOption } from '../types';
+import type { Category, CurrencyCode, Experience, ExperiencePayload, ZoneOption } from '../types';
 import { compressImageToDataUrl } from '../utils/imageCompress';
 
 interface ExperienceModalProps {
   isOpen: boolean;
   categories: Category[];
   zones: ZoneOption[];
+  defaultCurrency: CurrencyCode;
   editing: Experience | null;
   onClose: () => void;
   onSave: (payload: ExperiencePayload, editingId?: string) => Promise<void>;
@@ -42,6 +43,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   isOpen,
   categories,
   zones,
+  defaultCurrency,
   editing,
   onClose,
   onSave,
@@ -59,7 +61,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   const [razonChoice, setRazonChoice] = useState('Cita Romántica');
   const [razonCustom, setRazonCustom] = useState('');
   const [compania, setCompania] = useState('En Pareja');
+  const [quienFue, setQuienFue] = useState('');
   const [rangoCosto, setRangoCosto] = useState('$$');
+  const [montoText, setMontoText] = useState('');
+  const [moneda, setMoneda] = useState<CurrencyCode>(defaultCurrency);
   const [volveria, setVolveria] = useState('¡Sin duda!');
   const [comentarios, setComentarios] = useState('');
   const [etiquetas, setEtiquetas] = useState('');
@@ -92,7 +97,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         setRazonCustom(editing.razon_especial || '');
       }
       setCompania(editing.compania || 'En Pareja');
+      setQuienFue(editing.quien_fue || '');
       setRangoCosto(editing.rango_costo || '$$');
+      setMontoText(editing.monto != null ? String(editing.monto) : '');
+      setMoneda(editing.moneda || defaultCurrency);
       setVolveria(editing.volveria || '¡Sin duda!');
       setComentarios(editing.comentarios || '');
       setEtiquetas(editing.etiquetas || '');
@@ -108,13 +116,16 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       setRazonChoice('Cita Romántica');
       setRazonCustom('');
       setCompania('En Pareja');
+      setQuienFue('');
       setRangoCosto('$$');
+      setMontoText('');
+      setMoneda(defaultCurrency);
       setVolveria('¡Sin duda!');
       setComentarios('');
       setEtiquetas('');
       setFoto('');
     }
-  }, [isOpen, editing, categories, today]);
+  }, [isOpen, editing, categories, today, defaultCurrency]);
 
   if (!isOpen) return null;
 
@@ -171,6 +182,17 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         ? razonCustom.trim() || 'Especial'
         : razonChoice;
 
+    const normalizedAmount = montoText.trim().replace(',', '.');
+    let parsedMonto: number | null = null;
+    if (normalizedAmount !== '') {
+      const num = Number(normalizedAmount);
+      if (Number.isNaN(num) || num < 0) {
+        setError('Ingresa un monto válido (por ejemplo: 85.50).');
+        return;
+      }
+      parsedMonto = Number(num.toFixed(2));
+    }
+
     setSaving(true);
     setError('');
     try {
@@ -186,7 +208,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           razon_especial: finalReason,
           comentarios: comentarios.trim(),
           compania,
+          quien_fue: compania === 'Solo' ? quienFue.trim() : '',
           rango_costo: rangoCosto,
+          monto: parsedMonto,
+          moneda,
           volveria,
           etiquetas: etiquetas.trim(),
           foto,
@@ -352,7 +377,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             )}
           </div>
 
-          {/* Compañía, Costo, ¿Volverías? */}
+          {/* Compañía (+ Nombre de quien fue cuando se selecciona "Solo") */}
           <div className="form-group">
             <label>¿Con quién fuiste? 👥</label>
             <div className="pill-selector">
@@ -367,11 +392,54 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                 </button>
               ))}
             </div>
+            {compania === 'Solo' && (
+              <div className="solo-name-box mt-8">
+                <label>¿Quién fue? 👤</label>
+                <input
+                  type="text"
+                  placeholder="Escribe tu nombre (ej: Néstor, Lucía...)"
+                  value={quienFue}
+                  onChange={(e) => setQuienFue(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Monto exacto en Soles o Dólares */}
+          <div className="form-group">
+            <label>Monto gastado (opcional) 💵</label>
+            <div className="amount-input-row">
+              <div className="currency-switch">
+                <button
+                  type="button"
+                  className={moneda === 'PEN' ? 'active' : ''}
+                  onClick={() => setMoneda('PEN')}
+                >
+                  S/
+                </button>
+                <button
+                  type="button"
+                  className={moneda === 'USD' ? 'active' : ''}
+                  onClick={() => setMoneda('USD')}
+                >
+                  $
+                </button>
+              </div>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                placeholder={moneda === 'PEN' ? 'Ej: 120.00 en soles' : 'Ej: 35.00 en dólares'}
+                value={montoText}
+                onChange={(e) => setMontoText(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="form-row-2">
             <div className="form-group">
-              <label>Costo 💵</label>
+              <label>Nivel de Precio</label>
               <div className="segmented-control">
                 {COSTS.map((c) => (
                   <button

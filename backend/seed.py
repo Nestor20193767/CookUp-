@@ -1,24 +1,50 @@
 """
-Initial Seed & Excel Import/Export Service for CookUp SQL Backend.
+Initial Setup, Schema Migration & Excel Import/Export Service for CookUp SQL Backend.
+Starts cleanly with default categories and ZERO sample experiences.
 """
 
 import io
 import uuid
 from datetime import datetime
-from pathlib import Path
 import openpyxl
+from sqlalchemy import inspect, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from backend.constants import (
-    COLUMNS,
     DEFAULT_CATEGORIES,
     SEED_EXPERIENCES,
     sanitize_sheet_name,
 )
-from backend.database import DATA_DIR
-from backend.models import Category, Experience
+from backend.models import Category, Experience, SpaceSetting
 
-DEFAULT_DB_PATH = DATA_DIR / "cookup_database.xlsx"
+EXPORT_COLUMNS = [
+    "id",
+    "nombre",
+    "puntaje",
+    "fecha",
+    "direccion",
+    "lat",
+    "lon",
+    "razon_especial",
+    "comentarios",
+    "compania",
+    "quien_fue",
+    "rango_costo",
+    "monto",
+    "moneda",
+    "volveria",
+    "etiquetas",
+    "foto",
+    "fecha_registro",
+]
+
+LEGACY_SAMPLE_IDS = [
+    row["id"]
+    for rows in SEED_EXPERIENCES.values()
+    for row in rows
+    if row.get("id")
+]
 
 CATEGORY_ICONS = {
     "Restaurantes & Gastronomía": "🍽️",
@@ -59,52 +85,71 @@ def _safe_date_str(val) -> str:
     return datetime.now().strftime("%Y-%m-%d")
 
 
-def seed_database_if_empty(db: Session, space_id: str = "default") -> None:
-    """Seeds database from existing local Excel workbook if present, otherwise uses default seed data."""
-    existing = db.query(Category).filter(Category.space_id == space_id).count()
-    if existing > 0:
+def run_schema_migrations(engine: Engine) -> None:
+    """
+    Idempotently adds newly introduced columns (quien_fue, monto, moneda)
+    on existing Azure SQL / SQLite databases without losing any user data.
+    """
+    inspector = inspect(engine)
+    if "experiences" not in inspector.get_table_names():
         return
 
-    excel_path = Path(DEFAULT_DB_PATH)
-    if excel_path.exists():
-        try:
-            with open(excel_path, "rb") as f:
-                import_excel_into_db(db, f.read(), space_id=space_id, replace_existing=False)
-            if db.query(Category).filter(Category.space_id == space_id).count() > 0:
-                return
-        except Exception:
-            db.rollback()
+    existing_cols = {c["name"].lower() for c in inspector.get_columns("experiences")}
+    is_mssql = engine.dialect.name == "mssql"
 
-    for cat_name in DEFAULT_CATEGORIES:
-        cat = Category(
-            space_id=space_id,
-            name=cat_name,
-            icon=pick_category_icon(cat_name),
-        )
-        db.add(cat)
-        db.flush()
+    alter_statements = []
+    if "quien_fue" not in existing_cols:
+        if is_mssql:
+            alter_statements.append("ALTER TABLE experiences ADD quien_fue NVARCHAR(120) NOT NULL DEFAULT N''")
+        else:
+            alter_statements.append("ALTER TABLE experiences ADD COLUMN quien_fue VARCHAR(120) NOT NULL DEFAULT ''")
 
-        for row in SEED_EXPERIENCES.get(cat_name, []):
-            exp = Experience(
-                id=row.get("id") or f"exp-{uuid.uuid4().hex[:8]}",
-                space_id=space_id,
-                category_id=cat.id,
-                nombre=row.get("nombre", ""),
-                puntaje=float(row.get("puntaje", 9.0)),
-                fecha=_safe_date_str(row.get("fecha")),
-                direccion=row.get("direccion", ""),
-                lat=_safe_float(row.get("lat")),
-                lon=_safe_float(row.get("lon")),
-                razon_especial=row.get("razon_especial", "Casual / Salida cotidiana"),
-                comentarios=row.get("comentarios", ""),
-                compania=row.get("compania", "En Pareja"),
-                rango_costo=row.get("rango_costo", "$$"),
-                volveria=row.get("volveria", "¡Sin duda!"),
-                etiquetas=row.get("etiquetas", ""),
-                foto=row.get("foto", ""),
-                fecha_registro=str(row.get("fecha_registro") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+    if "monto" not in existing_cols:
+        if is_mssql:
+            alter_statements.append("ALTER TABLE experiences ADD monto FLOAT NULL")
+        else:
+            alter_statements.append("ALTER TABLE experiences ADD COLUMN monto FLOAT NULL")
+
+    if "moneda" not in existing_cols:
+        if is_mssql:
+            alter_statements.append("ALTER TABLE experiences ADD moneda NVARCHAR(8) NOT NULL DEFAULT N'PEN'")
+        else:
+            alter_statements.append("ALTER TABLE experiences ADD COLUMN moneda VARCHAR(8) NOT NULL DEFAULT 'PEN'")
+
+    if alter_statements:
+        with engine.begin() as conn:
+            for stmt in alter_statements:
+                conn.execute(text(stmt))
+
+
+def initialize_clean_space(db: Session, space_id: str = "default") -> None:
+    """
+    Ensures default settings & base categories exist, and removes any legacy
+    demo/seed experiences so the couple starts with a completely clean slate.
+    """
+    # 1. Ensure default space settings (PEN / Soles by default)
+    setting = db.query(SpaceSetting).filter(SpaceSetting.space_id == space_id).first()
+    if not setting:
+        db.add(SpaceSetting(space_id=space_id, currency="PEN"))
+
+    # 2. Remove legacy sample seed rows if they were previously populated
+    if LEGACY_SAMPLE_IDS:
+        db.query(Experience).filter(
+            Experience.space_id == space_id,
+            Experience.id.in_(LEGACY_SAMPLE_IDS),
+        ).delete(synchronize_session=False)
+
+    # 3. Ensure default categories exist (with 0 sample items)
+    existing_cats = db.query(Category).filter(Category.space_id == space_id).count()
+    if existing_cats == 0:
+        for cat_name in DEFAULT_CATEGORIES:
+            db.add(
+                Category(
+                    space_id=space_id,
+                    name=cat_name,
+                    icon=pick_category_icon(cat_name),
+                )
             )
-            db.add(exp)
 
     db.commit()
 
@@ -123,7 +168,7 @@ def export_db_to_excel_bytes(db: Session, space_id: str = "default") -> bytes:
 
     if not categories:
         ws = wb.create_sheet(title="Experiencias")
-        ws.append(COLUMNS)
+        ws.append(EXPORT_COLUMNS)
     else:
         used_titles = set()
         for cat in categories:
@@ -136,7 +181,7 @@ def export_db_to_excel_bytes(db: Session, space_id: str = "default") -> bytes:
             used_titles.add(title)
 
             ws = wb.create_sheet(title=title)
-            ws.append(COLUMNS)
+            ws.append(EXPORT_COLUMNS)
             exps = (
                 db.query(Experience)
                 .filter(Experience.space_id == space_id, Experience.category_id == cat.id)
@@ -155,7 +200,10 @@ def export_db_to_excel_bytes(db: Session, space_id: str = "default") -> bytes:
                     e.razon_especial,
                     e.comentarios,
                     e.compania,
+                    e.quien_fue or "",
                     e.rango_costo,
+                    e.monto if e.monto is not None else "",
+                    e.moneda or "PEN",
                     e.volveria,
                     e.etiquetas,
                     "" if (e.foto and e.foto.startswith("data:")) else e.foto,
@@ -189,9 +237,7 @@ def import_excel_into_db(
 
         cat_count = 0
         exp_count = 0
-        seen_ids = set(
-            row[0] for row in db.query(Experience.id).all()
-        )
+        seen_ids = set(row[0] for row in db.query(Experience.id).all())
 
         for sheet_name in sheet_names:
             clean_cat = sheet_name.strip()
@@ -235,6 +281,10 @@ def import_excel_into_db(
 
                 puntaje = _safe_float(cell(r, "puntaje", 8.0), 8.0)
                 puntaje = max(1.0, min(10.0, round(puntaje, 1)))
+                monto = _safe_float(cell(r, "monto", None), None)
+                moneda = str(cell(r, "moneda", "PEN")).strip().upper()
+                if moneda not in ("PEN", "USD"):
+                    moneda = "PEN"
 
                 exp = Experience(
                     id=raw_id,
@@ -249,7 +299,10 @@ def import_excel_into_db(
                     razon_especial=str(cell(r, "razon_especial", "Casual / Salida cotidiana")).strip() or "Casual / Salida cotidiana",
                     comentarios=str(cell(r, "comentarios", "")).strip(),
                     compania=str(cell(r, "compania", "En Pareja")).strip() or "En Pareja",
+                    quien_fue=str(cell(r, "quien_fue", "")).strip(),
                     rango_costo=str(cell(r, "rango_costo", "$$")).strip() or "$$",
+                    monto=round(monto, 2) if monto is not None else None,
+                    moneda=moneda,
                     volveria=str(cell(r, "volveria", "¡Sin duda!")).strip() or "¡Sin duda!",
                     etiquetas=str(cell(r, "etiquetas", "")).strip(),
                     foto=str(cell(r, "foto", "")).strip(),

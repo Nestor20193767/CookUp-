@@ -1,11 +1,22 @@
 """
 Pydantic v2 Schemas for CookUp REST API.
-Strict validation for ratings, dates, names, and optional geolocation/photo data.
+Strict validation for ratings, dates, names, currency/amount, solo attendee, and photo data.
 """
 
 from datetime import date
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
+
+
+CurrencyCode = Literal["PEN", "USD"]
+
+
+class SpaceSettingsOut(BaseModel):
+    currency: CurrencyCode = "PEN"
+
+
+class SpaceSettingsUpdate(BaseModel):
+    currency: CurrencyCode
 
 
 class CategoryCreate(BaseModel):
@@ -55,10 +66,13 @@ class ExperienceBase(BaseModel):
     razon_especial: str = Field(default="Casual / Salida cotidiana", max_length=120)
     comentarios: str = Field(default="", max_length=3000)
     compania: str = Field(default="En Pareja", max_length=80)
+    quien_fue: str = Field(default="", max_length=120)
     rango_costo: str = Field(default="$$", max_length=16)
+    monto: Optional[float] = Field(default=None, ge=0.0, le=10000000.0)
+    moneda: CurrencyCode = Field(default="PEN")
     volveria: str = Field(default="¡Sin duda!", max_length=40)
     etiquetas: str = Field(default="", max_length=300)
-    foto: str = Field(default="", max_length=500000)  # Supports compressed WebP/JPEG data URI
+    foto: str = Field(default="", max_length=500000)
 
     @field_validator("nombre")
     @classmethod
@@ -74,7 +88,6 @@ class ExperienceBase(BaseModel):
         clean = v.strip()
         if not clean:
             return date.today().strftime("%Y-%m-%d")
-        # Accept YYYY-MM-DD
         date.fromisoformat(clean[:10])
         return clean[:10]
 
@@ -82,6 +95,13 @@ class ExperienceBase(BaseModel):
     @classmethod
     def round_puntaje(cls, v: float) -> float:
         return round(float(v), 1)
+
+    @field_validator("monto")
+    @classmethod
+    def round_monto(cls, v: Optional[float]) -> Optional[float]:
+        if v is None:
+            return None
+        return round(float(v), 2)
 
 
 class ExperienceCreate(ExperienceBase):
@@ -99,7 +119,10 @@ class ExperienceUpdate(BaseModel):
     razon_especial: Optional[str] = Field(default=None, max_length=120)
     comentarios: Optional[str] = Field(default=None, max_length=3000)
     compania: Optional[str] = Field(default=None, max_length=80)
+    quien_fue: Optional[str] = Field(default=None, max_length=120)
     rango_costo: Optional[str] = Field(default=None, max_length=16)
+    monto: Optional[float] = Field(default=None, ge=0.0, le=10000000.0)
+    moneda: Optional[CurrencyCode] = None
     volveria: Optional[str] = Field(default=None, max_length=40)
     etiquetas: Optional[str] = Field(default=None, max_length=300)
     foto: Optional[str] = Field(default=None, max_length=500000)
@@ -119,7 +142,10 @@ class ExperienceOut(BaseModel):
     razon_especial: str
     comentarios: str
     compania: str
+    quien_fue: str
     rango_costo: str
+    monto: Optional[float] = None
+    moneda: str
     volveria: str
     etiquetas: str
     foto: str

@@ -4,6 +4,7 @@ import { ApiError, api } from './api';
 import type {
   AnalyticsData,
   Category,
+  CurrencyCode,
   Experience,
   ExperiencePayload,
   HealthInfo,
@@ -63,6 +64,7 @@ export function App() {
   const [experiences, setExperiences] = useState<Experience[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [zones, setZones] = useState<ZoneOption[]>([]);
+  const [currency, setCurrency] = useState<CurrencyCode>('PEN');
 
   // Filters
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
@@ -98,14 +100,16 @@ export function App() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [cats, an, zns] = await Promise.all([
+      const [cats, an, zns, st] = await Promise.all([
         api.listCategories(),
         api.analytics(),
         api.zones(),
+        api.getSettings(),
       ]);
       setCategories(cats);
       setAnalytics(an);
       setZones(zns);
+      setCurrency(st.currency);
       await fetchExperiences();
       setLocked(false);
     } catch (err) {
@@ -200,6 +204,20 @@ export function App() {
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Error al crear categoría', 'error');
       return null;
+    }
+  };
+
+  const handleChangeCurrency = async (next: CurrencyCode) => {
+    try {
+      const saved = await api.updateSettings(next);
+      setCurrency(saved.currency);
+      notify(
+        saved.currency === 'PEN'
+          ? 'Moneda guardada: Soles (S/)'
+          : 'Moneda guardada: Dólares ($)'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'No se pudo guardar la moneda', 'error');
     }
   };
 
@@ -375,6 +393,8 @@ export function App() {
             <SettingsView
               categories={categories}
               health={health}
+              currency={currency}
+              onChangeCurrency={handleChangeCurrency}
               onRefresh={refreshAll}
               onNotify={notify}
               onLockedOut={() => setLocked(true)}
@@ -439,6 +459,7 @@ export function App() {
         isOpen={modalOpen}
         categories={categories}
         zones={zones}
+        defaultCurrency={currency}
         editing={editingExp}
         onClose={() => {
           setModalOpen(false);

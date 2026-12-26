@@ -1,3 +1,9 @@
+export type CurrencyCode = 'PEN' | 'USD';
+
+export interface SpaceSettings {
+  currency: CurrencyCode;
+}
+
 export interface Category {
   id: number;
   name: string;
@@ -20,7 +26,10 @@ export interface Experience {
   razon_especial: string;
   comentarios: string;
   compania: string;
+  quien_fue: string;
   rango_costo: string;
+  monto: number | null;
+  moneda: CurrencyCode;
   volveria: string;
   etiquetas: string;
   foto: string;
@@ -38,7 +47,10 @@ export interface ExperiencePayload {
   razon_especial: string;
   comentarios: string;
   compania: string;
+  quien_fue: string;
   rango_costo: string;
+  monto: number | null;
+  moneda: CurrencyCode;
   volveria: string;
   etiquetas: string;
   foto: string;
