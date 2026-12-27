@@ -206,7 +206,7 @@ def build_experience_push_payload(
         "body": body,
         "image": image_url,
         "icon": "/icon-512.png",
-        "badge": "/icon-512.png",
+        "badge": "/badge-96.png",
         "tag": f"dorulet-{kind}-{exp.id}",
         "deepLink": f"/?highlight={exp.id}&kind={kind}",
         "experienceId": exp.id,
@@ -334,7 +334,7 @@ def send_test_push(
         "body": "Cuando se guarde un nuevo recuerdo o Doru, te llegará una notificación aquí.",
         "image": None,
         "icon": "/icon-512.png",
-        "badge": "/icon-512.png",
+        "badge": "/badge-96.png",
         "tag": "dorulet-test",
         "deepLink": "/",
     }

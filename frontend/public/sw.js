@@ -15,7 +15,7 @@ self.addEventListener('push', (event) => {
     body: 'Se guardó un nuevo momento en tu archivo.',
     image: null,
     icon: '/icon-512.png',
-    badge: '/icon-512.png',
+    badge: '/badge-96.png',
     tag: 'dorulet-memory',
     deepLink: '/',
   };
@@ -32,7 +32,7 @@ self.addEventListener('push', (event) => {
   const options = {
     body: payload.body,
     icon: payload.icon || '/icon-512.png',
-    badge: payload.badge || '/icon-512.png',
+    badge: '/badge-96.png',
     tag: payload.tag || 'dorulet-memory',
     renotify: true,
     vibrate: isDoru ? [16, 60, 24, 60, 42] : [16],
