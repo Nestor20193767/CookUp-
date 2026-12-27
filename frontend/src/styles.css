@@ -7624,7 +7624,7 @@ body {
   transform: scale(0.92);
 }
 
-/* 3D Perspective Container (touch-action: pan-y lets vertical scroll work while horizontal swipe flips 3D!) */
+/* 3D Perspective Container (touch-action: none so vertical swipe-down & horizontal 3D flip/gallery NEVER get hijacked by browser scroll!) */
 .lb-flip-perspective {
   position: relative;
   z-index: 2;
@@ -7632,7 +7632,7 @@ body {
   height: 100%;
   perspective: 1200px;
   -webkit-perspective: 1200px;
-  touch-action: pan-y;
+  touch-action: none;
   cursor: pointer;
   user-select: none;
 }
@@ -7877,6 +7877,7 @@ body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   touch-action: pan-y;
   padding: 20px 18px 14px;
   display: flex;
@@ -8281,9 +8282,9 @@ body {
   100% { opacity: 1; transform: translateY(0); }
 }
 
-/* 6. Gallery Lightbox Smooth Zoom-In Reveal (scale 0.94 -> 1, 240ms) */
+/* 6. Gallery Lightbox Smooth Zoom-In Reveal (backwards only so inline swipe-down transform works smoothly!) */
 .lightbox-stage {
-  animation: lightboxZoomIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: lightboxZoomIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes lightboxZoomIn {
@@ -8338,15 +8339,26 @@ body {
   pointer-events: none;
 }
 
-/* Global clean mobile touch feedback & Story swipe safety */
+/* Global clean mobile touch feedback & Story/Modal gesture isolation */
 button,
 a,
 [role="button"] {
   -webkit-tap-highlight-color: transparent;
 }
 
-.story-shell {
-  touch-action: pan-y;
+.lightbox-backdrop,
+.story-overlay,
+.story-shell,
+.delete-sheet-backdrop,
+.doru-delete-sheet,
+.modal-drag-zone {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+.modal-backdrop,
+.modal-form {
+  overscroll-behavior: contain;
 }
 
 .wrapped-hero {
@@ -8371,15 +8383,19 @@ a,
    GALLERY 2X ZOOM & COMPASS PULL-TO-REFRESH)
    ============================================================================ */
 
-/* 1. Interactive Swipe-Down Dismiss Exit (220ms GPU slide-out) */
+/* 1. Interactive Swipe-Down Dismiss Exit (220ms GPU slide-out starting from exact finger release position) */
 .gesture-dismiss-out {
   animation: gestureDismissDown 0.22s cubic-bezier(0.4, 0, 1, 1) forwards !important;
   pointer-events: none;
 }
 
 @keyframes gestureDismissDown {
+  from {
+    transform: translate3d(0, var(--dismiss-start-y, 0px), 0) scale(var(--dismiss-start-scale, 1));
+    opacity: 1;
+  }
   to {
-    transform: translate3d(0, 100vh, 0) scale(0.92);
+    transform: translate3d(0, 100vh, 0) scale(0.9);
     opacity: 0;
   }
 }
@@ -8408,6 +8424,9 @@ a,
   transition: transform 0.24s ease;
   transform-origin: center center;
   will-change: transform;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
 }
 
 .lb-front-photo-cover.lb-photo-zoomed {

@@ -125,6 +125,48 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     };
   }, []);
 
+  // Lock background page scroll & overscroll while Lightbox is open (prevents background page scrolling on swipe-down!)
+  useEffect(() => {
+    if (!experience) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverscroll = document.documentElement.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
+    };
+  }, [experience]);
+
+  // On Cara B (back scroll area), prevent native pull-to-refresh / background scroll when pulling down at scrollTop <= 1
+  useEffect(() => {
+    const el = backScrollRef.current;
+    if (!el || !experience || !flipped) return;
+    let startX = 0;
+    let startY = 0;
+    const onTouchStart = (ev: TouchEvent) => {
+      const t = ev.touches[0];
+      if (!t) return;
+      startX = t.clientX;
+      startY = t.clientY;
+    };
+    const onTouchMove = (ev: TouchEvent) => {
+      const t = ev.touches[0];
+      if (!t) return;
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      if (el.scrollTop <= 1 && dy > 6 && Math.abs(dy) > Math.abs(dx)) {
+        ev.preventDefault();
+      }
+    };
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+    };
+  }, [experience, flipped]);
+
   useEffect(() => {
     if (!experience) return;
     const onKey = (e: KeyboardEvent) => {
@@ -490,7 +532,10 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
         }`}
         style={
           dismissingOut
-            ? undefined
+            ? ({
+                '--dismiss-start-y': `${dismissY}px`,
+                '--dismiss-start-scale': stageScale.toFixed(3),
+              } as React.CSSProperties)
             : dismissY > 0
             ? {
                 animation: 'none',

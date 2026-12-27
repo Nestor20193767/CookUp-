@@ -340,6 +340,19 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [isOpen, activeKind, muted, isTopADoru, unlockedBadges.length, lockedBadges.length]);
 
+  // Lock background page scroll while Story is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverscroll = document.documentElement.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
+    };
+  }, [isOpen]);
+
   // Export current slide as clean 9:16 PNG
   const handleShareCurrentSlide = async () => {
     const node = shellRef.current;
@@ -442,10 +455,15 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       clearLongPressTimer();
     }
 
-    if (st.axis === 'none' && (Math.abs(dx) > 12 || Math.abs(dy) > 12)) {
-      if (dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+    if (st.axis === 'none' && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+      if (dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.1) {
         st.axis = 'y-dismiss';
         setLongPressHeld(false);
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
       } else if (Math.abs(dx) > Math.abs(dy) * 1.1) {
         st.axis = 'x';
         setLongPressHeld(false);
@@ -550,7 +568,10 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
         } ${dismissingOut ? 'gesture-dismiss-out' : ''}`}
         style={
           dismissingOut
-            ? undefined
+            ? ({
+                '--dismiss-start-y': `${dismissY}px`,
+                '--dismiss-start-scale': shellScale.toFixed(3),
+              } as React.CSSProperties)
             : dismissY > 0
             ? {
                 transition: 'none',

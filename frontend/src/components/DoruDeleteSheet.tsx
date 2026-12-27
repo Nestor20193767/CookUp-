@@ -44,6 +44,10 @@ export const DoruDeleteSheet: React.FC<DoruDeleteSheetProps> = ({
     setDragY(0);
     setDismissingOut(false);
     if (!experience) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverscroll = document.documentElement.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
     // Soft warning haptic when opening Doru delete confirmation
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -56,7 +60,11 @@ export const DoruDeleteSheet: React.FC<DoruDeleteSheetProps> = ({
       if (e.key === 'Escape') onKeep();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
+    };
   }, [experience, onKeep]);
 
   if (!experience) return null;
@@ -73,7 +81,10 @@ export const DoruDeleteSheet: React.FC<DoruDeleteSheetProps> = ({
         className={`doru-delete-sheet ${dismissingOut ? 'gesture-dismiss-out' : ''}`}
         style={
           dismissingOut
-            ? undefined
+            ? ({
+                '--dismiss-start-y': `${dragY}px`,
+                '--dismiss-start-scale': Math.max(0.94, 1 - dragY / 1800).toFixed(3),
+              } as React.CSSProperties)
             : dragY > 0
             ? {
                 animation: 'none',
@@ -85,6 +96,11 @@ export const DoruDeleteSheet: React.FC<DoruDeleteSheetProps> = ({
         onPointerDown={(e) => {
           if (dismissingOut || (e.target as HTMLElement)?.closest?.('button')) return;
           dragStartRef.current = { y: e.clientY, time: performance.now() };
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // ignore
+          }
         }}
         onPointerMove={(e) => {
           if (!dragStartRef.current) return;

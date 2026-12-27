@@ -168,6 +168,44 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
     }
   }, [isOpen, editing, categories, today, defaultCurrency]);
 
+  // Lock background page scroll while modal is open & prevent native pull-to-refresh when swiping down at form top
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverscroll = document.documentElement.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
+
+    const formEl = modalFormRef.current;
+    let startX = 0;
+    let startY = 0;
+    const onTouchStart = (ev: TouchEvent) => {
+      const t = ev.touches[0];
+      if (!t) return;
+      startX = t.clientX;
+      startY = t.clientY;
+    };
+    const onTouchMove = (ev: TouchEvent) => {
+      if (!formEl) return;
+      const t = ev.touches[0];
+      if (!t) return;
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      if (formEl.scrollTop <= 1 && dy > 6 && Math.abs(dy) > Math.abs(dx)) {
+        ev.preventDefault();
+      }
+    };
+    formEl?.addEventListener('touchstart', onTouchStart, { passive: true });
+    formEl?.addEventListener('touchmove', onTouchMove, { passive: false });
+
+    return () => {
+      formEl?.removeEventListener('touchstart', onTouchStart);
+      formEl?.removeEventListener('touchmove', onTouchMove);
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const feedback = getDoruletRatingMicrocopy(puntaje);
@@ -195,6 +233,12 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
     if (fromForm) {
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select, button, label')) return;
       if ((modalFormRef.current?.scrollTop ?? 0) > 1) return;
+    } else {
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
     }
     sheetDragStartRef.current = {
       x: e.clientX,
