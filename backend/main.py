@@ -19,6 +19,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, defer, joinedload
 
 from backend.database import Base, DB_ENGINE_KIND, SessionLocal, engine, get_db, wait_for_database_ready
+from backend.geocoder import reverse_geocode, search_places
 from backend.insights import (
     compute_insights_payload,
     extract_zone_display,
@@ -204,6 +205,25 @@ def list_zones():
         {"label": label, "nombre": info["nombre"], "lat": info["lat"], "lon": info["lon"]}
         for label, info in POPULAR_ZONES.items()
     ]
+
+
+@app.get("/api/places/search")
+def api_search_places(
+    q: str = Query(..., min_length=2, max_length=120),
+    lat: float = Query(default=-12.1165, ge=-90.0, le=90.0),
+    lon: float = Query(default=-77.0282, ge=-180.0, le=180.0),
+    _space_id: str = Depends(verify_access),
+):
+    return search_places(q, bias_lat=lat, bias_lon=lon, limit=6)
+
+
+@app.get("/api/places/reverse")
+def api_reverse_place(
+    lat: float = Query(..., ge=-90.0, le=90.0),
+    lon: float = Query(..., ge=-180.0, le=180.0),
+    _space_id: str = Depends(verify_access),
+):
+    return reverse_geocode(lat, lon)
 
 
 # ==============================================================================

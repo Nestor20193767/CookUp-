@@ -9421,3 +9421,292 @@ a,
   color: var(--text-muted);
   flex-shrink: 0;
 }
+
+/* ============================================================================
+   UBER-STYLE PLACE SEARCH AUTOCOMPLETE + INTERACTIVE MINI-MAP PICKER
+   ============================================================================ */
+.place-picker-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.place-pinned-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #34d399;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+:root[data-theme='light'] .place-pinned-badge {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+.place-search-box {
+  position: relative;
+}
+
+.place-input-wrap {
+  padding-right: 10px;
+}
+
+.place-clear-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  background: rgba(148, 163, 184, 0.14);
+  flex-shrink: 0;
+}
+
+.place-spin-icon {
+  animation: placeSpin 0.85s linear infinite;
+  color: var(--accent-gold);
+  flex-shrink: 0;
+}
+
+@keyframes placeSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.place-suggestions-list {
+  position: relative;
+  margin-top: 6px;
+  border-radius: 16px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-accent);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  z-index: 20;
+  animation: filterPanelIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:root[data-theme='light'] .place-suggestions-list {
+  background: #ffffff;
+  border-color: rgba(214, 150, 30, 0.32);
+  box-shadow: 0 12px 28px rgba(14, 19, 32, 0.12);
+}
+
+.place-suggestion-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.place-suggestion-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background-color 0.15s ease;
+}
+
+.place-suggestion-item:last-child {
+  border-bottom: none;
+}
+
+.place-suggestion-item:hover,
+.place-suggestion-item:active {
+  background: rgba(242, 184, 75, 0.1);
+}
+
+.place-sug-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(139, 133, 245, 0.14);
+  color: var(--accent-indigo);
+}
+
+.place-sug-icon.is-zone {
+  background: rgba(242, 184, 75, 0.16);
+  color: var(--accent-gold);
+}
+
+.place-sug-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.place-sug-copy strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.place-sug-copy small {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.place-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.place-action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  transition: transform 0.15s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.place-action-pill:active {
+  transform: scale(0.95);
+}
+
+.place-action-pill.is-active {
+  background: rgba(242, 184, 75, 0.16);
+  border-color: var(--border-accent);
+  color: var(--accent-gold);
+}
+
+:root[data-theme='light'] .place-action-pill.is-active {
+  color: #9a6507;
+}
+
+.place-action-clear {
+  color: var(--text-secondary);
+}
+
+.place-gps-error {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--accent-coral);
+}
+
+.place-zone-rail {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.place-zone-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.place-zone-chip {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition: transform 0.15s ease, border-color 0.2s ease;
+}
+
+.place-zone-chip:active {
+  transform: scale(0.95);
+}
+
+/* Interactive Mini-Map inside ExperienceModal */
+.place-minimap-wrap {
+  position: relative;
+  width: 100%;
+  height: 190px !important;
+  border-radius: 18px !important;
+  margin-top: 2px;
+  touch-action: none;
+}
+
+.place-minimap-canvas {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.place-minimap-hint {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 10px;
+  z-index: 450;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #f8fafc;
+  font-size: 0.7rem;
+  font-weight: 600;
+  width: fit-content;
+  margin: 0 auto;
+}
+
+:root[data-theme='light'] .place-minimap-hint {
+  background: rgba(255, 252, 247, 0.9);
+  border-color: rgba(14, 19, 32, 0.1);
+  color: #161e31;
+}
+
+.doru-picker-pin {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+}
+
+.doru-picker-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f2b84b, #e87a5d);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 0 6px rgba(242, 184, 75, 0.28), 0 4px 12px rgba(0, 0, 0, 0.45);
+}

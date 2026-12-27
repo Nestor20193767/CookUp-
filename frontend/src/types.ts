@@ -63,6 +63,16 @@ export interface ZoneOption {
   lon: number | null;
 }
 
+export interface PlaceSuggestion {
+  id: string;
+  name: string;
+  subtitle: string;
+  address: string;
+  lat: number;
+  lon: number;
+  source: 'osm' | 'zone';
+}
+
 export interface AnalyticsSummary {
   total: number;
   dorus_count: number;

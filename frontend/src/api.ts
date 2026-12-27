@@ -6,6 +6,7 @@ import type {
   ExperiencePayload,
   HealthInfo,
   InsightsData,
+  PlaceSuggestion,
   PushDeviceInfo,
   RecapData,
   SpaceSettings,
@@ -96,6 +97,20 @@ export const api = {
       body: JSON.stringify({ code }),
     }),
   zones: () => request<ZoneOption[]>('/api/zones'),
+  searchPlaces: (q: string, lat?: number | null, lon?: number | null) => {
+    const qs = new URLSearchParams({ q });
+    if (lat != null && lon != null) {
+      qs.set('lat', String(lat));
+      qs.set('lon', String(lon));
+    }
+    return request<PlaceSuggestion[]>(`/api/places/search?${qs.toString()}`);
+  },
+  reversePlace: (lat: number, lon: number) =>
+    request<{ name: string; address: string; lat: number; lon: number }>(
+      `/api/places/reverse?lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(
+        String(lon)
+      )}`
+    ),
 
   // Settings
   getSettings: () => request<SpaceSettings>('/api/settings'),

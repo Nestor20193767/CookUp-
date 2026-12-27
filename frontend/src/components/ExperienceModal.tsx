@@ -4,7 +4,6 @@ import {
   Camera,
   Coins,
   ImagePlus,
-  MapPin,
   PenLine,
   Plus,
   Repeat,
@@ -22,6 +21,7 @@ import { MAX_PHOTOS_PER_EXPERIENCE, parsePhotos, serializePhotos } from '../util
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
+import { PlaceSearchPicker } from './PlaceSearchPicker';
 
 interface ExperienceModalProps {
   isOpen: boolean;
@@ -187,6 +187,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
     };
     const onTouchMove = (ev: TouchEvent) => {
       if (!formEl) return;
+      if ((ev.target as HTMLElement)?.closest?.('.place-minimap-wrap')) return;
       const t = ev.touches[0];
       if (!t) return;
       const dx = t.clientX - startX;
@@ -231,7 +232,13 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
   const handleSheetDragStart = (e: React.PointerEvent, fromForm = false) => {
     if (fromForm) {
-      if ((e.target as HTMLElement)?.closest?.('input, textarea, select, button, label')) return;
+      if (
+        (e.target as HTMLElement)?.closest?.(
+          'input, textarea, select, button, label, .place-minimap-wrap, .place-suggestions-list'
+        )
+      ) {
+        return;
+      }
       if ((modalFormRef.current?.scrollTop ?? 0) > 1) return;
     } else {
       try {
@@ -283,20 +290,6 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       onClose();
     } else {
       setSheetDragY(0);
-    }
-  };
-
-  const handleZonePick = (zoneLabel: string) => {
-    const z = zones.find((item) => item.label === zoneLabel);
-    if (!z) return;
-    if (z.lat !== null && z.lon !== null) {
-      setLat(z.lat);
-      setLon(z.lon);
-      if (!direccion.trim()) {
-        setDireccion(z.nombre);
-      } else if (!direccion.toLowerCase().includes(z.nombre.split(',')[0].toLowerCase())) {
-        setDireccion(`${direccion.trim()}, ${z.nombre}`);
-      }
     }
   };
 
@@ -607,41 +600,32 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             </div>
           </div>
 
-          {/* Fecha & Ubicación */}
-          <div className="form-row-2">
-            <div className="form-group">
-              <label className="label-with-icon">
-                <Calendar size={14} strokeWidth={1.75} /> Fecha
-              </label>
-              <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
-            </div>
-
-            <div className="form-group">
-              <label className="label-with-icon">
-                <MapPin size={14} strokeWidth={1.75} /> Zona rápida (opcional)
-              </label>
-              <select defaultValue="" onChange={(e) => handleZonePick(e.target.value)}>
-                <option value="">Elegir zona o ruta...</option>
-                {zones.map((z) => (
-                  <option key={z.label} value={z.label}>
-                    {z.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
+          {/* Fecha */}
           <div className="form-group">
             <label className="label-with-icon">
-              <MapPin size={14} strokeWidth={1.75} /> Dirección o lugar
+              <Calendar size={14} strokeWidth={1.75} /> Fecha
             </label>
-            <input
-              type="text"
-              placeholder="Ej: Calle San Martín 399, Miraflores"
-              value={direccion}
-              onChange={(e) => setDireccion(e.target.value)}
-            />
+            <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
           </div>
+
+          {/* Buscador de lugares estilo Uber + GPS + Mini-mapa interactivo */}
+          <PlaceSearchPicker
+            direccion={direccion}
+            lat={lat}
+            lon={lon}
+            zones={zones}
+            isDoruScore={puntaje >= 9.0}
+            onChange={({ direccion: nextDir, lat: nextLat, lon: nextLon }) => {
+              setDireccion(nextDir);
+              setLat(nextLat);
+              setLon(nextLon);
+            }}
+            onSuggestName={(placeName) => {
+              if (!nombre.trim()) {
+                setNombre(placeName);
+              }
+            }}
+          />
 
           {/* Razón Especial */}
           <div className="form-group">
