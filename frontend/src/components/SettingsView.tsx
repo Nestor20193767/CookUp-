@@ -34,13 +34,21 @@ import { soundEngine } from '../utils/soundEngine';
 import type { ThemePreference } from '../utils/theme';
 import { AppIcon, CATEGORY_ICON_OPTIONS } from './AppIcon';
 
+export interface NotifyPrefs {
+  notify_memories: boolean;
+  notify_achievements: boolean;
+  notify_wrapped: boolean;
+}
+
 interface SettingsViewProps {
   categories: Category[];
   health: HealthInfo | null;
   currency: CurrencyCode;
+  notifyPrefs: NotifyPrefs;
   themePref: ThemePreference;
   onChangeTheme: (next: ThemePreference) => void;
   onChangeCurrency: (next: CurrencyCode) => Promise<void>;
+  onChangeNotifyPrefs: (patch: Partial<NotifyPrefs>) => Promise<void>;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
   onLockedOut: () => void;
@@ -50,9 +58,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   categories,
   health,
   currency,
+  notifyPrefs,
   themePref,
   onChangeTheme,
   onChangeCurrency,
+  onChangeNotifyPrefs,
   onRefresh,
   onNotify,
   onLockedOut,
@@ -416,6 +426,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ))}
           </div>
         )}
+
+        {/* Granular Notification Preferences (Memories, Achievements, Wrapped) */}
+        <div className="push-prefs-list mt-12">
+          <div className="push-pref-row">
+            <div>
+              <strong>Nuevos recuerdos y Dorus</strong>
+              <span>Avisos con foto y recuerdos de “Un día como hoy”</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notifyPrefs.notify_memories}
+              className={`toggle-switch ${notifyPrefs.notify_memories ? 'is-on' : ''}`}
+              onClick={() => {
+                const next = !notifyPrefs.notify_memories;
+                soundEngine.playSwitch(next);
+                onChangeNotifyPrefs({ notify_memories: next });
+              }}
+            >
+              <span className="toggle-thumb" />
+            </button>
+          </div>
+
+          <div className="push-pref-row">
+            <div>
+              <strong>Logros desbloqueados</strong>
+              <span>Cuando completan una nueva medalla</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notifyPrefs.notify_achievements}
+              className={`toggle-switch ${notifyPrefs.notify_achievements ? 'is-on' : ''}`}
+              onClick={() => {
+                const next = !notifyPrefs.notify_achievements;
+                soundEngine.playSwitch(next);
+                onChangeNotifyPrefs({ notify_achievements: next });
+              }}
+            >
+              <span className="toggle-thumb" />
+            </button>
+          </div>
+
+          <div className="push-pref-row">
+            <div>
+              <strong>Wrapped mensual y anual</strong>
+              <span>Aviso automático cuando tu Modo Story está listo</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notifyPrefs.notify_wrapped}
+              className={`toggle-switch ${notifyPrefs.notify_wrapped ? 'is-on' : ''}`}
+              onClick={() => {
+                const next = !notifyPrefs.notify_wrapped;
+                soundEngine.playSwitch(next);
+                onChangeNotifyPrefs({ notify_wrapped: next });
+              }}
+            >
+              <span className="toggle-thumb" />
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Default Currency Preference */}

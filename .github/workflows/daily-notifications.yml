@@ -1,0 +1,40 @@
+name: Dorulet Daily Push Triggers (Wrapped & Nostalgia)
+
+on:
+  schedule:
+    # 14:00 UTC = 09:00 AM Peru time (UTC-5) every day
+    - cron: '0 14 * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger_daily_notifications:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake Dorulet API and evaluate Wrapped / Nostalgia triggers
+        env:
+          API_URL: ${{ secrets.VITE_API_URL }}
+          ACCESS_CODE: ${{ secrets.APP_ACCESS_CODE }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "VITE_API_URL secret is not configured; skipping."
+            exit 0
+          fi
+
+          # Warm-up wake call (Container App scales to 0 on Free Consumption tier)
+          curl -fsS --retry 3 --retry-delay 8 --max-time 45 "${API_URL}/api/health" > /dev/null || true
+
+          # Trigger daily Wrapped (day 1 / Dec 31) and "Un día como hoy" (6m / 1y+ Dorus)
+          HTTP_CODE=$(curl -sS -o /tmp/cron_res.json -w "%{http_code}" \
+            -X POST "${API_URL}/api/push/cron-daily" \
+            -H "Content-Type: application/json" \
+            -H "X-CookUp-Code: ${ACCESS_CODE}" \
+            -H "X-Cron-Secret: ${CRON_SECRET}" \
+            --retry 3 --retry-delay 10 --max-time 60)
+
+          echo "HTTP status: ${HTTP_CODE}"
+          cat /tmp/cron_res.json || true
+          if [ "$HTTP_CODE" -ge 400 ]; then
+            echo "Hint: add APP_ACCESS_CODE (your Dorulet PIN) or CRON_SECRET in GitHub Repository Secrets."
+            exit 1
+          fi

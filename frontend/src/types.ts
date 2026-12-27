@@ -2,6 +2,21 @@ export type CurrencyCode = 'PEN' | 'USD';
 
 export interface SpaceSettings {
   currency: CurrencyCode;
+  notify_memories?: boolean;
+  notify_achievements?: boolean;
+  notify_wrapped?: boolean;
+}
+
+export interface NotificationItem {
+  id: number;
+  kind: 'doru' | 'recuerdo' | 'achievement' | 'wrapped' | 'nostalgia' | string;
+  title: string;
+  body: string;
+  experience_id: string | null;
+  deep_link: string;
+  score: number | null;
+  is_read: boolean;
+  created_at: string;
 }
 
 export interface Category {

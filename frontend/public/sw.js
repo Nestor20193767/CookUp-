@@ -1,4 +1,4 @@
-/* Dorulet Service Worker — Web Push Rich Notifications + In-App Sound Relay + Deep-Link Focus */
+/* Dorulet Service Worker — Rich Web Push, Distinct Vibration Signatures, Action Buttons & Real Deep-Linking */
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -18,6 +18,8 @@ self.addEventListener('push', (event) => {
     badge: '/badge-96.png',
     tag: 'dorulet-memory',
     deepLink: '/',
+    mapDeepLink: '/?tab=analytics&fromPush=1',
+    hasLocation: false,
     experienceId: null,
     score: null,
   };
@@ -30,23 +32,40 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const isDoru = payload.type === 'doru';
+  const kind = payload.type || 'recuerdo';
+  const isSpecial = kind === 'doru' || kind === 'achievement' || kind === 'wrapped';
+
+  // Tactile vibration signature (Android): recognizable in pocket without looking
+  // Doru / Achievement / Wrapped: heartbeat-star pattern [80, 50, 140, 50, 200]
+  // Everyday Recuerdo: crisp single pulse [100]
   const options = {
     body: payload.body,
     icon: payload.icon || '/icon-512.png',
     badge: '/badge-96.png',
     tag: payload.tag || 'dorulet-memory',
     renotify: true,
-    vibrate: isDoru ? [16, 60, 24, 60, 42] : [16],
+    vibrate: isSpecial ? [80, 50, 140, 50, 200] : [100],
     data: {
       url: payload.deepLink || '/',
+      mapUrl: payload.mapDeepLink || '/?tab=analytics&fromPush=1',
       experienceId: payload.experienceId || null,
-      type: payload.type || 'recuerdo',
+      type: kind,
     },
   };
 
   if (payload.image) {
     options.image = payload.image;
+  }
+
+  // Quick action buttons (Android Chrome / Desktop; gracefully ignored on iOS Safari)
+  if (payload.experienceId) {
+    const actions = [{ action: 'open-card', title: 'Ver carta' }];
+    if (payload.hasLocation) {
+      actions.push({ action: 'open-map', title: 'Abrir en Mapa' });
+    }
+    options.actions = actions;
+  } else if (kind === 'wrapped') {
+    options.actions = [{ action: 'open-wrapped', title: 'Ver Modo Story' }];
   }
 
   event.waitUntil(
@@ -57,7 +76,7 @@ self.addEventListener('push', (event) => {
           (c) => c.visibilityState === 'visible' && c.url.startsWith(self.location.origin)
         );
 
-        // If Dorulet is open right now, deliver in-app banner + trigger custom Web Audio Dorulet sound
+        // If Dorulet is open right now, deliver interactive in-app banner + custom Web Audio sound
         if (visibleClients.length > 0 && payload.tag !== 'dorulet-test') {
           visibleClients.forEach((client) => {
             client.postMessage({
@@ -68,7 +87,7 @@ self.addEventListener('push', (event) => {
           return undefined;
         }
 
-        // Otherwise (app closed/background or explicit Push test), show native OS rich notification
+        // Otherwise (app closed/background or explicit test push), show native OS rich notification
         return self.registration.showNotification(payload.title, options);
       })
   );
@@ -77,7 +96,12 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
-  const targetPath = data.url || '/';
+  const action = event.action || '';
+
+  let targetPath = data.url || '/';
+  if (action === 'open-map') {
+    targetPath = data.mapUrl || '/?tab=analytics&fromPush=1';
+  }
   const targetUrl = new URL(targetPath, self.location.origin).href;
 
   event.waitUntil(
@@ -87,7 +111,8 @@ self.addEventListener('notificationclick', (event) => {
         for (const client of clientList) {
           if (client.url.startsWith(self.location.origin) && 'focus' in client) {
             client.postMessage({
-              type: 'DORULET_OPEN_EXPERIENCE',
+              type: 'DORULET_DEEP_LINK',
+              action,
               experienceId: data.experienceId || null,
               kind: data.type || 'recuerdo',
               url: targetPath,

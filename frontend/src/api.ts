@@ -6,6 +6,7 @@ import type {
   ExperiencePayload,
   HealthInfo,
   InsightsData,
+  NotificationItem,
   PlaceSuggestion,
   PushDeviceInfo,
   RecapData,
@@ -114,10 +115,31 @@ export const api = {
 
   // Settings
   getSettings: () => request<SpaceSettings>('/api/settings'),
-  updateSettings: (currency: CurrencyCode) =>
+  updateSettings: (
+    payload:
+      | CurrencyCode
+      | {
+          currency?: CurrencyCode;
+          notify_memories?: boolean;
+          notify_achievements?: boolean;
+          notify_wrapped?: boolean;
+        }
+  ) =>
     request<SpaceSettings>('/api/settings', {
       method: 'PATCH',
-      body: JSON.stringify({ currency }),
+      body: JSON.stringify(typeof payload === 'string' ? { currency: payload } : payload),
+    }),
+
+  // In-App Notification Center
+  listNotifications: () =>
+    request<{ unread_count: number; items: NotificationItem[] }>('/api/notifications'),
+  markAllNotificationsRead: () =>
+    request<{ ok: boolean; unread_count: number }>('/api/notifications/read-all', {
+      method: 'POST',
+    }),
+  markNotificationRead: (id: number) =>
+    request<{ ok: boolean; unread_count: number }>(`/api/notifications/${id}/read`, {
+      method: 'POST',
     }),
 
   // Categories

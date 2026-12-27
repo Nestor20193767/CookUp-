@@ -13,10 +13,28 @@ CurrencyCode = Literal["PEN", "USD"]
 
 class SpaceSettingsOut(BaseModel):
     currency: CurrencyCode = "PEN"
+    notify_memories: bool = True
+    notify_achievements: bool = True
+    notify_wrapped: bool = True
 
 
 class SpaceSettingsUpdate(BaseModel):
-    currency: CurrencyCode
+    currency: Optional[CurrencyCode] = None
+    notify_memories: Optional[bool] = None
+    notify_achievements: Optional[bool] = None
+    notify_wrapped: Optional[bool] = None
+
+
+class NotificationItemOut(BaseModel):
+    id: int
+    kind: str
+    title: str
+    body: str
+    experience_id: Optional[str] = None
+    deep_link: str
+    score: Optional[float] = None
+    is_read: bool = False
+    created_at: str
 
 
 class CategoryCreate(BaseModel):

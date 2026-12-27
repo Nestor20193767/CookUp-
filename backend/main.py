@@ -25,10 +25,11 @@ from backend.insights import (
     extract_zone_display,
     pick_best_zone_display,
 )
-from backend.models import Category, Experience, PushSubscription, SpaceSetting, utc_now_iso
+from backend.models import Category, Experience, NotificationEvent, PushSubscription, SpaceSetting, utc_now_iso
 from backend.push_service import (
     extract_cover_photo_bytes,
     get_or_create_vapid_keys,
+    run_daily_push_triggers,
     send_experience_push_task,
     send_test_push,
     verify_cover_token,
@@ -41,6 +42,7 @@ from backend.schemas import (
     ExperienceCreate,
     ExperienceOut,
     ExperienceUpdate,
+    NotificationItemOut,
     PushDeviceOut,
     PushPublicKeyOut,
     PushSubscribeRequest,
@@ -242,7 +244,12 @@ def get_settings(
         db.add(setting)
         db.commit()
         db.refresh(setting)
-    return SpaceSettingsOut(currency=setting.currency if setting.currency in ("PEN", "USD") else "PEN")
+    return SpaceSettingsOut(
+        currency=setting.currency if setting.currency in ("PEN", "USD") else "PEN",
+        notify_memories=bool(getattr(setting, "notify_memories", 1)),
+        notify_achievements=bool(getattr(setting, "notify_achievements", 1)),
+        notify_wrapped=bool(getattr(setting, "notify_wrapped", 1)),
+    )
 
 
 @app.patch("/api/settings", response_model=SpaceSettingsOut)
@@ -253,14 +260,33 @@ def update_settings(
 ):
     setting = db.query(SpaceSetting).filter(SpaceSetting.space_id == space_id).first()
     if not setting:
-        setting = SpaceSetting(space_id=space_id, currency=payload.currency, updated_at=utc_now_iso())
+        setting = SpaceSetting(
+            space_id=space_id,
+            currency=payload.currency or "PEN",
+            notify_memories=1 if payload.notify_memories is None else int(payload.notify_memories),
+            notify_achievements=1 if payload.notify_achievements is None else int(payload.notify_achievements),
+            notify_wrapped=1 if payload.notify_wrapped is None else int(payload.notify_wrapped),
+            updated_at=utc_now_iso(),
+        )
         db.add(setting)
     else:
-        setting.currency = payload.currency
+        if payload.currency is not None:
+            setting.currency = payload.currency
+        if payload.notify_memories is not None:
+            setting.notify_memories = int(payload.notify_memories)
+        if payload.notify_achievements is not None:
+            setting.notify_achievements = int(payload.notify_achievements)
+        if payload.notify_wrapped is not None:
+            setting.notify_wrapped = int(payload.notify_wrapped)
         setting.updated_at = utc_now_iso()
     db.commit()
     db.refresh(setting)
-    return SpaceSettingsOut(currency=setting.currency)
+    return SpaceSettingsOut(
+        currency=setting.currency if setting.currency in ("PEN", "USD") else "PEN",
+        notify_memories=bool(getattr(setting, "notify_memories", 1)),
+        notify_achievements=bool(getattr(setting, "notify_achievements", 1)),
+        notify_wrapped=bool(getattr(setting, "notify_wrapped", 1)),
+    )
 
 
 # ==============================================================================
@@ -473,6 +499,15 @@ def create_experience(
     compania_val = payload.compania.strip() or "En Pareja"
     quien_fue_val = payload.quien_fue.strip() if compania_val == "Solo" else ""
 
+    # Snapshot unlocked achievement IDs before insert to detect newly earned medals
+    existing_for_badges = (
+        db.query(Experience)
+        .options(joinedload(Experience.category), defer(Experience.foto))
+        .filter(Experience.space_id == space_id)
+        .all()
+    )
+    prev_unlocked_ids = {b["id"] for b in compute_achievements(existing_for_badges)[0]}
+
     exp = Experience(
         id=f"exp-{uuid.uuid4().hex[:8]}",
         space_id=space_id,
@@ -500,7 +535,10 @@ def create_experience(
     db.refresh(exp)
     _invalidate_space_cache(space_id)
 
-    # Notify other subscribed devices (partner's phone) asynchronously with rich photo + deep-link
+    after_unlocked = compute_achievements([*existing_for_badges, exp])[0]
+    newly_unlocked_badges = [b for b in after_unlocked if b["id"] not in prev_unlocked_ids]
+
+    # Notify subscribed devices + persist Notification Center entries asynchronously
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
     api_base_url = f"{proto}://{host}" if host else str(request.base_url).rstrip("/")
@@ -511,6 +549,7 @@ def create_experience(
         exp.id,
         api_base_url,
         x_push_endpoint,
+        newly_unlocked_badges,
     )
 
     return _serialize_experience(exp)
@@ -730,6 +769,112 @@ def test_push_notification(
 ):
     result = send_test_push(db, space_id, target_endpoint=x_push_endpoint)
     return result
+
+
+@app.post("/api/push/cron-daily")
+def run_daily_cron_notifications(
+    request: Request,
+    x_cron_secret: Optional[str] = Header(default=None),
+    x_cookup_code: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """
+    Protected daily trigger invoked by GitHub Actions cron (100% Free).
+    Wakes Container App briefly, checks Wrapped Ready (day 1 / Dec 31) and
+    Nostalgia ("Un día como hoy" 6m/1y+ Dorus), dispatches push & logs in Notification Center.
+    """
+    expected_cron = os.getenv("CRON_SECRET", "").strip()
+    authorized = False
+    if expected_cron and x_cron_secret == expected_cron:
+        authorized = True
+    elif APP_ACCESS_CODE and (x_cookup_code == APP_ACCESS_CODE or x_cron_secret == APP_ACCESS_CODE):
+        authorized = True
+    elif not APP_ACCESS_CODE and not expected_cron:
+        authorized = True
+
+    if not authorized:
+        raise HTTPException(status_code=401, detail="No autorizado para ejecutar el cron diario.")
+
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    api_base_url = f"{proto}://{host}" if host else str(request.base_url).rstrip("/")
+
+    space_ids = [r[0] for r in db.query(SpaceSetting.space_id).distinct().all()] or ["default"]
+    results = [run_daily_push_triggers(db, sid, api_base_url) for sid in space_ids]
+    return {"ok": True, "spaces": results}
+
+
+# ==============================================================================
+# IN-APP NOTIFICATION CENTER (BELL ICON IN HEADER)
+# ==============================================================================
+
+
+@app.get("/api/notifications")
+def list_notifications(
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(NotificationEvent)
+        .filter(NotificationEvent.space_id == space_id)
+        .order_by(NotificationEvent.id.desc())
+        .limit(30)
+        .all()
+    )
+    unread_count = sum(1 for r in rows if not r.is_read)
+    return {
+        "unread_count": unread_count,
+        "items": [
+            NotificationItemOut(
+                id=r.id,
+                kind=r.kind,
+                title=r.title,
+                body=r.body,
+                experience_id=r.experience_id,
+                deep_link=r.deep_link or "/",
+                score=r.score,
+                is_read=bool(r.is_read),
+                created_at=r.created_at or "",
+            ).model_dump()
+            for r in rows
+        ],
+    }
+
+
+@app.post("/api/notifications/read-all")
+def mark_all_notifications_read(
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    db.query(NotificationEvent).filter(
+        NotificationEvent.space_id == space_id,
+        NotificationEvent.is_read == 0,
+    ).update({NotificationEvent.is_read: 1}, synchronize_session=False)
+    db.commit()
+    return {"ok": True, "unread_count": 0}
+
+
+@app.post("/api/notifications/{notif_id}/read")
+def mark_notification_read(
+    notif_id: int,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    row = (
+        db.query(NotificationEvent)
+        .filter(NotificationEvent.id == notif_id, NotificationEvent.space_id == space_id)
+        .first()
+    )
+    if row and not row.is_read:
+        row.is_read = 1
+        db.commit()
+    unread = (
+        db.query(func.count(NotificationEvent.id))
+        .filter(NotificationEvent.space_id == space_id, NotificationEvent.is_read == 0)
+        .scalar()
+        or 0
+    )
+    return {"ok": True, "unread_count": int(unread)}
 
 
 @app.put("/api/experiences/{exp_id}", response_model=ExperienceOut)

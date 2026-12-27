@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
+  Bell,
   Camera,
   Crown,
   Footprints,
@@ -11,6 +12,7 @@ import {
   Sparkles,
   Star,
   Trophy,
+  X,
 } from 'lucide-react';
 import { ApiError, api } from './api';
 import type {
@@ -20,6 +22,7 @@ import type {
   Experience,
   ExperiencePayload,
   HealthInfo,
+  NotificationItem,
   ZoneOption,
 } from './types';
 import { AnalyticsView } from './components/AnalyticsView';
@@ -27,9 +30,11 @@ import { CreationFeedback, type CreationFeedbackEvent } from './components/Creat
 import { DoruDeleteSheet } from './components/DoruDeleteSheet';
 import { DoruletLogo } from './components/DoruletLogo';
 import { ExperienceModal } from './components/ExperienceModal';
+import { NotificationCenterSheet } from './components/NotificationCenterSheet';
+import { PhotoLightbox } from './components/PhotoLightbox';
 import { PinGate } from './components/PinGate';
 import { RankingView } from './components/RankingView';
-import { SettingsView } from './components/SettingsView';
+import { SettingsView, type NotifyPrefs } from './components/SettingsView';
 import { WrappedView } from './components/WrappedView';
 import { registerDoruletServiceWorker } from './utils/push';
 import { soundEngine } from './utils/soundEngine';
@@ -190,16 +195,36 @@ export function App() {
   const [wrappedMode, setWrappedMode] = useState<'monthly' | 'annual'>('monthly');
   const [autoLaunchStory, setAutoLaunchStory] = useState(false);
 
-  // Toast & In-App Real-Time Push Banner
+  // Toast, In-App Real-Time Push Banner (swipe-up dismiss + tap to open Flip Card 3D) & Notification Center
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+  const [notifyPrefs, setNotifyPrefs] = useState<NotifyPrefs>({
+    notify_memories: true,
+    notify_achievements: true,
+    notify_wrapped: true,
+  });
+  const [notifCenterOpen, setNotifCenterOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [deepLinkLightboxExp, setDeepLinkLightboxExp] = useState<Experience | null>(null);
+  const [pendingDeepLink, setPendingDeepLink] = useState<{
+    openMemory?: string;
+    openWrapped?: 'monthly' | 'annual';
+    tab?: TabKey;
+    fromPush?: boolean;
+    kind?: string;
+  } | null>(null);
+
   const [inAppPush, setInAppPush] = useState<{
     title: string;
     body: string;
     image?: string | null;
-    kind: 'doru' | 'recuerdo';
+    kind: 'doru' | 'recuerdo' | 'achievement' | 'wrapped';
     experienceId?: string | null;
+    deepLink?: string;
     score?: number | null;
   } | null>(null);
+  const [bannerDragY, setBannerDragY] = useState(0);
+  const bannerDragStartRef = React.useRef<{ y: number; time: number } | null>(null);
   const inAppPushTimerRef = React.useRef<number | null>(null);
 
   // Apply Light/Dark mode automatically following OS preference (or user override)
@@ -258,20 +283,40 @@ export function App() {
     setExperiences(items);
   }, []);
 
+  const refreshNotifications = useCallback(async () => {
+    try {
+      const res = await api.listNotifications();
+      setNotifications(res.items || []);
+      setUnreadNotifications(res.unread_count || 0);
+    } catch {
+      // ignore notification fetch failure
+    }
+  }, []);
+
   const refreshAll = useCallback(async () => {
     try {
-      const [cats, an, zns, st, allItems] = await Promise.all([
+      const [cats, an, zns, st, allItems, notifs] = await Promise.all([
         api.listCategories(),
         api.analytics(),
         api.zones(),
         api.getSettings(),
         api.listExperiences(),
+        api.listNotifications().catch(() => null),
       ]);
       setCategories(cats);
       setAnalytics(an);
       setZones(zns);
       setCurrency(st.currency);
+      setNotifyPrefs({
+        notify_memories: st.notify_memories ?? true,
+        notify_achievements: st.notify_achievements ?? true,
+        notify_wrapped: st.notify_wrapped ?? true,
+      });
       setAllExperiences(allItems);
+      if (notifs) {
+        setNotifications(notifs.items || []);
+        setUnreadNotifications(notifs.unread_count || 0);
+      }
       await fetchExperiences();
       setLocked(false);
     } catch (err) {
@@ -283,33 +328,41 @@ export function App() {
     }
   }, [fetchExperiences]);
 
-  // Register Service Worker & handle Rich Notification Deep-Links (?highlight=<id>)
-  const focusHighlightedExperience = useCallback((expId: string) => {
-    setActiveTab('ranking');
-    setSelectedCategoryId(null);
-    setMinScore(1.0);
-    setSearchQuery('');
-    setHighlightedExpId(expId);
-
-    window.setTimeout(() => {
-      const node = document.querySelector(`[data-exp-id="${expId}"]`);
-      if (node instanceof HTMLElement) {
-        node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const parseDeepLinkUrl = useCallback((rawUrl: string) => {
+    try {
+      const parsed = new URL(rawUrl, window.location.origin);
+      const sp = parsed.searchParams;
+      const openMemory = sp.get('openMemory') || sp.get('highlight') || undefined;
+      const openWrappedRaw = sp.get('openWrapped');
+      const openWrapped: 'monthly' | 'annual' | undefined =
+        openWrappedRaw === 'annual'
+          ? 'annual'
+          : openWrappedRaw === 'monthly'
+          ? 'monthly'
+          : undefined;
+      const tabRaw = sp.get('tab');
+      const tab: TabKey | undefined =
+        tabRaw === 'analytics' || tabRaw === 'wrapped' || tabRaw === 'ranking' || tabRaw === 'settings'
+          ? tabRaw
+          : undefined;
+      const fromPush = sp.get('fromPush') === '1';
+      const kind = sp.get('kind') || undefined;
+      if (openMemory || openWrapped || tab) {
+        return { openMemory, openWrapped, tab, fromPush, kind };
       }
-    }, 380);
-
-    window.setTimeout(() => {
-      setHighlightedExpId((prev) => (prev === expId ? null : prev));
-    }, 3200);
+    } catch {
+      // ignore invalid URL
+    }
+    return null;
   }, []);
 
+  // Register Service Worker & capture Deep-Links (Cold-Start URL + Warm Service Worker postMessage)
   useEffect(() => {
     registerDoruletServiceWorker();
 
-    const params = new URLSearchParams(window.location.search);
-    const hl = params.get('highlight');
-    if (hl) {
-      focusHighlightedExperience(hl);
+    const initialLink = parseDeepLinkUrl(window.location.href);
+    if (initialLink) {
+      setPendingDeepLink(initialLink);
       window.history.replaceState({}, '', window.location.pathname);
     }
 
@@ -317,29 +370,43 @@ export function App() {
       const data = event.data;
       if (!data) return;
 
-      if (data.type === 'DORULET_OPEN_EXPERIENCE' && data.experienceId) {
-        focusHighlightedExperience(String(data.experienceId));
+      if (data.type === 'DORULET_DEEP_LINK' || data.type === 'DORULET_OPEN_EXPERIENCE') {
+        const parsed = data.url ? parseDeepLinkUrl(String(data.url)) : null;
+        if (parsed) {
+          setPendingDeepLink({ ...parsed, fromPush: true, kind: data.kind || parsed.kind });
+        } else if (data.experienceId) {
+          setPendingDeepLink({
+            openMemory: String(data.experienceId),
+            fromPush: true,
+            kind: data.kind || 'recuerdo',
+          });
+        }
         refreshAll().catch(() => {});
         return;
       }
 
       if (data.type === 'DORULET_PUSH_IN_APP' && data.payload) {
         const p = data.payload;
-        const kind: 'doru' | 'recuerdo' = p.type === 'doru' ? 'doru' : 'recuerdo';
+        const kind: 'doru' | 'recuerdo' | 'achievement' | 'wrapped' =
+          p.type === 'doru' || p.type === 'achievement' || p.type === 'wrapped'
+            ? p.type
+            : 'recuerdo';
 
         // Play Dorulet Web Audio sound in real time while the app is open!
-        if (kind === 'doru') {
+        if (kind === 'doru' || kind === 'achievement' || kind === 'wrapped') {
           soundEngine.playSaveDoru();
         } else {
           soundEngine.playSaveRecuerdo();
         }
 
+        setBannerDragY(0);
         setInAppPush({
           title: p.title || (kind === 'doru' ? '¡Nuevo Doru!' : 'Nuevo recuerdo en Dorulet'),
           body: p.body || 'Se guardó un nuevo momento en tu archivo.',
           image: p.image || null,
           kind,
           experienceId: p.experienceId || null,
+          deepLink: p.deepLink || '/',
           score: typeof p.score === 'number' ? p.score : null,
         });
 
@@ -349,7 +416,7 @@ export function App() {
         inAppPushTimerRef.current = window.setTimeout(() => {
           setInAppPush(null);
           inAppPushTimerRef.current = null;
-        }, 5600);
+        }, 6200);
 
         refreshAll().catch(() => {});
       }
@@ -358,7 +425,47 @@ export function App() {
     return () => {
       navigator.serviceWorker?.removeEventListener?.('message', onSwMessage);
     };
-  }, [focusHighlightedExperience, refreshAll]);
+  }, [parseDeepLinkUrl, refreshAll]);
+
+  // Execute queued Deep-Link cleanly ONLY once splash finished & experiences loaded (fixes cold-start race!)
+  useEffect(() => {
+    if (!pendingDeepLink || splashStage !== 'done' || locked) return;
+
+    if (pendingDeepLink.openWrapped) {
+      setWrappedMode(pendingDeepLink.openWrapped);
+      setAutoLaunchStory(true);
+      setActiveTab('wrapped');
+      if (pendingDeepLink.fromPush) soundEngine.playWrappedReveal();
+      setPendingDeepLink(null);
+      return;
+    }
+
+    if (pendingDeepLink.openMemory) {
+      const target = allExperiences.find((e) => e.id === pendingDeepLink.openMemory);
+      if (target) {
+        setActiveTab('ranking');
+        setHighlightedExpId(target.id);
+        setDeepLinkLightboxExp(target);
+        if (pendingDeepLink.fromPush) {
+          if (target.puntaje >= 9.0) soundEngine.playSaveDoru();
+          else soundEngine.playSaveRecuerdo();
+        }
+        window.setTimeout(() => {
+          setHighlightedExpId((prev) => (prev === target.id ? null : prev));
+        }, 3200);
+        setPendingDeepLink(null);
+      } else if (allExperiences.length > 0) {
+        setPendingDeepLink(null);
+      }
+      return;
+    }
+
+    if (pendingDeepLink.tab) {
+      setActiveTab(pendingDeepLink.tab);
+      if (pendingDeepLink.fromPush) soundEngine.playTap();
+      setPendingDeepLink(null);
+    }
+  }, [pendingDeepLink, splashStage, locked, allExperiences]);
 
   // Rotate warm Dorulet tips if loading takes more than 1.6s
   useEffect(() => {
@@ -479,6 +586,48 @@ export function App() {
         setHighlightedExpId((prev) => (prev === created.id ? null : prev));
       }, isDoru ? 2600 : 1800);
     }
+  };
+
+  const handleChangeNotifyPrefs = async (patch: Partial<NotifyPrefs>) => {
+    const optimistic = { ...notifyPrefs, ...patch };
+    setNotifyPrefs(optimistic);
+    try {
+      const updated = await api.updateSettings(patch);
+      setNotifyPrefs({
+        notify_memories: updated.notify_memories ?? optimistic.notify_memories,
+        notify_achievements: updated.notify_achievements ?? optimistic.notify_achievements,
+        notify_wrapped: updated.notify_wrapped ?? optimistic.notify_wrapped,
+      });
+    } catch {
+      notify('No se pudo guardar la preferencia de notificaciones.', 'error');
+    }
+  };
+
+  const handleOpenNotificationItem = (item: NotificationItem) => {
+    setNotifCenterOpen(false);
+    if (!item.is_read) {
+      api
+        .markNotificationRead(item.id)
+        .then((res) => {
+          setUnreadNotifications(res.unread_count);
+          setNotifications((prev) =>
+            prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+          );
+        })
+        .catch(() => {});
+    }
+    const parsed = parseDeepLinkUrl(item.deep_link || '/');
+    if (parsed) {
+      setPendingDeepLink({ ...parsed, fromPush: false });
+    } else if (item.experience_id) {
+      setPendingDeepLink({ openMemory: item.experience_id, fromPush: false });
+    }
+  };
+
+  const handleMarkAllNotificationsRead = () => {
+    setUnreadNotifications(0);
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    api.markAllNotificationsRead().catch(() => {});
   };
 
   const handleChangeTheme = (next: ThemePreference) => {
@@ -819,6 +968,21 @@ export function App() {
               </button>
               <button
                 type="button"
+                className="nav-item"
+                onClick={() => {
+                  soundEngine.playTap();
+                  setNotifCenterOpen(true);
+                  refreshNotifications();
+                }}
+              >
+                <Bell size={18} strokeWidth={1.75} />
+                <span>Novedades</span>
+                {unreadNotifications > 0 && (
+                  <span className="sidebar-unread-pill tabular">{unreadNotifications}</span>
+                )}
+              </button>
+              <button
+                type="button"
                 className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
                 onClick={() => setActiveTab('settings')}
               >
@@ -857,12 +1021,27 @@ export function App() {
                   </span>
                 </div>
               </div>
-              <div
-                key={headerPulseKey > 0 ? `avg-${headerPulseKey}` : 'avg-init'}
-                className={`header-avg-pill tabular ${headerPulseKey > 0 ? 'header-pill-pulse' : ''}`}
-              >
-                <Star size={13} strokeWidth={1.75} fill="currentColor" />
-                <span>{currentAvgScore.toFixed(1)}</span>
+              <div className="mobile-header-right">
+                <button
+                  type="button"
+                  className="header-bell-btn"
+                  aria-label="Centro de novedades"
+                  onClick={() => {
+                    soundEngine.playTap();
+                    setNotifCenterOpen(true);
+                    refreshNotifications();
+                  }}
+                >
+                  <Bell size={17} strokeWidth={1.85} />
+                  {unreadNotifications > 0 && <span className="header-bell-dot" />}
+                </button>
+                <div
+                  key={headerPulseKey > 0 ? `avg-${headerPulseKey}` : 'avg-init'}
+                  className={`header-avg-pill tabular ${headerPulseKey > 0 ? 'header-pill-pulse' : ''}`}
+                >
+                  <Star size={13} strokeWidth={1.75} fill="currentColor" />
+                  <span>{currentAvgScore.toFixed(1)}</span>
+                </div>
               </div>
             </header>
 
@@ -956,9 +1135,11 @@ export function App() {
                   categories={categories}
                   health={health}
                   currency={currency}
+                  notifyPrefs={notifyPrefs}
                   themePref={themePref}
                   onChangeTheme={handleChangeTheme}
                   onChangeCurrency={handleChangeCurrency}
+                  onChangeNotifyPrefs={handleChangeNotifyPrefs}
                   onRefresh={refreshAll}
                   onNotify={notify}
                   onLockedOut={() => setLocked(true)}
@@ -1105,16 +1286,67 @@ export function App() {
             </div>
           )}
 
-          {/* Real-Time In-App Push Banner (with Thumbnail + Custom Web Audio Sound) */}
+          {/* Real-Time In-App Push Banner (Tap -> Flip Card 3D / Swipe-Up to Dismiss) */}
           {inAppPush && (
             <div
-              className={`inapp-push-banner ${inAppPush.kind === 'doru' ? 'inapp-push-doru' : ''}`}
+              className={`inapp-push-banner ${
+                inAppPush.kind === 'doru' || inAppPush.kind === 'achievement'
+                  ? 'inapp-push-doru'
+                  : ''
+              }`}
+              style={
+                bannerDragY < 0
+                  ? {
+                      transition: 'none',
+                      transform: `translate3d(-50%, ${bannerDragY}px, 0)`,
+                      opacity: Math.max(0.2, 1 + bannerDragY / 110),
+                    }
+                  : undefined
+              }
               role="status"
               aria-live="polite"
+              onPointerDown={(e) => {
+                if ((e.target as HTMLElement)?.closest?.('button')) return;
+                bannerDragStartRef.current = { y: e.clientY, time: performance.now() };
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // ignore
+                }
+              }}
+              onPointerMove={(e) => {
+                if (!bannerDragStartRef.current) return;
+                const dy = e.clientY - bannerDragStartRef.current.y;
+                if (dy < 0) setBannerDragY(dy);
+              }}
+              onPointerUp={(e) => {
+                if (!bannerDragStartRef.current) return;
+                const dy = e.clientY - bannerDragStartRef.current.y;
+                bannerDragStartRef.current = null;
+                if (dy < -36) {
+                  soundEngine.playTap();
+                  setInAppPush(null);
+                  setBannerDragY(0);
+                } else {
+                  setBannerDragY(0);
+                }
+              }}
+              onPointerCancel={() => {
+                bannerDragStartRef.current = null;
+                setBannerDragY(0);
+              }}
               onClick={() => {
+                if (bannerDragY < -8) return;
                 const targetId = inAppPush.experienceId;
+                const targetLink = inAppPush.deepLink;
                 setInAppPush(null);
-                if (targetId) focusHighlightedExperience(targetId);
+                setBannerDragY(0);
+                if (targetId) {
+                  setPendingDeepLink({ openMemory: targetId, fromPush: false });
+                } else if (targetLink) {
+                  const parsed = parseDeepLinkUrl(targetLink);
+                  if (parsed) setPendingDeepLink({ ...parsed, fromPush: false });
+                }
               }}
             >
               <div className="inapp-push-icon">
@@ -1136,8 +1368,41 @@ export function App() {
                   className="inapp-push-thumb"
                 />
               )}
+              <button
+                type="button"
+                className="inapp-push-close"
+                aria-label="Descartar aviso"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  soundEngine.playTap();
+                  setInAppPush(null);
+                }}
+              >
+                <X size={13} strokeWidth={2.2} />
+              </button>
             </div>
           )}
+
+          {/* Global 3D Flip Card opened directly from Push Notifications / Notification Center */}
+          <PhotoLightbox
+            experience={deepLinkLightboxExp}
+            allExperiences={allExperiences.filter((e) => !hiddenDeletedIds[e.id])}
+            onEdit={(exp) => {
+              setDeepLinkLightboxExp(null);
+              openExperienceModal(exp);
+            }}
+            onClose={() => setDeepLinkLightboxExp(null)}
+          />
+
+          {/* In-App Notification Center Bottom Sheet (Header Bell) */}
+          <NotificationCenterSheet
+            isOpen={notifCenterOpen}
+            items={notifications}
+            unreadCount={unreadNotifications}
+            onClose={() => setNotifCenterOpen(false)}
+            onMarkAllRead={handleMarkAllNotificationsRead}
+            onSelectItem={handleOpenNotificationItem}
+          />
 
           {/* Differentiated Creation Feedback: Nuevo Recuerdo (<9.0) vs Nuevo Doru (9.0-10.0) */}
           <CreationFeedback

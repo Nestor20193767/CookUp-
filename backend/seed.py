@@ -132,6 +132,13 @@ def run_schema_migrations(engine: Engine) -> None:
             else:
                 alter_statements.append("ALTER TABLE space_settings ADD COLUMN vapid_private_key TEXT NOT NULL DEFAULT ''")
 
+        for pref_col in ("notify_memories", "notify_achievements", "notify_wrapped"):
+            if pref_col not in settings_cols:
+                if is_mssql:
+                    alter_statements.append(f"ALTER TABLE space_settings ADD {pref_col} INT NOT NULL DEFAULT 1")
+                else:
+                    alter_statements.append(f"ALTER TABLE space_settings ADD COLUMN {pref_col} INTEGER NOT NULL DEFAULT 1")
+
     if alter_statements:
         with engine.begin() as conn:
             for stmt in alter_statements:

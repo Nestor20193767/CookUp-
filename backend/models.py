@@ -22,7 +22,30 @@ class SpaceSetting(Base):
     currency = Column(Unicode(8), nullable=False, default="PEN")  # 'PEN' (S/) or 'USD' ($)
     vapid_public_key = Column(Unicode(255), nullable=False, default="")
     vapid_private_key = Column(UnicodeText, nullable=False, default="")
+    notify_memories = Column(Integer, nullable=False, default=1)
+    notify_achievements = Column(Integer, nullable=False, default=1)
+    notify_wrapped = Column(Integer, nullable=False, default=1)
     updated_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+
+class NotificationEvent(Base):
+    __tablename__ = "notification_events"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    space_id = Column(Unicode(64), nullable=False, default="default", index=True)
+    kind = Column(Unicode(32), nullable=False, default="recuerdo")  # doru | recuerdo | achievement | wrapped | nostalgia
+    title = Column(Unicode(180), nullable=False)
+    body = Column(Unicode(400), nullable=False, default="")
+    experience_id = Column(Unicode(32), nullable=True)
+    deep_link = Column(Unicode(180), nullable=False, default="/")
+    score = Column(Float, nullable=True)
+    is_read = Column(Integer, nullable=False, default=0)
+    dedup_key = Column(Unicode(120), nullable=False, default="")
+    created_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+    __table_args__ = (
+        Index("ix_notif_space_created", "space_id", "created_at"),
+    )
 
 
 class PushSubscription(Base):
