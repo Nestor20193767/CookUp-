@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { toBlob } from 'html-to-image';
 import {
   Award,
   Calendar,
@@ -12,24 +13,30 @@ import {
   Layers,
   MapPin,
   Maximize2,
+  Medal,
   Pause,
   Play,
   Repeat,
   RotateCw,
+  Share2,
   Sparkles,
   Star,
   Tag,
   Trophy,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { api } from '../api';
 import type { Experience, RecapData } from '../types';
 import { getCoverPhoto, parsePhotos } from '../utils/photos';
+import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
 import { PhotoLightbox } from './PhotoLightbox';
+import { WrappedShareSheet } from './WrappedShareSheet';
 
-function useCountUp(target: number, durationMs = 750, decimals = 0): string {
+function useCountUp(target: number, durationMs = 750, decimals = 0, resetKey?: string | number): string {
   const [val, setVal] = useState(0);
 
   useEffect(() => {
@@ -45,10 +52,47 @@ function useCountUp(target: number, durationMs = 750, decimals = 0): string {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [target, durationMs]);
+  }, [target, durationMs, resetKey]);
 
   return val.toFixed(decimals);
 }
+
+const StoryCountUp: React.FC<{
+  target: number;
+  decimals?: number;
+  suffix?: string;
+  durationMs?: number;
+  className?: string;
+}> = ({ target, decimals = 0, suffix = '', durationMs = 700, className = '' }) => {
+  const formatted = useCountUp(target, durationMs, decimals);
+  return (
+    <span className={`tabular ${className}`}>
+      {formatted}
+      {suffix}
+    </span>
+  );
+};
+
+type StorySlideKind =
+  | 'contrast'
+  | 'exigencia'
+  | 'rhythm'
+  | 'photos'
+  | 'medals'
+  | 'podium'
+  | 'climax'
+  | 'poster';
+
+const MICRO_STARS = [
+  { top: '14%', left: '12%', size: 8, delay: '0s', dur: '4.2s' },
+  { top: '20%', right: '14%', size: 10, delay: '0.6s', dur: '5.1s' },
+  { top: '38%', left: '8%', size: 6, delay: '1.2s', dur: '4.6s' },
+  { top: '44%', right: '10%', size: 7, delay: '0.3s', dur: '5.5s' },
+  { top: '68%', left: '14%', size: 9, delay: '0.9s', dur: '4.8s' },
+  { top: '74%', right: '15%', size: 7, delay: '1.5s', dur: '5.2s' },
+  { top: '28%', left: '24%', size: 6, delay: '0.5s', dur: '4.9s' },
+  { top: '62%', right: '22%', size: 8, delay: '1.1s', dur: '4.4s' },
+];
 
 const MONTH_NAMES: Record<string, string> = {
   '01': 'Enero',
@@ -102,11 +146,22 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   const [trophyGroup, setTrophyGroup] = useState<string>('Todos');
   const [showLocked, setShowLocked] = useState(true);
 
-  // Lightbox & Full-Screen Story Player
+  // Lightbox & Full-Screen 8-Slide Story Player + PNG Share
   const [lightboxState, setLightboxState] = useState<{ exp: Experience; photoIdx: number } | null>(null);
   const [storyOpen, setStoryOpen] = useState(false);
   const [storySlide, setStorySlide] = useState(0);
+  const [storyDir, setStoryDir] = useState<'next' | 'prev'>('next');
   const [storyPaused, setStoryPaused] = useState(false);
+  const [storyMuted, setStoryMuted] = useState<boolean>(() => !soundEngine.isEnabled());
+  const [exportingTarget, setExportingTarget] = useState<'none' | 'story' | 'hero'>('none');
+  const [shareSheet, setShareSheet] = useState<{
+    previewUrl: string;
+    fileName: string;
+    text: string;
+  } | null>(null);
+
+  const storyShellRef = useRef<HTMLDivElement | null>(null);
+  const heroCardRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setMode(initialMode);
@@ -161,37 +216,180 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
     return cards;
   }, [recap]);
 
-  // Narrative Story Slides:
-  // 0: Contrast (total recuerdos vs Dorus)
-  // 1: Exigencia Index
-  // 2 (optional if photos): Polaroid Fan
-  // 3: Logros Desbloqueados
-  // Last (Climax!): Tu Doru #1 del periodo
-  const storySlides = useMemo(() => {
-    if (!recap || recap.total === 0) return [] as Array<'contrast' | 'exigencia' | 'photos' | 'medals' | 'climax'>;
-    const seq: Array<'contrast' | 'exigencia' | 'photos' | 'medals' | 'climax'> = [
-      'contrast',
-      'exigencia',
-    ];
+  // Full 8-Slide Narrative Arc (automatically skips slides without enough data):
+  // 1. contrast   — Resumen del Mes
+  // 2. exigencia  — Índice de Exigencia
+  // 3. rhythm     — Tu Ritmo del Mes (Top 3 categorías + anillo Volverían + inversión)
+  // 4. photos     — Cartas de Recuerdos (Abanico) [if photos > 0]
+  // 5. medals     — Vitrina de Logros
+  // 6. podium     — El Podio del Mes (Top 3) [if top_items >= 3]
+  // 7. climax     — Tu Doru / Recuerdo #1
+  // 8. poster     — Tarjeta Resumen Compartible 9:16
+  const storySlides = useMemo<StorySlideKind[]>(() => {
+    if (!recap || recap.total === 0) return [];
+    const seq: StorySlideKind[] = ['contrast', 'exigencia', 'rhythm'];
     if (photos.length > 0) seq.push('photos');
     seq.push('medals');
+    if ((recap.top_items?.length ?? 0) >= 3) seq.push('podium');
     seq.push('climax');
+    seq.push('poster');
     return seq;
   }, [recap, photos.length]);
 
   const totalSlides = storySlides.length;
 
+  const goStorySlide = (nextIdx: number) => {
+    if (nextIdx === storySlide) return;
+    setStoryDir(nextIdx > storySlide ? 'next' : 'prev');
+    setStorySlide(nextIdx);
+    if (!storyMuted) {
+      soundEngine.playStorySlide();
+    }
+  };
+
+  // Auto-advance timer
   useEffect(() => {
-    if (!storyOpen || storyPaused || totalSlides === 0) return;
+    if (!storyOpen || storyPaused || exportingTarget !== 'none' || totalSlides === 0) return;
+    const isPoster = storySlides[storySlide] === 'poster';
+    const slideDuration = isPoster ? 9000 : 6600;
     const timer = window.setTimeout(() => {
       if (storySlide < totalSlides - 1) {
+        setStoryDir('next');
         setStorySlide((s) => s + 1);
+        if (!storyMuted) soundEngine.playStorySlide();
       } else {
         setStoryOpen(false);
       }
-    }, 6200);
+    }, slideDuration);
     return () => window.clearTimeout(timer);
-  }, [storyOpen, storyPaused, storySlide, totalSlides]);
+  }, [storyOpen, storyPaused, exportingTarget, storySlide, totalSlides, storySlides, storyMuted]);
+
+  // Ambient Pad Lifecycle (warm Cmaj7 low-pass pad while Story is playing & unmuted)
+  useEffect(() => {
+    if (storyOpen && !storyPaused && !storyMuted && exportingTarget === 'none') {
+      soundEngine.startWrappedAmbience();
+    } else {
+      soundEngine.stopWrappedAmbience();
+    }
+    return () => {
+      soundEngine.stopWrappedAmbience();
+    };
+  }, [storyOpen, storyPaused, storyMuted, exportingTarget]);
+
+  // Per-Slide Choreographed Web Audio Effects
+  useEffect(() => {
+    if (!storyOpen || storyMuted || !recap) return;
+    const kind = storySlides[storySlide];
+    const timers: number[] = [];
+
+    if (kind === 'contrast') {
+      [110, 230, 350, 470, 590].forEach((ms) => {
+        timers.push(window.setTimeout(() => soundEngine.playCountTick(), ms));
+      });
+    } else if (kind === 'exigencia') {
+      [120, 260, 400, 520].forEach((ms) => {
+        timers.push(window.setTimeout(() => soundEngine.playCountTick(), ms));
+      });
+      timers.push(window.setTimeout(() => soundEngine.playWrappedReveal(), 620));
+    } else if (kind === 'rhythm') {
+      [200, 360, 520].forEach((ms, i) => {
+        timers.push(window.setTimeout(() => soundEngine.playBadgePop(i), ms));
+      });
+    } else if (kind === 'photos') {
+      timers.push(window.setTimeout(() => soundEngine.playCardFan(), 200));
+    } else if (kind === 'medals') {
+      const count = Math.min(4, (recap.badges?.length || recap.locked_badges?.length || 3));
+      for (let i = 0; i < count; i += 1) {
+        timers.push(window.setTimeout(() => soundEngine.playBadgePop(i), 200 + i * 140));
+      }
+    } else if (kind === 'podium') {
+      timers.push(window.setTimeout(() => soundEngine.playBadgePop(0), 300));
+      timers.push(window.setTimeout(() => soundEngine.playBadgePop(2), 650));
+      timers.push(window.setTimeout(() => soundEngine.playBadgePop(4), 1000));
+    } else if (kind === 'climax') {
+      const top = recap.doru_of_period ?? recap.top_items?.[0];
+      timers.push(
+        window.setTimeout(() => {
+          if (top && top.puntaje >= 9.0) {
+            soundEngine.playSaveDoru();
+          } else {
+            soundEngine.playWrappedReveal();
+          }
+        }, 160)
+      );
+    } else if (kind === 'poster') {
+      timers.push(window.setTimeout(() => soundEngine.playWrappedReveal(), 240));
+    }
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [storyOpen, storySlide, storySlides, storyMuted, recap]);
+
+  // Revoke object URL when share sheet closes
+  const closeShareSheet = () => {
+    if (shareSheet?.previewUrl) {
+      URL.revokeObjectURL(shareSheet.previewUrl);
+    }
+    setShareSheet(null);
+  };
+
+  // Capture Story Slide or Hero Summary Card as Crisp PNG (9:16 for Story) & Native Share / Fallback
+  const handleShareCapture = async (target: 'story' | 'hero') => {
+    const node = target === 'story' ? storyShellRef.current : heroCardRef.current;
+    if (!node || exportingTarget !== 'none') return;
+
+    soundEngine.playTap();
+    if (target === 'story') {
+      setStoryPaused(true);
+    }
+    setExportingTarget(target);
+
+    try {
+      // Wait 2 frames so .exporting-slide hides UI buttons & shows the clean Dorulet signature
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const blob = await toBlob(node, {
+        pixelRatio: 2,
+        cacheBust: true,
+        backgroundColor: '#0E1320',
+      });
+
+      if (!blob) throw new Error('No se pudo generar la imagen.');
+
+      const safePeriod = (recap?.selected_period || 'wrapped').replace(/[^a-zA-Z0-9-_]/g, '');
+      const fileName = `Dorulet_Wrapped_${safePeriod}.png`;
+      const shareText = `Así estuvo mi ${mode === 'monthly' ? 'mes' : 'año'} en Dorulet (${periodTitle})`;
+      const pngFile = new File([blob], fileName, { type: 'image/png' });
+
+      const nav = navigator as Navigator & {
+        canShare?: (data?: ShareData) => boolean;
+      };
+
+      if (typeof nav.share === 'function' && nav.canShare?.({ files: [pngFile] })) {
+        try {
+          await nav.share({
+            files: [pngFile],
+            title: `Mi Dorulet Wrapped • ${periodTitle}`,
+            text: shareText,
+          });
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            return;
+          }
+          // Fall through to download/social sheet if native share rejected files
+        }
+      }
+
+      const previewUrl = URL.createObjectURL(blob);
+      setShareSheet({ previewUrl, fileName, text: shareText });
+    } catch {
+      // ignore silently if browser blocked canvas export
+    } finally {
+      setExportingTarget('none');
+    }
+  };
 
   const handleModeSwitch = (nextMode: 'monthly' | 'annual') => {
     setMode(nextMode);
@@ -257,8 +455,11 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
   const periodTitle = formatPeriodLabel(mode, recap?.selected_period ?? null);
   const doruOfPeriod = recap?.doru_of_period ?? recap?.top_items?.[0] ?? null;
+  const isTopADoru = Boolean(doruOfPeriod && doruOfPeriod.puntaje >= 9.0);
   const doruItems = recap?.doru_items ?? [];
   const paraRepetir = recap?.para_repetir ?? [];
+  const topCategories = recap?.top_categories ?? [];
+  const wouldReturnPct = recap?.would_return_pct ?? 0;
 
   const unlockedBadges = recap?.badges ?? [];
   const lockedBadges = recap?.locked_badges ?? [];
@@ -409,8 +610,11 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
         <>
           {/* 1. Narrative Contrast Hero + Exigencia Index */}
           <section
+            ref={heroCardRef}
             key={`${mode}-${recap.selected_period}`}
-            className={`wrapped-hero ${mode === 'annual' ? 'wrapped-annual' : ''}`}
+            className={`wrapped-hero ${mode === 'annual' ? 'wrapped-annual' : ''} ${
+              exportingTarget === 'hero' ? 'exporting-hero' : ''
+            }`}
           >
             <div className="wrapped-orb wrapped-orb-1" aria-hidden="true" />
             <div className="wrapped-orb wrapped-orb-2" aria-hidden="true" />
@@ -423,18 +627,35 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                 </span>
               </div>
 
-              <button
-                type="button"
-                className="story-launch-btn"
-                onClick={() => {
-                  setStorySlide(0);
-                  setStoryPaused(false);
-                  setStoryOpen(true);
-                }}
-              >
-                <Play size={14} strokeWidth={1.75} fill="currentColor" />
-                <span>Modo Story</span>
-              </button>
+              <div className="wrapped-hero-actions">
+                <button
+                  type="button"
+                  className="story-launch-btn"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playTap();
+                    setStoryDir('next');
+                    setStorySlide(0);
+                    setStoryPaused(false);
+                    setStoryMuted(!soundEngine.isEnabled());
+                    setStoryOpen(true);
+                  }}
+                >
+                  <Play size={14} strokeWidth={1.75} fill="currentColor" />
+                  <span>Modo Story</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="wrapped-share-pill"
+                  disabled={exportingTarget !== 'none'}
+                  onClick={() => handleShareCapture('hero')}
+                  aria-label="Compartir resumen Wrapped"
+                >
+                  <Share2 size={14} strokeWidth={1.75} />
+                  <span>{exportingTarget === 'hero' ? 'Preparando...' : 'Compartir'}</span>
+                </button>
+              </div>
             </div>
 
             <div className="wrapped-big-stat tabular">
@@ -1048,11 +1269,15 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
         onClose={() => setLightboxState(null)}
       />
 
-      {/* Fullscreen Interactive Story Mode (Arco Narrativo: Contraste -> Exigencia -> Fotos -> Logros -> Doru #1) */}
+      {/* Fullscreen Interactive 8-Slide Story Mode (Aurora + Count-Up + Audio + 9:16 Share) */}
       {storyOpen && recap && recap.total > 0 && (
         <div className="story-overlay" role="dialog" aria-modal="true">
-          <div className="story-shell">
-            <div className="story-bars">
+          <div
+            ref={storyShellRef}
+            className={`story-shell ${exportingTarget === 'story' ? 'exporting-slide' : ''}`}
+          >
+            {/* Top Progress Bars (hidden cleanly during PNG capture) */}
+            <div className="story-bars story-ui-chrome">
               {storySlides.map((_, idx) => (
                 <div key={idx} className="story-bar-track">
                   <div
@@ -1060,7 +1285,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                       idx < storySlide
                         ? 'done'
                         : idx === storySlide
-                        ? storyPaused
+                        ? storyPaused || exportingTarget !== 'none'
                           ? 'active paused'
                           : 'active'
                         : ''
@@ -1070,23 +1295,50 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
               ))}
             </div>
 
+            {/* Header: Brand Tag + Audio Mute / Pause / Close */}
             <div className="story-header">
               <span className="story-tag">
                 <DoruletLogo size={18} mode="static" /> Dorulet Wrapped • {periodTitle}
               </span>
-              <div className="story-header-btns">
+              <div className="story-header-btns story-ui-chrome">
+                <button
+                  type="button"
+                  className="story-icon-btn"
+                  onClick={() => {
+                    const nextMuted = !storyMuted;
+                    setStoryMuted(nextMuted);
+                    if (!nextMuted) {
+                      soundEngine.unlock();
+                      soundEngine.playTap();
+                    }
+                  }}
+                  aria-label={storyMuted ? 'Activar audio' : 'Silenciar audio'}
+                >
+                  {storyMuted ? (
+                    <VolumeX size={16} strokeWidth={1.75} />
+                  ) : (
+                    <Volume2 size={16} strokeWidth={1.75} />
+                  )}
+                </button>
                 <button
                   type="button"
                   className="story-icon-btn"
                   onClick={() => setStoryPaused((p) => !p)}
                   aria-label={storyPaused ? 'Reanudar' : 'Pausar'}
                 >
-                  {storyPaused ? <Play size={16} strokeWidth={1.75} /> : <Pause size={16} strokeWidth={1.75} />}
+                  {storyPaused ? (
+                    <Play size={16} strokeWidth={1.75} />
+                  ) : (
+                    <Pause size={16} strokeWidth={1.75} />
+                  )}
                 </button>
                 <button
                   type="button"
                   className="story-icon-btn"
-                  onClick={() => setStoryOpen(false)}
+                  onClick={() => {
+                    soundEngine.stopWrappedAmbience();
+                    setStoryOpen(false);
+                  }}
                   aria-label="Cerrar Story"
                 >
                   <X size={18} strokeWidth={1.75} />
@@ -1094,45 +1346,95 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
               </div>
             </div>
 
+            {/* Left / Right Tap Navigation Zones */}
             <button
               type="button"
-              className="story-tap-left"
+              className="story-tap-left story-ui-chrome"
               aria-label="Slide anterior"
-              onClick={() => setStorySlide((s) => Math.max(0, s - 1))}
+              onClick={() => goStorySlide(Math.max(0, storySlide - 1))}
             />
             <button
               type="button"
-              className="story-tap-right"
+              className="story-tap-right story-ui-chrome"
               aria-label="Siguiente slide"
               onClick={() => {
-                if (storySlide < totalSlides - 1) setStorySlide((s) => s + 1);
-                else setStoryOpen(false);
+                if (storySlide < totalSlides - 1) goStorySlide(storySlide + 1);
+                else {
+                  soundEngine.stopWrappedAmbience();
+                  setStoryOpen(false);
+                }
               }}
             />
 
-            <div key={storySlide} className={`story-slide story-bg-${storySlide % 4}`}>
-              {/* Slide 1: El Contraste */}
+            <div
+              key={`${storySlide}-${activeSlideKind}`}
+              className={`story-slide story-bg-${storySlide % 5} ${
+                storyDir === 'next' ? 'story-enter-next' : 'story-enter-prev'
+              }`}
+            >
+              {/* Live Aurora Background Orbs (GPU CSS only) */}
+              <div className="story-aurora" aria-hidden="true">
+                <span className="aurora-orb aurora-gold" />
+                <span className="aurora-orb aurora-coral" />
+                <span className="aurora-orb aurora-indigo" />
+              </div>
+
+              {/* Subtle floating micro-stars on highlight slides */}
+              {(activeSlideKind === 'climax' ||
+                activeSlideKind === 'poster' ||
+                activeSlideKind === 'contrast') && (
+                <div className="story-micro-stars" aria-hidden="true">
+                  {MICRO_STARS.map((st, idx) => (
+                    <span
+                      key={idx}
+                      className="story-micro-star"
+                      style={
+                        {
+                          top: st.top,
+                          left: st.left,
+                          right: st.right,
+                          width: `${st.size}px`,
+                          height: `${st.size}px`,
+                          animationDelay: st.delay,
+                          animationDuration: st.dur,
+                        } as React.CSSProperties
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Slide 1: Resumen del Mes (Count-Up + Rotating Star) */}
               {activeSlideKind === 'contrast' && (
                 <div className="story-center">
-                  <span className="story-kicker">
+                  <span className="story-kicker story-stagger-1">
                     {mode === 'monthly' ? 'RESUMEN DEL MES' : `BALANCE DE ${periodTitle}`}
                   </span>
-                  <div className="story-contrast-statement">
+                  <div className="story-contrast-statement story-stagger-2">
                     En <strong>{periodTitle}</strong> guardaron{' '}
-                    <span className="story-accent-num tabular">{recap.total}</span>{' '}
+                    <span className="story-accent-num">
+                      <StoryCountUp target={recap.total} />
+                    </span>{' '}
                     {recap.total === 1 ? 'recuerdo' : 'recuerdos'}…
                   </div>
-                  <div className="story-doru-reveal">
-                    <DoruletLogo size={52} mode="loading" />
-                    <div className="story-hero-number tabular">{recap.dorus_count}</div>
+                  <div className="story-doru-reveal story-stagger-3">
+                    <span className="story-star-entry">
+                      <DoruletLogo size={54} mode="loading" />
+                    </span>
+                    <div className="story-hero-number">
+                      <StoryCountUp target={recap.dorus_count} />
+                    </div>
                   </div>
-                  <h2>
+                  <h2 className="story-stagger-4">
                     {recap.dorus_count === 1
                       ? 'se convirtió en Doru'
                       : 'se convirtieron en Dorus'}
                   </h2>
-                  <p className="story-desc tabular">
-                    Promedio general: <strong>{recap.avg_score.toFixed(2)} / 10</strong>
+                  <p className="story-desc story-stagger-5">
+                    Promedio general:{' '}
+                    <strong>
+                      <StoryCountUp target={recap.avg_score} decimals={2} /> / 10
+                    </strong>
                   </p>
                 </div>
               )}
@@ -1140,23 +1442,103 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
               {/* Slide 2: Índice de Exigencia */}
               {activeSlideKind === 'exigencia' && (
                 <div className="story-center">
-                  <span className="story-kicker">ÍNDICE DE EXIGENCIA</span>
-                  <div className="story-hero-number tabular">{recap.exigencia.ratio_pct}%</div>
-                  <h2>{recap.exigencia.label}</h2>
-                  <p className="story-desc">{recap.exigencia.description}</p>
+                  <span className="story-kicker story-stagger-1">ÍNDICE DE EXIGENCIA</span>
+                  <div className="story-hero-number story-pop-bounce story-stagger-2">
+                    <StoryCountUp target={recap.exigencia.ratio_pct} suffix="%" />
+                  </div>
+                  <h2 className="story-stagger-3">{recap.exigencia.label}</h2>
+                  <p className="story-desc story-stagger-4">{recap.exigencia.description}</p>
                   <div className="story-mini-chips">
-                    {recap.top_reason && <span>Ocasión estrella: {recap.top_reason}</span>}
-                    {recap.top_zone && <span>Zona favorita: {recap.top_zone}</span>}
+                    {recap.top_reason && (
+                      <span className="story-stagger-4">Ocasión estrella: {recap.top_reason}</span>
+                    )}
+                    {recap.top_zone && (
+                      <span className="story-stagger-5">Zona favorita: {recap.top_zone}</span>
+                    )}
                   </div>
                 </div>
               )}
 
-              {/* Slide 3: Constelación en Fotos */}
+              {/* Slide 3 [NUEVA]: Tu Ritmo del Mes (Categorías + Anillo Volverían + Inversión) */}
+              {activeSlideKind === 'rhythm' && (
+                <div className="story-center">
+                  <span className="story-kicker story-stagger-1">TU RITMO DEL PERIODO</span>
+                  <h2 className="story-stagger-2">Cómo vivieron {periodTitle.toLowerCase()}</h2>
+
+                  {topCategories.length > 0 && (
+                    <div className="story-rhythm-bars story-stagger-3">
+                      {topCategories.map((cat, i) => (
+                        <div key={cat.name} className="story-bar-row">
+                          <div className="story-bar-meta">
+                            <span>
+                              <AppIcon name={cat.icon} size={13} /> {cat.name}
+                            </span>
+                            <strong className="tabular">
+                              {cat.count} ({cat.pct}%)
+                            </strong>
+                          </div>
+                          <div className="story-hbar-track">
+                            <div
+                              className="story-hbar-fill"
+                              style={
+                                {
+                                  '--bar-w': `${Math.max(12, cat.pct)}%`,
+                                  animationDelay: `${220 + i * 140}ms`,
+                                } as React.CSSProperties
+                              }
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="story-rhythm-bottom story-stagger-4">
+                    {/* Animated SVG Progress Ring for Volverían % */}
+                    <div className="story-return-ring-box">
+                      <svg className="story-ring-svg" viewBox="0 0 84 84">
+                        <circle className="story-ring-bg" cx="42" cy="42" r="34" />
+                        <circle
+                          className="story-ring-fg"
+                          cx="42"
+                          cy="42"
+                          r="34"
+                          style={
+                            {
+                              '--ring-offset': `${213.6 - (213.6 * wouldReturnPct) / 100}`,
+                            } as React.CSSProperties
+                          }
+                        />
+                      </svg>
+                      <div className="story-ring-label">
+                        <strong className="tabular">
+                          <StoryCountUp target={wouldReturnPct} suffix="%" />
+                        </strong>
+                        <span>Volverían</span>
+                      </div>
+                    </div>
+
+                    {spentSummary.length > 0 && (
+                      <div className="story-budget-pill">
+                        <Coins size={16} strokeWidth={1.75} className="accent-icon" />
+                        <div>
+                          <small>Invertido en recuerdos</small>
+                          <strong className="tabular">{spentSummary.join(' · ')}</strong>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Slide 4: Cartas de Recuerdos (Abanico animado desde el centro) */}
               {activeSlideKind === 'photos' && (
                 <div className="story-center">
-                  <span className="story-kicker">CARTAS DE RECUERDOS</span>
-                  <h2 className="tabular">{photos.length} momentos capturados</h2>
-                  <div className="story-polaroid-fan">
+                  <span className="story-kicker story-stagger-1">CARTAS DE RECUERDOS</span>
+                  <h2 className="tabular story-stagger-2">
+                    {photos.length} {photos.length === 1 ? 'momento capturado' : 'momentos capturados'}
+                  </h2>
+                  <div className="story-polaroid-fan story-fan-animate">
                     {photos.slice(0, 3).map((card, i) => (
                       <div key={card.key} className={`story-fan-card fan-${i}`}>
                         <img src={card.src} alt={card.exp.nombre} />
@@ -1164,23 +1546,26 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                       </div>
                     ))}
                   </div>
-                  <p className="story-desc">
+                  <p className="story-desc story-stagger-4">
                     Donde viven los recuerdos que querrás repetir.
                   </p>
                 </div>
               )}
 
-              {/* Slide 4: Logros Desbloqueados */}
+              {/* Slide 5: Vitrina de Logros */}
               {activeSlideKind === 'medals' && (
                 <div className="story-center">
-                  <span className="story-kicker">LOGROS DESBLOQUEADOS</span>
-                  <h2>Su vitrina de {periodTitle}</h2>
+                  <span className="story-kicker story-stagger-1">LOGROS DESBLOQUEADOS</span>
+                  <h2 className="story-stagger-2">Su vitrina de {periodTitle}</h2>
                   <div className="story-medals">
-                    {(unlockedBadges.length > 0 ? unlockedBadges.slice(0, 4) : lockedBadges.slice(0, 3)).map((b, i) => (
+                    {(unlockedBadges.length > 0
+                      ? unlockedBadges.slice(0, 4)
+                      : lockedBadges.slice(0, 3)
+                    ).map((b, i) => (
                       <div
                         key={b.id}
-                        className="story-medal-pill stagger-in"
-                        style={{ '--stagger-i': i } as React.CSSProperties}
+                        className="story-medal-pill story-medal-rise"
+                        style={{ animationDelay: `${180 + i * 140}ms` }}
                       >
                         <span className="story-medal-icon" style={{ color: b.color }}>
                           <AppIcon name={b.icon} size={20} />
@@ -1195,35 +1580,199 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                 </div>
               )}
 
-              {/* Slide 5 (EL GRAN CIERRE): Tu Doru #1 del Periodo */}
+              {/* Slide 6 [NUEVA]: El Podio del Mes (Top 3 escalonado #3 -> #2 -> #1) */}
+              {activeSlideKind === 'podium' && (
+                <div className="story-center">
+                  <span className="story-kicker story-stagger-1">EL PODIO DE {periodTitle.toUpperCase()}</span>
+                  <h2 className="story-stagger-2">Sus 3 mejores momentos</h2>
+                  <div className="story-podium-list">
+                    {[2, 1, 0].map((rankIdx, step) => {
+                      const item = recap.top_items[rankIdx];
+                      if (!item) return null;
+                      const thumb = getCoverPhoto(item.foto);
+                      const delayMs = step === 0 ? 280 : step === 1 ? 640 : 1000;
+                      return (
+                        <div
+                          key={item.id}
+                          className={`story-podium-row ${rankIdx === 0 ? 'story-podium-first' : ''}`}
+                          style={{ animationDelay: `${delayMs}ms` }}
+                        >
+                          <div className={`story-podium-rank rank-${rankIdx + 1}`}>
+                            {rankIdx === 0 ? <Crown size={18} strokeWidth={2} /> : <Medal size={16} strokeWidth={1.75} />}
+                            <span className="tabular">#{rankIdx + 1}</span>
+                          </div>
+                          {thumb && (
+                            <img src={thumb} alt={item.nombre} className="story-podium-thumb" />
+                          )}
+                          <div className="story-podium-info">
+                            <strong>{item.nombre}</strong>
+                            <span>{item.categoria}</span>
+                          </div>
+                          <span className="story-podium-score tabular">
+                            <Star size={12} strokeWidth={1.75} fill="currentColor" /> {item.puntaje.toFixed(1)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Slide 7: Tu Doru #1 o Tu Recuerdo #1 (100% coherente con >= 9.0) */}
               {activeSlideKind === 'climax' && doruOfPeriod && (
                 <div className="story-center">
-                  <DoruletLogo size={54} mode="loading" />
-                  <span className="story-kicker">
-                    TU DORU #1 DE {periodTitle.toUpperCase()}
+                  <span className="story-star-entry">
+                    <DoruletLogo size={54} mode="loading" />
                   </span>
+                  <span className="story-kicker story-stagger-1">
+                    {isTopADoru
+                      ? `TU DORU #1 DE ${periodTitle.toUpperCase()}`
+                      : `TU RECUERDO #1 DE ${periodTitle.toUpperCase()}`}
+                  </span>
+                  {!isTopADoru && (
+                    <span className="story-near-doru-pill story-stagger-2">
+                      A un paso de ser Doru (9.0+)
+                    </span>
+                  )}
                   {getCoverPhoto(doruOfPeriod.foto) && (
-                    <div className="story-king-photo">
+                    <div
+                      className={`story-king-photo story-king-zoom ${
+                        isTopADoru ? 'story-king-doru-border' : ''
+                      }`}
+                    >
                       <img src={getCoverPhoto(doruOfPeriod.foto)} alt={doruOfPeriod.nombre} />
+                      <span className="story-king-sheen" aria-hidden="true" />
                     </div>
                   )}
-                  <div className="story-king-score tabular">
-                    <Star size={15} strokeWidth={1.75} fill="currentColor" /> {doruOfPeriod.puntaje.toFixed(1)} / 10
+                  <div className="story-king-score tabular story-stagger-3">
+                    <Star size={15} strokeWidth={1.75} fill="currentColor" />{' '}
+                    {doruOfPeriod.puntaje.toFixed(1)} / 10
                   </div>
-                  <h2>{doruOfPeriod.nombre}</h2>
-                  <p className="story-desc tabular">
+                  <h2 className="story-stagger-4">{doruOfPeriod.nombre}</h2>
+                  <p className="story-desc tabular story-stagger-4">
                     {doruOfPeriod.categoria} • {doruOfPeriod.fecha}
                     {doruOfPeriod.direccion ? ` • ${doruOfPeriod.direccion}` : ''}
                   </p>
                   {doruOfPeriod.comentarios && (
-                    <blockquote className="story-quote">“{doruOfPeriod.comentarios}”</blockquote>
+                    <blockquote className="story-quote story-stagger-5">
+                      “{doruOfPeriod.comentarios}”
+                    </blockquote>
                   )}
                 </div>
               )}
+
+              {/* Slide 8 [NUEVA]: Tarjeta Resumen Compartible 9:16 */}
+              {activeSlideKind === 'poster' && (
+                <div className="story-center story-poster-layout">
+                  <div className="story-poster-card">
+                    <div className="story-poster-head">
+                      <DoruletLogo size={26} mode="static" />
+                      <span>
+                        DORULET WRAPPED • {periodTitle.toUpperCase()}
+                      </span>
+                    </div>
+
+                    {doruOfPeriod && getCoverPhoto(doruOfPeriod.foto) && (
+                      <div className="story-poster-photo">
+                        <img src={getCoverPhoto(doruOfPeriod.foto)} alt={doruOfPeriod.nombre} />
+                        <span className="story-poster-top-tag tabular">
+                          <Crown size={12} strokeWidth={2} /> #1 · {doruOfPeriod.nombre} ({doruOfPeriod.puntaje.toFixed(1)})
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="story-poster-stats">
+                      <div>
+                        <strong className="tabular">{recap.total}</strong>
+                        <span>{recap.total === 1 ? 'Recuerdo' : 'Recuerdos'}</span>
+                      </div>
+                      <div>
+                        <strong className="tabular">{recap.dorus_count}</strong>
+                        <span>{recap.dorus_count === 1 ? 'Doru' : 'Dorus'}</span>
+                      </div>
+                      <div>
+                        <strong className="tabular">{recap.avg_score.toFixed(1)}</strong>
+                        <span>Promedio</span>
+                      </div>
+                    </div>
+
+                    <div className="story-poster-traits">
+                      <span className="poster-trait-badge">
+                        <Sparkles size={13} strokeWidth={1.75} /> {recap.exigencia.label} ({recap.exigencia.ratio_pct}%)
+                      </span>
+                      {recap.top_zone && (
+                        <span className="poster-trait-badge">
+                          <MapPin size={13} strokeWidth={1.75} /> {recap.top_zone}
+                        </span>
+                      )}
+                      {doruOfPeriod && !getCoverPhoto(doruOfPeriod.foto) && (
+                        <span className="poster-trait-badge">
+                          <Crown size={13} strokeWidth={1.75} /> #1 {doruOfPeriod.nombre}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="story-poster-brand-foot">
+                      <DoruletLogo size={16} mode="static" />
+                      <span>Donde viven los recuerdos que querrás repetir</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn-gold story-poster-share-cta story-ui-chrome"
+                    disabled={exportingTarget !== 'none'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleShareCapture('story');
+                    }}
+                  >
+                    <Share2 size={16} strokeWidth={1.75} />
+                    <span>
+                      {exportingTarget === 'story' ? 'Preparando tarjeta...' : 'Compartir mi Wrapped'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {/* Export-Only Brand Signature Footer (appears cleanly on PNG capture) */}
+              <div className="story-export-signature" aria-hidden="true">
+                <DoruletLogo size={18} mode="static" />
+                <span>Dorulet Wrapped • {periodTitle}</span>
+              </div>
             </div>
+
+            {/* Discreet Share Current Slide Button on Slides 1-7 */}
+            {activeSlideKind !== 'poster' && (
+              <div className="story-share-footer story-ui-chrome">
+                <button
+                  type="button"
+                  className="story-share-slide-btn"
+                  disabled={exportingTarget !== 'none'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleShareCapture('story');
+                  }}
+                >
+                  <Share2 size={14} strokeWidth={1.75} />
+                  <span>
+                    {exportingTarget === 'story' ? 'Preparando tarjeta...' : 'Compartir esta lámina'}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
+
+      {/* Desktop / Fallback Share Sheet (PNG Preview + Download + WhatsApp / X / Facebook) */}
+      <WrappedShareSheet
+        isOpen={Boolean(shareSheet)}
+        previewUrl={shareSheet?.previewUrl ?? null}
+        fileName={shareSheet?.fileName ?? 'Dorulet_Wrapped.png'}
+        shareText={shareSheet?.text ?? 'Mi Dorulet Wrapped'}
+        onClose={closeShareSheet}
+      />
     </div>
   );
 };

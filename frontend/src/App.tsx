@@ -189,8 +189,17 @@ export function App() {
   const [wrappedMode, setWrappedMode] = useState<'monthly' | 'annual'>('monthly');
   const [autoLaunchStory, setAutoLaunchStory] = useState(false);
 
-  // Toast
+  // Toast & In-App Real-Time Push Banner
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+  const [inAppPush, setInAppPush] = useState<{
+    title: string;
+    body: string;
+    image?: string | null;
+    kind: 'doru' | 'recuerdo';
+    experienceId?: string | null;
+    score?: number | null;
+  } | null>(null);
+  const inAppPushTimerRef = React.useRef<number | null>(null);
 
   // Apply Light/Dark mode automatically following OS preference (or user override)
   useEffect(() => {
@@ -303,8 +312,42 @@ export function App() {
 
     const onSwMessage = (event: MessageEvent) => {
       const data = event.data;
-      if (data && data.type === 'DORULET_OPEN_EXPERIENCE' && data.experienceId) {
+      if (!data) return;
+
+      if (data.type === 'DORULET_OPEN_EXPERIENCE' && data.experienceId) {
         focusHighlightedExperience(String(data.experienceId));
+        refreshAll().catch(() => {});
+        return;
+      }
+
+      if (data.type === 'DORULET_PUSH_IN_APP' && data.payload) {
+        const p = data.payload;
+        const kind: 'doru' | 'recuerdo' = p.type === 'doru' ? 'doru' : 'recuerdo';
+
+        // Play Dorulet Web Audio sound in real time while the app is open!
+        if (kind === 'doru') {
+          soundEngine.playSaveDoru();
+        } else {
+          soundEngine.playSaveRecuerdo();
+        }
+
+        setInAppPush({
+          title: p.title || (kind === 'doru' ? '¡Nuevo Doru!' : 'Nuevo recuerdo en Dorulet'),
+          body: p.body || 'Se guardó un nuevo momento en tu archivo.',
+          image: p.image || null,
+          kind,
+          experienceId: p.experienceId || null,
+          score: typeof p.score === 'number' ? p.score : null,
+        });
+
+        if (inAppPushTimerRef.current !== null) {
+          window.clearTimeout(inAppPushTimerRef.current);
+        }
+        inAppPushTimerRef.current = window.setTimeout(() => {
+          setInAppPush(null);
+          inAppPushTimerRef.current = null;
+        }, 5600);
+
         refreshAll().catch(() => {});
       }
     };
@@ -1019,6 +1062,40 @@ export function App() {
           {toast && !undoToast && (
             <div className={`toast-pill ${toast.type === 'error' ? 'toast-error' : ''}`}>
               {toast.msg}
+            </div>
+          )}
+
+          {/* Real-Time In-App Push Banner (with Thumbnail + Custom Web Audio Sound) */}
+          {inAppPush && (
+            <div
+              className={`inapp-push-banner ${inAppPush.kind === 'doru' ? 'inapp-push-doru' : ''}`}
+              role="status"
+              aria-live="polite"
+              onClick={() => {
+                const targetId = inAppPush.experienceId;
+                setInAppPush(null);
+                if (targetId) focusHighlightedExperience(targetId);
+              }}
+            >
+              <div className="inapp-push-icon">
+                <DoruletLogo size={26} mode="static" />
+              </div>
+              <div className="inapp-push-copy">
+                <div className="inapp-push-title-row">
+                  <strong>{inAppPush.title}</strong>
+                  {inAppPush.score != null && (
+                    <span className="inapp-push-score tabular">{inAppPush.score.toFixed(1)}</span>
+                  )}
+                </div>
+                <p>{inAppPush.body}</p>
+              </div>
+              {inAppPush.image && (
+                <img
+                  src={inAppPush.image}
+                  alt="Foto del recuerdo"
+                  className="inapp-push-thumb"
+                />
+              )}
             </div>
           )}
 

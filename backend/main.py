@@ -825,6 +825,8 @@ def get_recap(
             "top_reason": None,
             "top_zone": None,
             "top_category": None,
+            "would_return_pct": 0,
+            "top_categories": [],
             "spent_totals": {},
             "badges": unlocked_all,
             "locked_badges": locked_all,
@@ -872,11 +874,18 @@ def get_recap(
     reason_counts = defaultdict(int)
     zone_counts = defaultdict(int)
     cat_counts = defaultdict(int)
+    cat_icons: dict[str, str] = {}
     spent_totals: dict[str, float] = defaultdict(float)
+    would_return_count = 0
 
     for e in filtered:
         reason_counts[e.razon_especial or "Casual"] += 1
-        cat_counts[e.category.name if e.category else "Otros"] += 1
+        c_name = e.category.name if e.category else "Otros"
+        cat_counts[c_name] += 1
+        if c_name not in cat_icons:
+            cat_icons[c_name] = e.category.icon if e.category else "sparkles"
+        if "sin duda" in (e.volveria or "").lower():
+            would_return_count += 1
         if e.direccion and e.direccion.strip():
             parts = [p.strip() for p in e.direccion.split(",") if p.strip()]
             zone_counts[parts[-1] if len(parts) > 1 else parts[0]] += 1
@@ -887,6 +896,16 @@ def get_recap(
     top_reason = max(reason_counts.items(), key=lambda x: x[1])[0] if reason_counts else "Especial"
     top_zone = max(zone_counts.items(), key=lambda x: x[1])[0] if zone_counts else None
     top_category = max(cat_counts.items(), key=lambda x: x[1])[0] if cat_counts else None
+    would_return_pct = round((would_return_count / total) * 100) if total else 0
+    top_categories = [
+        {
+            "name": name,
+            "icon": cat_icons.get(name, "sparkles"),
+            "count": count,
+            "pct": round((count / total) * 100) if total else 0,
+        }
+        for name, count in sorted(cat_counts.items(), key=lambda x: x[1], reverse=True)[:3]
+    ]
 
     photo_items = [e for e in filtered if e.foto and e.foto.strip()]
     unlocked_badges, locked_badges = compute_achievements(filtered)
@@ -903,6 +922,8 @@ def get_recap(
         "top_reason": top_reason,
         "top_zone": top_zone,
         "top_category": top_category,
+        "would_return_pct": would_return_pct,
+        "top_categories": top_categories,
         "spent_totals": dict(spent_totals),
         "badges": unlocked_badges,
         "locked_badges": locked_badges,

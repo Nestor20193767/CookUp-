@@ -1,4 +1,4 @@
-/* Dorulet Service Worker — Web Push Rich Notifications + Deep-Link Focus */
+/* Dorulet Service Worker — Web Push Rich Notifications + In-App Sound Relay + Deep-Link Focus */
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -18,6 +18,8 @@ self.addEventListener('push', (event) => {
     badge: '/badge-96.png',
     tag: 'dorulet-memory',
     deepLink: '/',
+    experienceId: null,
+    score: null,
   };
 
   if (event.data) {
@@ -47,7 +49,29 @@ self.addEventListener('push', (event) => {
     options.image = payload.image;
   }
 
-  event.waitUntil(self.registration.showNotification(payload.title, options));
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clientList) => {
+        const visibleClients = clientList.filter(
+          (c) => c.visibilityState === 'visible' && c.url.startsWith(self.location.origin)
+        );
+
+        // If Dorulet is open right now, deliver in-app banner + trigger custom Web Audio Dorulet sound
+        if (visibleClients.length > 0 && payload.tag !== 'dorulet-test') {
+          visibleClients.forEach((client) => {
+            client.postMessage({
+              type: 'DORULET_PUSH_IN_APP',
+              payload,
+            });
+          });
+          return undefined;
+        }
+
+        // Otherwise (app closed/background or explicit Push test), show native OS rich notification
+        return self.registration.showNotification(payload.title, options);
+      })
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {

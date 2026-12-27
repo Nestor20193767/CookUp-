@@ -4,6 +4,11 @@ class DoruletSoundEngine {
   private ctx: AudioContext | null = null;
   private masterVolume = 0.22;
 
+  // Sustained warm low-pass pad nodes for Wrapped Story Mode
+  private ambienceOscs: OscillatorNode[] = [];
+  private ambienceGain: GainNode | null = null;
+  private ambienceRunning = false;
+
   public isEnabled(): boolean {
     if (typeof window === 'undefined') return false;
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -13,6 +18,9 @@ class DoruletSoundEngine {
   public setEnabled(enabled: boolean): void {
     if (typeof window === 'undefined') return;
     localStorage.setItem(STORAGE_KEY, String(enabled));
+    if (!enabled) {
+      this.stopWrappedAmbience();
+    }
   }
 
   /** Pre-unlocks AudioContext inside a direct user gesture (helps iOS Safari before async saves). */
@@ -148,6 +156,146 @@ class DoruletSoundEngine {
       osc.start(start);
       osc.stop(start + 0.35);
     });
+  }
+
+  /* ========================================================================
+     WRAPPED STORY MODE — AMBIENCE & STORY CHOREOGRAPHY SOUNDS
+     ======================================================================== */
+
+  /** Transición suave tipo whoosh discreto al avanzar o retroceder de lámina */
+  public playStorySlide(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(250, now, 0.12, 'sine', 0.075, 430);
+    this.playTone(500, now + 0.02, 0.1, 'triangle', 0.02, 680);
+  }
+
+  /** Micro-tick sutil sincronizado con los count-up numéricos */
+  public playCountTick(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(680, ctx.currentTime, 0.032, 'sine', 0.055, 560);
+  }
+
+  /** 3 toques suaves escalonados (60ms) al desplegar el abanico de fotos */
+  public playCardFan(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [390, 470, 560].forEach((freq, i) => {
+      this.playTone(freq, now + i * 0.06, 0.065, 'sine', 0.085, freq * 0.72);
+    });
+  }
+
+  /** Nota ascendente tipo celesta al aparecer cada logro o escalón del podio */
+  public playBadgePop(index = 0): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const freq = scale[Math.max(0, index) % scale.length];
+    const now = ctx.currentTime;
+    this.playTone(freq, now, 0.24, 'sine', 0.1);
+    this.playTone(freq * 2, now, 0.14, 'triangle', 0.02);
+  }
+
+  /** Acorde luminoso expansivo al revelar el arquetipo o el Recuerdo #1 */
+  public playWrappedReveal(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const chord = [440.0, 554.37, 659.25, 880.0];
+    chord.forEach((freq, i) => {
+      const t = now + i * 0.055;
+      this.playTone(freq, t, 0.65, 'sine', 0.1);
+      this.playTone(freq * 2, t, 0.35, 'triangle', 0.018);
+    });
+  }
+
+  /** Pad ambiental cálido y minimalista (vol 0.04, lowpass) para Modo Story */
+  public startWrappedAmbience(): void {
+    if (this.ambienceRunning) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(680, now);
+    filter.Q.setValueAtTime(0.7, now);
+
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(0.04, now + 0.65);
+
+    filter.connect(master);
+    master.connect(ctx.destination);
+
+    // Warm Cmaj7 chord in low-mid register (C3, G3, B3, E4)
+    const freqs = [130.81, 196.0, 246.94, 329.63];
+    const oscs: OscillatorNode[] = freqs.map((f, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      const subGain = ctx.createGain();
+      subGain.gain.setValueAtTime(idx === 0 ? 0.45 : 0.22, now);
+      osc.connect(subGain);
+      subGain.connect(filter);
+      osc.start(now);
+      return osc;
+    });
+
+    this.ambienceOscs = oscs;
+    this.ambienceGain = master;
+    this.ambienceRunning = true;
+  }
+
+  /** Detiene suavemente el pad ambiental al pausar, mutear o cerrar Story */
+  public stopWrappedAmbience(): void {
+    if (!this.ambienceRunning) return;
+    this.ambienceRunning = false;
+
+    const ctx = this.ctx;
+    const gain = this.ambienceGain;
+    const oscs = this.ambienceOscs;
+    this.ambienceGain = null;
+    this.ambienceOscs = [];
+
+    if (ctx && gain) {
+      const now = ctx.currentTime;
+      try {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+      } catch {
+        // ignore if context closed
+      }
+      window.setTimeout(() => {
+        oscs.forEach((o) => {
+          try {
+            o.stop();
+            o.disconnect();
+          } catch {
+            // ignore
+          }
+        });
+        try {
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+      }, 360);
+    } else {
+      oscs.forEach((o) => {
+        try {
+          o.stop();
+          o.disconnect();
+        } catch {
+          // ignore
+        }
+      });
+    }
   }
 }
 

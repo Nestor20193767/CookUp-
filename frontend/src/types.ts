@@ -121,6 +121,13 @@ export interface RecapData {
   top_reason: string | null;
   top_zone: string | null;
   top_category: string | null;
+  would_return_pct?: number;
+  top_categories?: Array<{
+    name: string;
+    icon: string;
+    count: number;
+    pct: number;
+  }>;
   spent_totals: Record<string, number>;
   badges: RecapBadge[];
   locked_badges: RecapBadge[];
