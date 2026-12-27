@@ -27,6 +27,11 @@ except ImportError:  # pragma: no cover - optional in bare local envs
     WebPushException = Exception  # type: ignore
     webpush = None
 
+try:
+    from py_vapid import Vapid
+except ImportError:  # pragma: no cover
+    Vapid = None  # type: ignore
+
 logger = logging.getLogger("dorulet.push")
 
 VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "mailto:hola@dorulet.app").strip() or "mailto:hola@dorulet.app"
@@ -34,6 +39,31 @@ VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "mailto:hola@dorulet.app").strip() or
 
 def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _extract_raw_private_scalar_b64url(stored_key: str) -> str:
+    """
+    Converts any stored VAPID private key (PKCS#8 PEM, SEC1 PEM, or raw base64url)
+    into the canonical 43-character raw 32-byte base64url scalar accepted by py_vapid
+    without rotating the existing public key already subscribed on users' phones.
+    """
+    key_str = (stored_key or "").strip().replace("\\n", "\n")
+    if "BEGIN " in key_str:
+        priv = serialization.load_pem_private_key(key_str.encode("utf-8"), password=None)
+        raw_32 = priv.private_numbers().private_value.to_bytes(32, "big")
+        return _b64url(raw_32)
+    return key_str
+
+
+def _build_webpush_vapid_key(stored_key: str):
+    """
+    Returns a py_vapid.Vapid instance (when installed) or canonical raw base64url string
+    so pywebpush never trips over PEM headers inside Vapid.from_string().
+    """
+    raw_b64 = _extract_raw_private_scalar_b64url(stored_key)
+    if Vapid is not None:
+        return Vapid.from_string(private_key=raw_b64)
+    return raw_b64
 
 
 def _generate_vapid_keypair() -> tuple[str, str]:
@@ -195,8 +225,15 @@ def _dispatch_to_subscriptions(
 
     sent = 0
     failed = 0
+    last_error: Optional[str] = None
     stale_ids: list[int] = []
     data_str = json.dumps(payload, ensure_ascii=False)
+
+    try:
+        vapid_key_arg = _build_webpush_vapid_key(vapid_private_key)
+    except Exception as exc:
+        logger.error("Failed to parse VAPID private key: %s", exc)
+        return {"sent": 0, "failed": len(subs), "reason": "vapid_key_error", "error": str(exc)}
 
     for sub in subs:
         try:
@@ -206,7 +243,7 @@ def _dispatch_to_subscriptions(
                     "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
                 },
                 data=data_str,
-                vapid_private_key=vapid_private_key,
+                vapid_private_key=vapid_key_arg,
                 vapid_claims={"sub": VAPID_SUBJECT},
                 ttl=86400,
             )
@@ -215,11 +252,13 @@ def _dispatch_to_subscriptions(
             status = getattr(getattr(exc, "response", None), "status_code", None)
             logger.warning("Push delivery failed (status=%s): %s", status, exc)
             failed += 1
+            last_error = f"HTTP {status}" if status else str(exc)
             if status in (404, 410):
                 stale_ids.append(sub.id)
         except Exception as exc:
             logger.warning("Unexpected push error: %s", exc)
             failed += 1
+            last_error = str(exc)
 
     if stale_ids:
         db.query(PushSubscription).filter(PushSubscription.id.in_(stale_ids)).delete(
@@ -227,7 +266,10 @@ def _dispatch_to_subscriptions(
         )
         db.commit()
 
-    return {"sent": sent, "failed": failed}
+    result: dict = {"sent": sent, "failed": failed}
+    if last_error:
+        result["error"] = last_error
+    return result
 
 
 def send_experience_push_task(
@@ -269,10 +311,19 @@ def send_test_push(
     space_id: str,
     target_endpoint: Optional[str] = None,
 ) -> dict:
-    subs_q = db.query(PushSubscription).filter(PushSubscription.space_id == space_id)
+    subs: list[PushSubscription] = []
     if target_endpoint and target_endpoint.strip():
-        subs_q = subs_q.filter(PushSubscription.endpoint == target_endpoint.strip())
-    subs = subs_q.all()
+        subs = (
+            db.query(PushSubscription)
+            .filter(
+                PushSubscription.space_id == space_id,
+                PushSubscription.endpoint == target_endpoint.strip(),
+            )
+            .all()
+        )
+    # Fallback to all active subscriptions of the space if caller header didn't match
+    if not subs:
+        subs = db.query(PushSubscription).filter(PushSubscription.space_id == space_id).all()
     if not subs:
         return {"sent": 0, "failed": 0, "reason": "no_subscriptions"}
 

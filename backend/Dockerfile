@@ -36,6 +36,9 @@ RUN pip install --no-cache-dir -r requirements.txt \
 COPY backend ./backend
 COPY data ./data
 
+# Verify VAPID PEM -> py_vapid signing works at build time
+RUN python -c "from backend.push_service import _generate_vapid_keypair, _build_webpush_vapid_key; pub, priv = _generate_vapid_keypair(); v = _build_webpush_vapid_key(priv); hdrs = v.sign({'sub': 'mailto:hola@dorulet.app', 'aud': 'https://fcm.googleapis.com'}); assert 'Authorization' in hdrs; print('VAPID Web Push signing verified OK')"
+
 EXPOSE 8000
 
 CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]

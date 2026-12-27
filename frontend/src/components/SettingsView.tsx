@@ -116,9 +116,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       const res = await api.testPush();
       if (res.sent > 0) {
-        onNotify('Notificación de prueba enviada.');
-      } else {
+        onNotify('¡Notificación de prueba enviada! Debería llegarte en segundos.');
+      } else if (res.reason === 'no_subscriptions') {
         onNotify('Activa primero las notificaciones en este dispositivo.', 'error');
+      } else {
+        onNotify(
+          'No se pudo entregar el aviso. Prueba desactivar y volver a activar las notificaciones.',
+          'error'
+        );
       }
     } catch (err) {
       onNotify(

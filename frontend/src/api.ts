@@ -181,10 +181,13 @@ export const api = {
     }),
   testPush: () => {
     const pushEndpoint = getCachedPushEndpoint();
-    return request<{ sent: number; failed: number; reason?: string }>('/api/push/test', {
-      method: 'POST',
-      headers: pushEndpoint ? { 'X-Push-Endpoint': pushEndpoint } : undefined,
-    });
+    return request<{ sent: number; failed: number; reason?: string; error?: string }>(
+      '/api/push/test',
+      {
+        method: 'POST',
+        headers: pushEndpoint ? { 'X-Push-Endpoint': pushEndpoint } : undefined,
+      }
+    );
   },
 
   // Analytics & Wrapped
