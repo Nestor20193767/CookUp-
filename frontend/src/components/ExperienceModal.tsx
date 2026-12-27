@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   Camera,
@@ -24,6 +24,7 @@ import { DoruletLogo } from './DoruletLogo';
 
 interface ExperienceModalProps {
   isOpen: boolean;
+  closing?: boolean;
   categories: Category[];
   zones: ZoneOption[];
   defaultCurrency: CurrencyCode;
@@ -61,6 +62,7 @@ function getDoruletRatingMicrocopy(score: number): { filledStars: number; label:
 
 export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   isOpen,
+  closing = false,
   categories,
   zones,
   defaultCurrency,
@@ -97,16 +99,27 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // Threshold crossing burst when sliding from < 9.0 to >= 9.0 (fires once per crossing)
+  const prevScoreRef = useRef<number>(9.0);
+  const [doruCrossKey, setDoruCrossKey] = useState(0);
+
+  // Swipe-down-to-close on modal handle/header
+  const [sheetDragY, setSheetDragY] = useState(0);
+  const sheetDragStartRef = useRef<number | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     setError('');
     setShowNewCat(false);
     setNewCatName('');
+    setSheetDragY(0);
+    setDoruCrossKey(0);
 
     if (editing) {
       setCategoryId(editing.category_id);
       setNombre(editing.nombre);
       setPuntaje(editing.puntaje);
+      prevScoreRef.current = editing.puntaje;
       setFecha(editing.fecha || today);
       setDireccion(editing.direccion || '');
       setLat(editing.lat);
@@ -131,6 +144,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       setCategoryId(categories[0]?.id ?? 0);
       setNombre('');
       setPuntaje(9.0);
+      prevScoreRef.current = 9.0;
       setFecha(today);
       setDireccion('');
       setLat(null);
@@ -152,6 +166,46 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   if (!isOpen) return null;
 
   const feedback = getDoruletRatingMicrocopy(puntaje);
+
+  const handleScoreChange = (nextScore: number) => {
+    const prev = prevScoreRef.current;
+    prevScoreRef.current = nextScore;
+    setPuntaje(nextScore);
+
+    // Fire 1 Medium haptic + star pop + golden sheen ONLY when crossing < 9.0 -> >= 9.0
+    if (prev < 9.0 && nextScore >= 9.0) {
+      setDoruCrossKey((k) => k + 1);
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(22);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleSheetDragStart = (e: React.PointerEvent) => {
+    sheetDragStartRef.current = e.clientY;
+  };
+
+  const handleSheetDragMove = (e: React.PointerEvent) => {
+    if (sheetDragStartRef.current === null) return;
+    const dy = Math.max(0, e.clientY - sheetDragStartRef.current);
+    setSheetDragY(dy);
+  };
+
+  const handleSheetDragEnd = () => {
+    if (sheetDragStartRef.current === null) return;
+    const dy = sheetDragY;
+    sheetDragStartRef.current = null;
+    if (dy > 85) {
+      setSheetDragY(0);
+      onClose();
+    } else {
+      setSheetDragY(0);
+    }
+  };
 
   const handleZonePick = (zoneLabel: string) => {
     const z = zones.find((item) => item.label === zoneLabel);
@@ -271,18 +325,46 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-handle" />
-        <header className="modal-header">
-          <div>
-            <h2>{editing ? 'Editar Recuerdo' : 'Nuevo Recuerdo'}</h2>
-            <p>Califica el presente y guárdalo en tu archivo de momentos</p>
-          </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
-            <X size={20} strokeWidth={1.75} />
-          </button>
-        </header>
+    <div
+      className={`modal-backdrop ${closing ? 'modal-backdrop-closing' : ''}`}
+      onClick={onClose}
+    >
+      <div
+        className={`modal-sheet ${closing ? 'modal-sheet-closing' : ''}`}
+        style={
+          sheetDragY > 0
+            ? {
+                transform: `translateY(${sheetDragY}px)`,
+                transition: 'none',
+              }
+            : undefined
+        }
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className="modal-drag-zone"
+          onPointerDown={handleSheetDragStart}
+          onPointerMove={handleSheetDragMove}
+          onPointerUp={handleSheetDragEnd}
+          onPointerCancel={handleSheetDragEnd}
+        >
+          <div className="modal-handle" />
+          <header className="modal-header">
+            <div>
+              <h2>{editing ? 'Editar Recuerdo' : 'Nuevo Recuerdo'}</h2>
+              <p>Califica el presente y guárdalo en tu archivo de momentos</p>
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={onClose}
+              aria-label="Cerrar"
+            >
+              <X size={20} strokeWidth={1.75} />
+            </button>
+          </header>
+        </div>
 
         <form onSubmit={handleSubmit} className="modal-form">
           {error && <div className="inline-error">{error}</div>}
@@ -341,14 +423,23 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             </div>
           </div>
 
-          {/* Puntaje Dorulet Slider (se ilumina con el sello Doru al cruzar 9.0+) */}
+          {/* Puntaje Dorulet Slider (se ilumina con el sello Doru + destello al cruzar 9.0+) */}
           <div className={`form-group score-box ${puntaje >= 9.0 ? 'score-box-doru' : ''}`}>
+            {puntaje >= 9.0 && doruCrossKey > 0 && (
+              <span key={doruCrossKey} className="score-box-sheen" aria-hidden="true" />
+            )}
             <div className="score-box-top">
               <div className="score-label-stack">
                 <label>Calificación</label>
                 {puntaje >= 9.0 && (
                   <span className="doru-live-pill">
-                    <DoruletLogo size={14} mode="static" /> Doru desbloqueado
+                    <span
+                      key={doruCrossKey}
+                      className={`doru-live-star ${doruCrossKey > 0 ? 'doru-star-cross-pop' : ''}`}
+                    >
+                      <DoruletLogo size={14} mode="static" />
+                    </span>
+                    Doru desbloqueado
                   </span>
                 )}
               </div>
@@ -364,7 +455,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
               max={10}
               step={0.1}
               value={puntaje}
-              onChange={(e) => setPuntaje(parseFloat(e.target.value))}
+              onChange={(e) => handleScoreChange(parseFloat(e.target.value))}
               className="gold-slider"
             />
             <div className="score-feedback">

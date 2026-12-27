@@ -156,9 +156,32 @@ export function App() {
   const [selectedReason, setSelectedReason] = useState('Todas');
   const [sortBy, setSortBy] = useState('score_desc');
 
-  // Modal state
+  // Modal state (with crisp 220ms closing choreography + iOS background depth recession)
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalClosing, setModalClosing] = useState(false);
   const [editingExp, setEditingExp] = useState<Experience | null>(null);
+  const modalCloseTimerRef = React.useRef<number | null>(null);
+
+  const openExperienceModal = useCallback((exp: Experience | null) => {
+    if (modalCloseTimerRef.current !== null) {
+      window.clearTimeout(modalCloseTimerRef.current);
+      modalCloseTimerRef.current = null;
+    }
+    setEditingExp(exp);
+    setModalClosing(false);
+    setModalOpen(true);
+  }, []);
+
+  const closeExperienceModal = useCallback(() => {
+    if (!modalOpen || modalClosing) return;
+    setModalClosing(true);
+    modalCloseTimerRef.current = window.setTimeout(() => {
+      setModalOpen(false);
+      setModalClosing(false);
+      setEditingExp(null);
+      modalCloseTimerRef.current = null;
+    }, 220);
+  }, [modalOpen, modalClosing]);
 
   // Automatic Month-End & Dec-31 Wrapped Celebration
   const [specialWrap, setSpecialWrap] = useState<SpecialWrapEvent | null>(null);
@@ -671,7 +694,11 @@ export function App() {
         />
       ) : (
         <>
-          <div className={`app-shell ${isAppVisible ? 'app-revealed' : 'app-hidden'}`}>
+          <div
+            className={`app-shell ${isAppVisible ? 'app-revealed' : 'app-hidden'} ${
+              modalOpen && !modalClosing ? 'app-sheet-receded' : ''
+            }`}
+          >
           {/* Desktop Sidebar Navigation */}
           <aside className="desktop-sidebar">
             <div className="brand-block">
@@ -687,10 +714,7 @@ export function App() {
             <button
               type="button"
               className="btn-gold full-width sidebar-cta"
-              onClick={() => {
-                setEditingExp(null);
-                setModalOpen(true);
-              }}
+              onClick={() => openExperienceModal(null)}
             >
               <Plus size={18} strokeWidth={2} /> Nuevo Recuerdo
             </button>
@@ -816,15 +840,9 @@ export function App() {
                   onReasonChange={setSelectedReason}
                   sortBy={sortBy}
                   onSortByChange={setSortBy}
-                  onEdit={(exp) => {
-                    setEditingExp(exp);
-                    setModalOpen(true);
-                  }}
+                  onEdit={(exp) => openExperienceModal(exp)}
                   onDelete={handleRequestDeleteExperience}
-                  onOpenCreate={() => {
-                    setEditingExp(null);
-                    setModalOpen(true);
-                  }}
+                  onOpenCreate={() => openExperienceModal(null)}
                   highlightedExpId={highlightedExpId}
                   exitingMap={exitingMap}
                   restoredExpId={restoredExpId}
@@ -889,14 +907,20 @@ export function App() {
 
             <button
               type="button"
-              className="fab-add-btn"
+              className={`fab-add-btn ${modalOpen && !modalClosing ? 'fab-is-open' : ''}`}
               aria-label="Nuevo recuerdo"
-              onClick={() => {
-                setEditingExp(null);
-                setModalOpen(true);
+              onPointerDown={() => {
+                try {
+                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                    navigator.vibrate(10);
+                  }
+                } catch {
+                  // ignore
+                }
               }}
+              onClick={() => openExperienceModal(null)}
             >
-              <Plus size={26} strokeWidth={2.4} />
+              <Plus size={26} strokeWidth={2.4} className="fab-plus-icon" />
             </button>
 
             <button
@@ -927,18 +951,15 @@ export function App() {
           {/* Create / Edit Bottom Sheet Modal */}
           <ExperienceModal
             isOpen={modalOpen}
+            closing={modalClosing}
             categories={categories}
             zones={zones}
             defaultCurrency={currency}
             editing={editingExp}
-            onClose={() => {
-              setModalOpen(false);
-              setEditingExp(null);
-            }}
+            onClose={closeExperienceModal}
             onSave={handleSaveExperience}
             onDelete={(exp) => {
-              setModalOpen(false);
-              setEditingExp(null);
+              closeExperienceModal();
               handleRequestDeleteExperience(exp);
             }}
             onQuickCreateCategory={handleQuickCreateCategory}

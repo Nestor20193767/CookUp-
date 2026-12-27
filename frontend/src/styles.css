@@ -1215,16 +1215,33 @@ button {
   cursor: pointer;
 }
 
-/* Modal / Bottom Sheet (Mobile-First!) */
+/* Modal / Bottom Sheet (Native iOS Spring + Depth Recession) */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
-  background: rgba(2, 6, 23, 0.74);
-  backdrop-filter: blur(6px);
+  z-index: 75;
+  background: rgba(2, 6, 23, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  animation: backdropIn 0.24s ease forwards;
+}
+
+.modal-backdrop-closing {
+  animation: backdropOut 0.22s ease forwards;
+  pointer-events: none;
+}
+
+@keyframes backdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes backdropOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .modal-sheet {
@@ -1238,18 +1255,51 @@ button {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: slideUp 0.24s ease-out;
+  will-change: transform;
+  animation: slideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.modal-sheet-closing {
+  animation: slideDown 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.modal-drag-zone {
+  touch-action: none;
+  cursor: grab;
 }
 
 @keyframes slideUp {
   from {
-    transform: translateY(36px);
-    opacity: 0;
+    transform: translateY(100%);
   }
   to {
     transform: translateY(0);
-    opacity: 1;
   }
+}
+
+@keyframes slideDown {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+/* Native iOS Background Depth Recession while Bottom Sheet is Open */
+.app-shell {
+  transform-origin: center top;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.28s ease,
+    opacity 0.28s ease;
+}
+
+.app-shell.app-sheet-receded {
+  transform: scale(0.96) !important;
+  border-radius: 16px;
+  overflow: hidden;
+  filter: saturate(0.94);
 }
 
 .modal-handle {
@@ -1883,11 +1933,23 @@ button {
 
 .fab-add-btn {
   animation: fabAura 3.2s ease-in-out infinite;
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fab-add-btn .fab-plus-icon {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .fab-add-btn:active {
-  transform: scale(0.91);
+  transform: scale(0.92);
+}
+
+.fab-add-btn:active .fab-plus-icon {
+  transform: rotate(22deg);
+}
+
+.fab-add-btn.fab-is-open .fab-plus-icon {
+  transform: rotate(45deg);
 }
 
 @keyframes fabAura {
@@ -4123,14 +4185,38 @@ button {
   border-color: var(--border-accent);
 }
 
-/* Live Doru Unlock in Experience Modal Slider */
+/* Live Doru Unlock in Experience Modal Slider (9.0 Threshold Burst) */
 .score-box {
+  position: relative;
+  overflow: hidden;
   transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
 }
 
 .score-box-doru {
-  border-color: rgba(242, 184, 75, 0.7) !important;
+  border-color: rgba(242, 184, 75, 0.72) !important;
   box-shadow: 0 0 22px rgba(242, 184, 75, 0.18);
+}
+
+.score-box-sheen {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    118deg,
+    transparent 38%,
+    rgba(242, 184, 75, 0.26) 49%,
+    rgba(255, 255, 255, 0.3) 51%,
+    rgba(232, 122, 93, 0.2) 54%,
+    transparent 64%
+  );
+  transform: translate3d(-115%, 0, 0);
+  animation: scoreBoxSheenSweep 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes scoreBoxSheenSweep {
+  from { transform: translate3d(-115%, 0, 0); }
+  to { transform: translate3d(115%, 0, 0); }
 }
 
 .score-label-stack {
@@ -4146,7 +4232,29 @@ button {
   font-size: 0.72rem;
   font-weight: 800;
   color: var(--accent-gold);
-  animation: chipSelectPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: chipSelectPop 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.doru-live-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.doru-star-cross-pop {
+  animation: doruSliderStarPop 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes doruSliderStarPop {
+  0% {
+    transform: scale(0.7) rotate(0deg);
+  }
+  58% {
+    transform: scale(1.22) rotate(45deg);
+  }
+  100% {
+    transform: scale(1) rotate(45deg);
+  }
 }
 
 /* Wrapped Contrast & Exigencia Card */
