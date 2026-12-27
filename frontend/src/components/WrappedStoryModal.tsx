@@ -147,8 +147,19 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   const [selectedStarIdx, setSelectedStarIdx] = useState(0);
   const [annualSuspenseDone, setAnnualSuspenseDone] = useState(false);
 
-  // Horizontal swipe gesture tracking (suppresses trailing tap so swipe never double-skips!)
-  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  // Gestures: Long Press (>180ms pause & clean view) + Swipe Down to Close + Horizontal Swipe
+  const [longPressHeld, setLongPressHeld] = useState(false);
+  const [dismissY, setDismissY] = useState(0);
+  const [dismissingOut, setDismissingOut] = useState(false);
+
+  const longPressTimerRef = useRef<number | null>(null);
+  const swipeStartRef = useRef<{
+    x: number;
+    y: number;
+    time: number;
+    axis: 'none' | 'x' | 'y-dismiss';
+    lastDy: number;
+  } | null>(null);
   const suppressTapUntilRef = useRef(0);
   const shellRef = useRef<HTMLDivElement | null>(null);
 
@@ -198,6 +209,9 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     setSlide(0);
     setDir('next');
     setPaused(false);
+    setLongPressHeld(false);
+    setDismissY(0);
+    setDismissingOut(false);
     setMuted(!soundEngine.isEnabled());
     setSelectedStarIdx(0);
     setAnnualSuspenseDone(false);
@@ -223,9 +237,9 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     }
   };
 
-  // Auto-advance timer
+  // Auto-advance timer (pauses cleanly on Pause button, Long Press, Exporting, or Swipe-Down)
   useEffect(() => {
-    if (!isOpen || paused || exporting || totalSlides === 0) return;
+    if (!isOpen || paused || longPressHeld || exporting || dismissY > 0 || totalSlides === 0) return;
     const isPoster = activeKind === 'poster' || activeKind === 'annual_poster';
     const isInteractiveConstellation = activeKind === 'annual_constellation';
     const duration = isPoster ? 9500 : isInteractiveConstellation ? 8500 : 6800;
@@ -248,7 +262,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
   // Ambient Pad Lifecycle (Monthly Cmaj7 vs. Annual Deep Cosmic 5th+9th)
   useEffect(() => {
-    if (isOpen && !paused && !muted && !exporting) {
+    if (isOpen && !paused && !longPressHeld && !muted && !exporting && !dismissingOut) {
       if (isAnnual) {
         soundEngine.startAnnualAmbience();
       } else {
@@ -262,7 +276,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       soundEngine.stopWrappedAmbience();
       soundEngine.stopAnnualAmbience();
     };
-  }, [isOpen, paused, muted, exporting, isAnnual]);
+  }, [isOpen, paused, longPressHeld, muted, exporting, dismissingOut, isAnnual]);
 
   // Annual Climax 900ms Suspense Sequence + Per-Slide Choreographed Sounds
   useEffect(() => {
@@ -380,17 +394,100 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     }
   };
 
-  // Horizontal touch swipe handlers
-  const handlePointerDown = (e: React.PointerEvent) => {
-    swipeStartRef.current = { x: e.clientX, y: e.clientY };
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
   };
 
-  const handlePointerUp = (e: React.PointerEvent) => {
-    if (!swipeStartRef.current) return;
-    const dx = e.clientX - swipeStartRef.current.x;
-    const dy = e.clientY - swipeStartRef.current.y;
+  const completeStoryDismiss = () => {
+    if (dismissingOut) return;
+    soundEngine.stopWrappedAmbience();
+    soundEngine.stopAnnualAmbience();
+    soundEngine.playTap();
+    setDismissingOut(true);
+    window.setTimeout(() => {
+      onClose();
+    }, 220);
+  };
+
+  // Horizontal Swipe (Next/Prev) + Vertical Swipe Down (Close) + Long Press (>180ms Pause & Dim UI)
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (dismissingOut || exporting) return;
+    if ((e.target as HTMLElement)?.closest?.('.story-header-btns, .story-share-footer, .story-poster-share-cta')) {
+      return;
+    }
+    swipeStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      time: performance.now(),
+      axis: 'none',
+      lastDy: 0,
+    };
+    clearLongPressTimer();
+    longPressTimerRef.current = window.setTimeout(() => {
+      setLongPressHeld(true);
+      suppressTapUntilRef.current = performance.now() + 500;
+    }, 180);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    const st = swipeStartRef.current;
+    if (!st) return;
+    const dx = e.clientX - st.x;
+    const dy = e.clientY - st.y;
+
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+      clearLongPressTimer();
+    }
+
+    if (st.axis === 'none' && (Math.abs(dx) > 12 || Math.abs(dy) > 12)) {
+      if (dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+        st.axis = 'y-dismiss';
+        setLongPressHeld(false);
+      } else if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+        st.axis = 'x';
+        setLongPressHeld(false);
+      }
+    }
+
+    if (st.axis === 'y-dismiss') {
+      const clamped = Math.max(0, dy);
+      st.lastDy = clamped;
+      setDismissY(clamped);
+    }
+  };
+
+  const handlePointerEnd = (e?: React.PointerEvent) => {
+    clearLongPressTimer();
+    if (longPressHeld) {
+      setLongPressHeld(false);
+      suppressTapUntilRef.current = performance.now() + 260;
+      swipeStartRef.current = null;
+      return;
+    }
+
+    const st = swipeStartRef.current;
+    if (!st) return;
+    const dx = e ? e.clientX - st.x : 0;
+    const dy = e ? Math.max(0, e.clientY - st.y) : st.lastDy;
+    const dt = Math.max(1, performance.now() - st.time);
+    const vy = dy / dt;
+    const axis = st.axis;
     swipeStartRef.current = null;
-    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+
+    if (axis === 'y-dismiss') {
+      suppressTapUntilRef.current = performance.now() + 280;
+      if (dy > 100 || (dy > 45 && vy > 0.5)) {
+        completeStoryDismiss();
+      } else {
+        setDismissY(0);
+      }
+      return;
+    }
+
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.15) {
       suppressTapUntilRef.current = performance.now() + 280;
       if (dx < 0) goSlide(slide + 1);
       else goSlide(Math.max(0, slide - 1));
@@ -429,9 +526,20 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
   const activeStarExp = constellationItems[selectedStarIdx] ?? constellationItems[0] ?? null;
 
+  const overlayAlpha = dismissingOut
+    ? 0
+    : Math.max(0.25, 0.98 - Math.min(0.7, dismissY / 420));
+  const shellScale = Math.max(0.92, 1 - dismissY / 1600);
+
   return (
     <div
-      className={`story-overlay wrapped-story-root ${isAnnual ? 'story-annual-edition' : ''}`}
+      className={`story-overlay wrapped-story-root ${isAnnual ? 'story-annual-edition' : ''} ${
+        longPressHeld ? 'story-longpress-clean' : ''
+      }`}
+      style={{
+        backgroundColor: `rgba(5, 8, 20, ${overlayAlpha.toFixed(2)})`,
+        transition: dismissY > 0 ? 'none' : 'background-color 0.22s ease',
+      }}
       role="dialog"
       aria-modal="true"
     >
@@ -439,9 +547,24 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
         ref={shellRef}
         className={`story-shell ${isAnnual ? 'story-shell-annual' : 'story-shell-monthly'} ${
           exporting ? 'exporting-slide' : ''
-        }`}
+        } ${dismissingOut ? 'gesture-dismiss-out' : ''}`}
+        style={
+          dismissingOut
+            ? undefined
+            : dismissY > 0
+            ? {
+                transition: 'none',
+                transform: `translate3d(0, ${dismissY}px, 0) scale(${shellScale.toFixed(3)})`,
+                borderRadius: '26px',
+              }
+            : {
+                transition: 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
+              }
+        }
         onPointerDown={handlePointerDown}
-        onPointerUp={handlePointerUp}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={() => handlePointerEnd()}
       >
         {/* Top Progress Bars */}
         <div className="story-bars story-ui-chrome">
@@ -452,7 +575,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                   idx < slide
                     ? 'done'
                     : idx === slide
-                    ? paused || exporting
+                    ? paused || longPressHeld || exporting || dismissY > 0
                       ? 'active paused'
                       : 'active'
                     : ''

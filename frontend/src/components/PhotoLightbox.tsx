@@ -16,6 +16,7 @@ import {
   Tag,
   Users,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import type { Experience } from '../types';
 import { parsePhotos } from '../utils/photos';
@@ -46,7 +47,6 @@ const ES_MONTH_NAMES: Record<string, string> = {
   '12': 'Diciembre',
 };
 
-// 8 subtle golden corner micro-sparks triggered when flipping a Doru to Cara B
 const DORU_FLIP_SPARKS = [
   { top: '8%', left: '8%', tx: '-16px', ty: '-14px', size: 10, delay: '260ms' },
   { top: '6%', right: '10%', tx: '18px', ty: '-16px', size: 9, delay: '290ms' },
@@ -69,26 +69,39 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
   const [index, setIndex] = useState(initialIndex);
 
   // Continuous turn counter (even = Cara A front, odd = Cara B back)
-  // Allows flipping smoothly in the EXACT direction of a left or right swipe!
   const [flipTurn, setFlipTurn] = useState(0);
   const [flipBurstKey, setFlipBurstKey] = useState(0);
   const [doruLiftKey, setDoruLiftKey] = useState(0);
   const [sharing, setSharing] = useState(false);
 
+  // Double-tap zoom (1x <-> 2x) on Cara A photo
+  const [photoZoomed, setPhotoZoomed] = useState(false);
+  const lastPhotoTapRef = useRef(0);
+  const pendingPhotoFlipTimerRef = useRef<number | null>(null);
+
+  // Interactive Swipe-Down-to-Dismiss state
+  const [dismissY, setDismissY] = useState(0);
+  const [dismissingOut, setDismissingOut] = useState(false);
+
   const flipped = Math.abs(flipTurn) % 2 === 1;
 
-  // Interactive 3D hover tilt (desktop) + live thumb-following horizontal swipe (mobile)
+  // Interactive hover tilt (desktop) + live thumb-following horizontal flip / photo gallery swipe / vertical dismiss
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 30 });
   const [swipeDragX, setSwipeDragX] = useState(0);
+  const [photoSlideX, setPhotoSlideX] = useState(0);
   const swipeStateRef = useRef<{
     pointerId: number;
     startX: number;
     startY: number;
+    startTime: number;
     lastDx: number;
-    lockedAxis: 'none' | 'x' | 'y';
+    lastDy: number;
+    startedOnPhoto: boolean;
+    lockedAxis: 'none' | 'x-flip' | 'x-photo' | 'y-dismiss' | 'y-scroll';
   } | null>(null);
   const suppressClickUntilRef = useRef(0);
   const frontCaptureRef = useRef<HTMLDivElement | null>(null);
+  const backScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setIndex(Math.min(initialIndex, Math.max(0, photos.length - 1)));
@@ -96,18 +109,32 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     setFlipBurstKey(0);
     setDoruLiftKey(0);
     setSwipeDragX(0);
+    setPhotoSlideX(0);
+    setDismissY(0);
+    setDismissingOut(false);
+    setPhotoZoomed(false);
     setTilt({ rx: 0, ry: 0, gx: 50, gy: 30 });
     swipeStateRef.current = null;
   }, [experience?.id, initialIndex, photos.length]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingPhotoFlipTimerRef.current !== null) {
+        window.clearTimeout(pendingPhotoFlipTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!experience) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
       if (!flipped && e.key === 'ArrowRight' && photos.length > 1) {
+        setPhotoZoomed(false);
         setIndex((i) => (i + 1) % photos.length);
       }
       if (!flipped && e.key === 'ArrowLeft' && photos.length > 1) {
+        setPhotoZoomed(false);
         setIndex((i) => (i - 1 + photos.length) % photos.length);
       }
     };
@@ -115,7 +142,6 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [experience, onClose, photos.length, flipped]);
 
-  // Compute monthly ranking badge (e.g. "#5 de Diciembre")
   const monthlyRankLabel = useMemo(() => {
     if (!experience || !experience.fecha || experience.fecha.length < 7) return null;
     const ym = experience.fecha.slice(0, 7);
@@ -157,21 +183,26 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
         }`
       : experience.rango_costo || '—';
 
-  /**
-   * Flips the card by +1 (clockwise / swipe right) or -1 (counter-clockwise / swipe left).
-   * When flipping to a specific side (e.g. "Volver a la foto"), adjusts by ±1 cleanly.
-   */
+  const completeDismissOut = () => {
+    if (dismissingOut) return;
+    soundEngine.playTap();
+    setDismissingOut(true);
+    window.setTimeout(() => {
+      onClose();
+    }, 220);
+  };
+
   const triggerFlip = (direction: 1 | -1 = 1, forceToFront = false) => {
     let nextTurn = flipTurn;
     if (forceToFront) {
       if (!flipped) return;
-      // Return to nearest even turn cleanly
       nextTurn = flipTurn > 0 ? flipTurn - 1 : flipTurn + 1;
     } else {
       nextTurn = flipTurn + direction;
     }
 
     const willBeBack = Math.abs(nextTurn) % 2 === 1;
+    setPhotoZoomed(false);
     setFlipTurn(nextTurn);
     setTilt({ rx: 0, ry: 0, gx: 50, gy: 30 });
 
@@ -203,15 +234,24 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
   };
 
   const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dismissingOut) return;
     if ((e.target as HTMLElement)?.closest?.('button')) return;
+    const startedOnPhoto = Boolean(
+      (e.target as HTMLElement)?.closest?.('.lb-front-photo-wrap')
+    );
     swipeStateRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
+      startTime: performance.now(),
       lastDx: 0,
+      lastDy: 0,
+      startedOnPhoto,
       lockedAxis: 'none',
     };
     setSwipeDragX(0);
+    setPhotoSlideX(0);
+    setDismissY(0);
   };
 
   const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -220,28 +260,53 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
       const dx = e.clientX - st.startX;
       const dy = e.clientY - st.startY;
 
-      if (st.lockedAxis === 'none' && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
-        if (Math.abs(dx) > Math.abs(dy) * 1.05) {
-          st.lockedAxis = 'x';
+      if (st.lockedAxis === 'none' && (Math.abs(dx) > 9 || Math.abs(dy) > 9)) {
+        if (Math.abs(dx) > Math.abs(dy) * 1.05 && !photoZoomed) {
+          st.lockedAxis =
+            st.startedOnPhoto && !flipped && photos.length > 1 ? 'x-photo' : 'x-flip';
           try {
             e.currentTarget.setPointerCapture(e.pointerId);
           } catch {
-            // ignore if browser disallows capture
+            // ignore
+          }
+        } else if (dy > 0 && Math.abs(dy) > Math.abs(dx) && !photoZoomed) {
+          const backScrollTop = backScrollRef.current?.scrollTop ?? 0;
+          if (!flipped || backScrollTop <= 1) {
+            st.lockedAxis = 'y-dismiss';
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
+          } else {
+            st.lockedAxis = 'y-scroll';
           }
         } else {
-          st.lockedAxis = 'y';
+          st.lockedAxis = 'y-scroll';
         }
       }
 
-      if (st.lockedAxis === 'x') {
+      if (st.lockedAxis === 'x-photo') {
+        st.lastDx = dx;
+        setPhotoSlideX(Math.max(-90, Math.min(90, dx * 0.55)));
+        return;
+      }
+
+      if (st.lockedAxis === 'x-flip') {
         st.lastDx = dx;
         setSwipeDragX(dx);
         return;
       }
+
+      if (st.lockedAxis === 'y-dismiss') {
+        const clampedDy = Math.max(0, dy);
+        st.lastDy = clampedDy;
+        setDismissY(clampedDy);
+        return;
+      }
     }
 
-    // Desktop hover 3D tilt when not actively swiping
-    if (e.pointerType === 'mouse' && isDoru && !flipped) {
+    if (e.pointerType === 'mouse' && isDoru && !flipped && !photoZoomed) {
       const rect = e.currentTarget.getBoundingClientRect();
       const px = (e.clientX - rect.left) / rect.width;
       const py = (e.clientY - rect.top) / rect.height;
@@ -261,8 +326,13 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
 
     const locked = st.lockedAxis;
     const dx = e ? e.clientX - st.startX : st.lastDx;
+    const dy = e ? Math.max(0, e.clientY - st.startY) : st.lastDy;
+    const dt = Math.max(1, performance.now() - st.startTime);
+    const vy = dy / dt;
+
     swipeStateRef.current = null;
     setSwipeDragX(0);
+    setPhotoSlideX(0);
 
     if (e) {
       try {
@@ -274,10 +344,31 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
       }
     }
 
-    if (locked === 'x') {
+    if (locked === 'x-photo') {
+      suppressClickUntilRef.current = performance.now() + 260;
+      if (Math.abs(dx) > 36 && photos.length > 1) {
+        soundEngine.playChipTick();
+        setPhotoZoomed(false);
+        if (dx < 0) setIndex((i) => (i + 1) % photos.length);
+        else setIndex((i) => (i - 1 + photos.length) % photos.length);
+      }
+      return;
+    }
+
+    if (locked === 'x-flip') {
       suppressClickUntilRef.current = performance.now() + 260;
       if (Math.abs(dx) > 38) {
         triggerFlip(dx > 0 ? 1 : -1);
+      }
+      return;
+    }
+
+    if (locked === 'y-dismiss') {
+      suppressClickUntilRef.current = performance.now() + 260;
+      if (dy > 100 || (dy > 42 && vy > 0.5)) {
+        completeDismissOut();
+      } else {
+        setDismissY(0);
       }
     }
   };
@@ -285,6 +376,35 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
   const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement)?.closest?.('button')) return;
     if (performance.now() < suppressClickUntilRef.current) return;
+
+    // On Cara A photo area: support Double Tap (1x <-> 2x zoom) AND Single Tap (3D flip)
+    const clickedPhoto = Boolean((e.target as HTMLElement)?.closest?.('.lb-front-photo-wrap'));
+    if (!flipped && clickedPhoto && activePhoto) {
+      const now = performance.now();
+      if (now - lastPhotoTapRef.current < 260) {
+        if (pendingPhotoFlipTimerRef.current !== null) {
+          window.clearTimeout(pendingPhotoFlipTimerRef.current);
+          pendingPhotoFlipTimerRef.current = null;
+        }
+        lastPhotoTapRef.current = 0;
+        soundEngine.playChipTick();
+        setPhotoZoomed((z) => !z);
+        return;
+      }
+      lastPhotoTapRef.current = now;
+      if (photoZoomed) {
+        // Single tap while zoomed smoothly exits zoom
+        soundEngine.playChipTick();
+        setPhotoZoomed(false);
+        return;
+      }
+      pendingPhotoFlipTimerRef.current = window.setTimeout(() => {
+        pendingPhotoFlipTimerRef.current = null;
+        triggerFlip(1);
+      }, 220);
+      return;
+    }
+
     triggerFlip(flipped ? -1 : 1);
   };
 
@@ -348,10 +468,39 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
       ? `rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${(baseDeg + tilt.ry).toFixed(2)}deg)`
       : `rotateY(${baseDeg}deg)`;
 
+  const backdropAlpha = dismissingOut
+    ? 0
+    : Math.max(0.2, 0.88 - Math.min(0.68, dismissY / 420));
+  const stageScale = Math.max(0.92, 1 - dismissY / 1600);
+
   return (
-    <div className="lightbox-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div
+      className="lightbox-backdrop"
+      style={{
+        backgroundColor: `rgba(2, 6, 23, ${backdropAlpha.toFixed(2)})`,
+        transition: dismissY > 0 ? 'none' : 'background-color 0.22s ease',
+      }}
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
       <div
-        className={`lightbox-stage ${isDoru ? 'lightbox-stage-doru' : ''}`}
+        className={`lightbox-stage ${isDoru ? 'lightbox-stage-doru' : ''} ${
+          dismissingOut ? 'gesture-dismiss-out' : ''
+        }`}
+        style={
+          dismissingOut
+            ? undefined
+            : dismissY > 0
+            ? {
+                animation: 'none',
+                transition: 'none',
+                transform: `translate3d(0, ${dismissY}px, 0) scale(${stageScale.toFixed(3)})`,
+              }
+            : {
+                transition: 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
+              }
+        }
         onClick={(e) => e.stopPropagation()}
       >
         {/* Fixed Close Button OUTSIDE the flipping card */}
@@ -398,11 +547,11 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
           </div>
         )}
 
-        {/* 3D Perspective Collector Card Wrapper — Tap OR Swipe Left/Right on EITHER face! */}
+        {/* 3D Perspective Collector Card Wrapper — Swipe Down to Close | Swipe Sideways or Tap to Flip! */}
         <div
           className={`lb-flip-perspective ${isDoru ? 'lb-is-doru' : 'lb-is-recuerdo'} ${
             flipped ? 'is-flipped' : ''
-          } ${swipeDragX !== 0 ? 'is-swiping-3d' : ''}`}
+          } ${swipeDragX !== 0 || dismissY > 0 ? 'is-swiping-3d' : ''}`}
           onPointerDown={handleCardPointerDown}
           onPointerMove={handleCardPointerMove}
           onPointerUp={finishCardSwipe}
@@ -426,9 +575,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
                     : 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
               }}
             >
-              {/* ============================================================
-                  CARA A (FRENTE LIMPIO — Foto a sangre object-cover + Título)
-                 ============================================================ */}
+              {/* CARA A (FRENTE LIMPIO — object-cover + Double Tap 1x <-> 2x Zoom) */}
               <div
                 ref={frontCaptureRef}
                 className={`lb-face lb-face-front ${isDoru ? 'lb-card-doru' : 'lb-card-recuerdo'}`}
@@ -445,7 +592,20 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
 
                 <div className="lb-front-photo-wrap">
                   {activePhoto ? (
-                    <img src={activePhoto} alt={experience.nombre} className="lb-front-photo-cover" draggable={false} />
+                    <img
+                      src={activePhoto}
+                      alt={experience.nombre}
+                      className={`lb-front-photo-cover ${photoZoomed ? 'lb-photo-zoomed' : ''}`}
+                      style={
+                        photoSlideX !== 0 && !photoZoomed
+                          ? {
+                              transition: 'none',
+                              transform: `translate3d(${photoSlideX.toFixed(1)}px, 0, 0)`,
+                            }
+                          : undefined
+                      }
+                      draggable={false}
+                    />
                   ) : (
                     <div className="lb-front-photo-placeholder">
                       <DoruletLogo size={72} mode="static" />
@@ -453,6 +613,12 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
                   )}
 
                   <div className="lb-front-vignette" aria-hidden="true" />
+
+                  {photoZoomed && (
+                    <span className="lb-zoom-badge tabular">
+                      <ZoomIn size={12} strokeWidth={1.75} /> 2x
+                    </span>
+                  )}
 
                   {photos.length > 1 && (
                     <>
@@ -463,6 +629,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
                         onClick={(e) => {
                           e.stopPropagation();
                           soundEngine.playTap();
+                          setPhotoZoomed(false);
                           setIndex((i) => (i - 1 + photos.length) % photos.length);
                         }}
                         aria-label="Foto anterior"
@@ -476,6 +643,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
                         onClick={(e) => {
                           e.stopPropagation();
                           soundEngine.playTap();
+                          setPhotoZoomed(false);
                           setIndex((i) => (i + 1) % photos.length);
                         }}
                         aria-label="Siguiente foto"
@@ -522,9 +690,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
                 </div>
               </div>
 
-              {/* ============================================================
-                  CARA B (REVERSO — Detalles completos + Ranking del Mes + Swipe/Tap Back)
-                 ============================================================ */}
+              {/* CARA B (REVERSO — Detalles completos + Ranking del Mes + Swipe Down to Close) */}
               <div className={`lb-face lb-face-back ${isDoru ? 'lb-card-doru lb-back-doru' : 'lb-card-recuerdo'}`}>
                 {isDoru && (
                   <>
@@ -537,8 +703,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
                   </>
                 )}
 
-                {/* Removed stopPropagation here so BOTH tapping & horizontal swiping flip back cleanly! */}
-                <div className="lb-back-scroll">
+                <div ref={backScrollRef} className="lb-back-scroll">
                   <div className="lb-back-header">
                     <div className="lb-back-top-pills">
                       <span className="pill pill-cat">

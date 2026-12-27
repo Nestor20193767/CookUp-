@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Award,
   Bookmark,
@@ -46,6 +46,7 @@ interface RankingViewProps {
   onEdit: (exp: Experience) => void;
   onDelete: (exp: Experience) => void;
   onOpenCreate: () => void;
+  onRefresh?: () => Promise<void>;
   highlightedExpId?: string | null;
   exitingMap?: Record<string, 'recuerdo' | 'doru'>;
   restoredExpId?: string | null;
@@ -69,12 +70,88 @@ export const RankingView: React.FC<RankingViewProps> = ({
   onEdit,
   onDelete,
   onOpenCreate,
+  onRefresh,
   highlightedExpId = null,
   exitingMap = {},
   restoredExpId = null,
 }) => {
   const [showFilters, setShowFilters] = useState(false);
   const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
+
+  // Pull-to-Refresh with rotating Dorulet 8-point compass star (only from scrollTop === 0)
+  const [ptrPull, setPtrPull] = useState(0);
+  const [ptrRefreshing, setPtrRefreshing] = useState(false);
+  const ptrTouchRef = useRef<{ startX: number; startY: number; pulling: boolean } | null>(null);
+
+  const handlePtrTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!onRefresh || ptrRefreshing || lightboxExp) return;
+    if (window.scrollY > 1) return;
+    const t = e.touches[0];
+    if (!t) return;
+    ptrTouchRef.current = { startX: t.clientX, startY: t.clientY, pulling: false };
+  };
+
+  const handlePtrTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const st = ptrTouchRef.current;
+    if (!st || ptrRefreshing) return;
+    if (window.scrollY > 1) {
+      ptrTouchRef.current = null;
+      if (ptrPull > 0) setPtrPull(0);
+      return;
+    }
+    const t = e.touches[0];
+    if (!t) return;
+    const dx = t.clientX - st.startX;
+    const dy = t.clientY - st.startY;
+
+    if (!st.pulling) {
+      if (dy > 12 && dy > Math.abs(dx) * 1.25) {
+        st.pulling = true;
+      } else if (Math.abs(dx) > 12 || dy < -6) {
+        ptrTouchRef.current = null;
+        return;
+      } else {
+        return;
+      }
+    }
+
+    // Damped elastic pull distance (max ~110px visual height)
+    const damped = Math.min(112, Math.pow(Math.max(0, dy), 0.86));
+    setPtrPull(damped);
+  };
+
+  const handlePtrTouchEnd = async () => {
+    const st = ptrTouchRef.current;
+    ptrTouchRef.current = null;
+    if (!st || !st.pulling) {
+      if (ptrPull > 0 && !ptrRefreshing) setPtrPull(0);
+      return;
+    }
+
+    if (ptrPull >= 70 && onRefresh) {
+      soundEngine.playChipTick();
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(12);
+        }
+      } catch {
+        // ignore
+      }
+      setPtrRefreshing(true);
+      setPtrPull(64);
+      const minSpin = new Promise((r) => window.setTimeout(r, 420));
+      try {
+        await Promise.all([onRefresh(), minSpin]);
+      } catch {
+        await minSpin;
+      } finally {
+        setPtrRefreshing(false);
+        setPtrPull(0);
+      }
+    } else {
+      setPtrPull(0);
+    }
+  };
 
   const reasons = useMemo(() => {
     const set = new Set<string>();
@@ -96,8 +173,57 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
   const onlyDorusActive = minScore >= 9.0;
 
+  const ptrReady = ptrPull >= 70;
+  const ptrVisible = ptrPull > 2 || ptrRefreshing;
+
   return (
-    <div className="view-stack">
+    <div
+      className={`view-stack ${ptrPull > 4 ? 'is-ptr-pulling' : ''}`}
+      onTouchStart={handlePtrTouchStart}
+      onTouchMove={handlePtrTouchMove}
+      onTouchEnd={handlePtrTouchEnd}
+      onTouchCancel={handlePtrTouchEnd}
+    >
+      {/* Pull-to-Refresh Dorulet Compass Star Indicator */}
+      {onRefresh && (
+        <div
+          className={`ptr-bar ${ptrRefreshing ? 'is-refreshing' : ''} ${ptrReady ? 'is-ready' : ''}`}
+          style={{
+            height: `${ptrVisible ? Math.round(ptrPull) : 0}px`,
+            opacity: ptrVisible ? Math.min(1, ptrPull / 46) : 0,
+            transition:
+              ptrTouchRef.current?.pulling
+                ? 'none'
+                : 'height 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease',
+          }}
+          aria-live="polite"
+        >
+          <div className="ptr-inner">
+            <div
+              className="ptr-star-wrap"
+              style={
+                ptrRefreshing
+                  ? undefined
+                  : {
+                      transform: `rotate(${(ptrPull * 2.4).toFixed(1)}deg) scale(${(
+                        0.76 + Math.min(0.3, ptrPull / 260)
+                      ).toFixed(3)})`,
+                    }
+              }
+            >
+              <DoruletLogo size={30} mode={ptrRefreshing ? 'loading' : 'static'} />
+            </div>
+            <span className="ptr-label">
+              {ptrRefreshing
+                ? 'Actualizando recuerdos...'
+                : ptrReady
+                ? 'Suelta para actualizar'
+                : 'Desliza para actualizar'}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Compact KPI Strip */}
       {summary && (
         <section className="kpi-grid">

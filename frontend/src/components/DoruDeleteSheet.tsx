@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Experience } from '../types';
+import { soundEngine } from '../utils/soundEngine';
 import { DoruletLogo } from './DoruletLogo';
 
 interface DoruDeleteSheetProps {
@@ -35,7 +36,13 @@ export const DoruDeleteSheet: React.FC<DoruDeleteSheetProps> = ({
   onKeep,
   onConfirmDelete,
 }) => {
+  const [dragY, setDragY] = useState(0);
+  const [dismissingOut, setDismissingOut] = useState(false);
+  const dragStartRef = useRef<{ y: number; time: number } | null>(null);
+
   useEffect(() => {
+    setDragY(0);
+    setDismissingOut(false);
     if (!experience) return;
     // Soft warning haptic when opening Doru delete confirmation
     try {
@@ -55,8 +62,55 @@ export const DoruDeleteSheet: React.FC<DoruDeleteSheetProps> = ({
   if (!experience) return null;
 
   return (
-    <div className="modal-backdrop delete-sheet-backdrop" onClick={onKeep} role="dialog" aria-modal="true">
-      <div className="doru-delete-sheet" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop delete-sheet-backdrop"
+      style={dragY > 0 ? { backgroundColor: `rgba(2, 6, 23, ${Math.max(0.2, 0.68 - dragY / 420).toFixed(2)})` } : undefined}
+      onClick={onKeep}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className={`doru-delete-sheet ${dismissingOut ? 'gesture-dismiss-out' : ''}`}
+        style={
+          dismissingOut
+            ? undefined
+            : dragY > 0
+            ? {
+                animation: 'none',
+                transition: 'none',
+                transform: `translate3d(0, ${dragY}px, 0) scale(${Math.max(0.94, 1 - dragY / 1800).toFixed(3)})`,
+              }
+            : { transition: 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)' }
+        }
+        onPointerDown={(e) => {
+          if (dismissingOut || (e.target as HTMLElement)?.closest?.('button')) return;
+          dragStartRef.current = { y: e.clientY, time: performance.now() };
+        }}
+        onPointerMove={(e) => {
+          if (!dragStartRef.current) return;
+          setDragY(Math.max(0, e.clientY - dragStartRef.current.y));
+        }}
+        onPointerUp={(e) => {
+          if (!dragStartRef.current) return;
+          const dy = Math.max(0, e.clientY - dragStartRef.current.y);
+          const vy = dy / Math.max(1, performance.now() - dragStartRef.current.time);
+          dragStartRef.current = null;
+          if (dy > 90 || (dy > 38 && vy > 0.5)) {
+            soundEngine.playTap();
+            setDismissingOut(true);
+            window.setTimeout(() => {
+              onKeep();
+            }, 220);
+          } else {
+            setDragY(0);
+          }
+        }}
+        onPointerCancel={() => {
+          dragStartRef.current = null;
+          setDragY(0);
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-handle" />
         <button
           type="button"

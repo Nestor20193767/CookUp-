@@ -106,9 +106,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   const prevScoreRef = useRef<number>(9.0);
   const [doruCrossKey, setDoruCrossKey] = useState(0);
 
-  // Swipe-down-to-close on modal handle/header
+  // Swipe-down-to-close on modal handle/header OR form top (scrollTop === 0) with velocity check
   const [sheetDragY, setSheetDragY] = useState(0);
-  const sheetDragStartRef = useRef<number | null>(null);
+  const sheetDragStartRef = useRef<{ x: number; y: number; time: number; active: boolean } | null>(null);
+  const modalFormRef = useRef<HTMLFormElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -190,21 +191,50 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
     }
   };
 
-  const handleSheetDragStart = (e: React.PointerEvent) => {
-    sheetDragStartRef.current = e.clientY;
+  const handleSheetDragStart = (e: React.PointerEvent, fromForm = false) => {
+    if (fromForm) {
+      if ((e.target as HTMLElement)?.closest?.('input, textarea, select, button, label')) return;
+      if ((modalFormRef.current?.scrollTop ?? 0) > 1) return;
+    }
+    sheetDragStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      time: performance.now(),
+      active: !fromForm,
+    };
   };
 
   const handleSheetDragMove = (e: React.PointerEvent) => {
-    if (sheetDragStartRef.current === null) return;
-    const dy = Math.max(0, e.clientY - sheetDragStartRef.current);
-    setSheetDragY(dy);
+    const st = sheetDragStartRef.current;
+    if (!st) return;
+    const dx = e.clientX - st.x;
+    const dy = e.clientY - st.y;
+
+    if (!st.active) {
+      if (dy > 10 && Math.abs(dy) > Math.abs(dx) * 1.15 && (modalFormRef.current?.scrollTop ?? 0) <= 1) {
+        st.active = true;
+      } else if (Math.abs(dx) > 10 || dy < -6) {
+        sheetDragStartRef.current = null;
+        return;
+      } else {
+        return;
+      }
+    }
+
+    setSheetDragY(Math.max(0, dy));
   };
 
-  const handleSheetDragEnd = () => {
-    if (sheetDragStartRef.current === null) return;
-    const dy = sheetDragY;
+  const handleSheetDragEnd = (e?: React.PointerEvent) => {
+    const st = sheetDragStartRef.current;
+    if (!st) return;
+    const dy = e ? Math.max(0, e.clientY - st.y) : sheetDragY;
+    const dt = Math.max(1, performance.now() - st.time);
+    const vy = dy / dt;
+    const wasActive = st.active;
     sheetDragStartRef.current = null;
-    if (dy > 85) {
+
+    if (wasActive && (dy > 100 || (dy > 42 && vy > 0.5))) {
+      soundEngine.playTap();
       setSheetDragY(0);
       onClose();
     } else {
@@ -337,9 +367,17 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
     }
   };
 
+  const modalBackdropAlpha = Math.max(0.18, 0.68 - Math.min(0.5, sheetDragY / 450));
+  const modalSheetScale = Math.max(0.94, 1 - sheetDragY / 1800);
+
   return (
     <div
       className={`modal-backdrop ${closing ? 'modal-backdrop-closing' : ''}`}
+      style={
+        sheetDragY > 0
+          ? { backgroundColor: `rgba(2, 6, 23, ${modalBackdropAlpha.toFixed(2)})` }
+          : undefined
+      }
       onClick={onClose}
     >
       <div
@@ -348,19 +386,21 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           sheetDragY > 0
             ? {
                 animation: 'none',
-                transform: `translateY(${sheetDragY}px)`,
+                transform: `translate3d(0, ${sheetDragY}px, 0) scale(${modalSheetScale.toFixed(3)})`,
                 transition: 'none',
               }
-            : undefined
+            : {
+                transition: 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
+              }
         }
         onClick={(e) => e.stopPropagation()}
       >
         <div
           className="modal-drag-zone"
-          onPointerDown={handleSheetDragStart}
+          onPointerDown={(e) => handleSheetDragStart(e, false)}
           onPointerMove={handleSheetDragMove}
           onPointerUp={handleSheetDragEnd}
-          onPointerCancel={handleSheetDragEnd}
+          onPointerCancel={() => handleSheetDragEnd()}
         >
           <div className="modal-handle" />
           <header className="modal-header">
@@ -382,7 +422,16 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           </header>
         </div>
 
-        <form onSubmit={handleSubmit} className="modal-form" noValidate>
+        <form
+          ref={modalFormRef}
+          onSubmit={handleSubmit}
+          className="modal-form"
+          onPointerDown={(e) => handleSheetDragStart(e, true)}
+          onPointerMove={handleSheetDragMove}
+          onPointerUp={handleSheetDragEnd}
+          onPointerCancel={() => handleSheetDragEnd()}
+          noValidate
+        >
           {error && <div className="inline-error">{error}</div>}
 
           {/* Nombre */}
