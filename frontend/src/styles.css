@@ -5478,6 +5478,40 @@ body {
   line-height: 1.45;
 }
 
+/* Native-Feel Toggle Switch (Sonidos de interfaz) */
+.toggle-switch {
+  position: relative;
+  width: 50px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  padding: 3px;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.toggle-switch.is-on {
+  background: var(--gradient-brand);
+  border-color: transparent;
+}
+
+.toggle-thumb {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(14, 19, 32, 0.26);
+  transform: translateX(0);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.toggle-switch.is-on .toggle-thumb {
+  transform: translateX(20px);
+}
+
 /* Undo Restoration Relight Pulse */
 .card-restored .doru-seal-badge .dorulet-logo,
 .card-restored .doru-photo-stamp .dorulet-logo {

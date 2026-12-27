@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
+import { soundEngine } from '../utils/soundEngine';
 import { DoruletLogo } from './DoruletLogo';
 
 export interface CreationFeedbackEvent {
@@ -61,6 +62,13 @@ export const CreationFeedback: React.FC<CreationFeedbackProps> = ({ event, onDis
 
     setPhase('active');
     setCanTapDismiss(false);
+
+    // Synchronized UI Micro-Sounds: Doru sweep (0-520ms) + Cmaj9 chord at ignition vs. clean 2-note Recuerdo chime
+    if (event.kind === 'doru') {
+      soundEngine.playSaveDoru();
+    } else {
+      soundEngine.playSaveRecuerdo();
+    }
 
     // Haptics: Crescendo (3 building soft pulses -> heavy ignition) for Doru; 1 light tap for Recuerdo
     try {

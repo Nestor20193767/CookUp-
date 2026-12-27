@@ -18,6 +18,8 @@ import {
   Tag,
   Trash2,
   Upload,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { api, savePin } from '../api';
@@ -28,6 +30,7 @@ import {
   getPushCapability,
   type PushCapability,
 } from '../utils/push';
+import { soundEngine } from '../utils/soundEngine';
 import type { ThemePreference } from '../utils/theme';
 import { AppIcon, CATEGORY_ICON_OPTIONS } from './AppIcon';
 
@@ -67,6 +70,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [pushCap, setPushCap] = useState<PushCapability | null>(null);
   const [pushDevicesCount, setPushDevicesCount] = useState<number>(0);
   const [pushBusy, setPushBusy] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => soundEngine.isEnabled());
 
   useEffect(() => {
     setSelectedCurrency(currency);
@@ -253,6 +257,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={() => onChangeTheme('dark')}
           >
             <Moon size={14} strokeWidth={1.75} /> Oscuro
+          </button>
+        </div>
+      </section>
+
+      {/* Interface Micro-Sounds Toggle (Web Audio API — zero external MP3s) */}
+      <section className="settings-card">
+        <div className="status-row">
+          <div className="status-icon">
+            {soundEnabled ? (
+              <Volume2 size={20} strokeWidth={1.75} />
+            ) : (
+              <VolumeX size={20} strokeWidth={1.75} />
+            )}
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h3>Sonidos de interfaz</h3>
+            <p className="muted-sub">
+              Efectos suaves al guardar recuerdos y desbloquear Dorus
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={soundEnabled}
+            aria-label="Activar o desactivar sonidos de interfaz"
+            className={`toggle-switch ${soundEnabled ? 'is-on' : ''}`}
+            onClick={() => {
+              const next = !soundEnabled;
+              setSoundEnabled(next);
+              soundEngine.setEnabled(next);
+              if (next) {
+                soundEngine.playTap();
+                onNotify('Sonidos de interfaz activados.');
+              } else {
+                onNotify('Sonidos de interfaz silenciados.');
+              }
+            }}
+          >
+            <span className="toggle-thumb" />
           </button>
         </div>
       </section>

@@ -19,6 +19,7 @@ import {
 import type { Category, CurrencyCode, Experience, ExperiencePayload, ZoneOption } from '../types';
 import { compressImageToDataUrl } from '../utils/imageCompress';
 import { MAX_PHOTOS_PER_EXPERIENCE, parsePhotos, serializePhotos } from '../utils/photos';
+import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
 
@@ -172,9 +173,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
     prevScoreRef.current = nextScore;
     setPuntaje(nextScore);
 
-    // Fire 1 Medium haptic + star pop + golden sheen ONLY when crossing < 9.0 -> >= 9.0
+    // Fire 1 Medium haptic + crystal chime + star pop + golden sheen ONLY when crossing < 9.0 -> >= 9.0
     if (prev < 9.0 && nextScore >= 9.0) {
       setDoruCrossKey((k) => k + 1);
+      soundEngine.playDoruThreshold();
       try {
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
           navigator.vibrate(22);
@@ -291,6 +293,8 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       parsedMonto = Number(num.toFixed(2));
     }
 
+    // Unlock Web Audio inside direct tap gesture so iOS Safari plays post-save sound cleanly
+    soundEngine.unlock();
     setSaving(true);
     setError('');
     try {

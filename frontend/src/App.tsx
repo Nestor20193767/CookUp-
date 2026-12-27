@@ -32,6 +32,7 @@ import { RankingView } from './components/RankingView';
 import { SettingsView } from './components/SettingsView';
 import { WrappedView } from './components/WrappedView';
 import { registerDoruletServiceWorker } from './utils/push';
+import { soundEngine } from './utils/soundEngine';
 import {
   applyThemeToDocument,
   getSavedThemePreference,
@@ -514,6 +515,11 @@ export function App() {
 
       // 1. Trigger exit choreography (after a brief 110ms beat for Doru so the bottom sheet clears first)
       window.setTimeout(() => {
+        if (kind === 'doru') {
+          soundEngine.playDeleteDoru();
+        } else {
+          soundEngine.playDeleteRecuerdo();
+        }
         setExitingMap((prev) => ({ ...prev, [exp.id]: kind }));
 
         // 2. Once exit animation completes, hide optimistically & show Undo toast
@@ -714,7 +720,10 @@ export function App() {
             <button
               type="button"
               className="btn-gold full-width sidebar-cta"
-              onClick={() => openExperienceModal(null)}
+              onClick={() => {
+                soundEngine.playTap();
+                openExperienceModal(null);
+              }}
             >
               <Plus size={18} strokeWidth={2} /> Nuevo Recuerdo
             </button>
@@ -918,7 +927,10 @@ export function App() {
                   // ignore
                 }
               }}
-              onClick={() => openExperienceModal(null)}
+              onClick={() => {
+                soundEngine.playTap();
+                openExperienceModal(null);
+              }}
             >
               <Plus size={26} strokeWidth={2.4} className="fab-plus-icon" />
             </button>
