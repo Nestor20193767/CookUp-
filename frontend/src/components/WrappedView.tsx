@@ -106,7 +106,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
   // 3D Hero transition kind (mode flip vs period swipe left/right)
   const [heroAnimKind, setHeroAnimKind] = useState<'flip' | 'swipe-next' | 'swipe-prev'>('flip');
-  const heroSwipeStartRef = useRef<number | null>(null);
+  const heroSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // Sticky Quick-Nav active section
   const [activeSection, setActiveSection] = useState<WrappedSectionId>('resumen');
@@ -558,14 +558,17 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   : 'hero-3d-swipe-prev'
               } ${exportingHero ? 'exporting-hero' : ''}`}
               onPointerDown={(e) => {
-                heroSwipeStartRef.current = e.clientX;
+                heroSwipeStartRef.current = { x: e.clientX, y: e.clientY };
               }}
               onPointerUp={(e) => {
-                if (heroSwipeStartRef.current === null) return;
-                const dx = e.clientX - heroSwipeStartRef.current;
+                if (!heroSwipeStartRef.current) return;
+                const dx = e.clientX - heroSwipeStartRef.current.x;
+                const dy = e.clientY - heroSwipeStartRef.current.y;
                 heroSwipeStartRef.current = null;
-                if (dx < -55) stepPeriod('older');
-                else if (dx > 55) stepPeriod('newer');
+                if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+                  if (dx < 0) stepPeriod('older');
+                  else stepPeriod('newer');
+                }
               }}
             >
               {mode === 'annual' && (

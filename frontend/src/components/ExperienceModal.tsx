@@ -347,6 +347,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         style={
           sheetDragY > 0
             ? {
+                animation: 'none',
                 transform: `translateY(${sheetDragY}px)`,
                 transition: 'none',
               }

@@ -147,8 +147,9 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   const [selectedStarIdx, setSelectedStarIdx] = useState(0);
   const [annualSuspenseDone, setAnnualSuspenseDone] = useState(false);
 
-  // Horizontal swipe gesture tracking
+  // Horizontal swipe gesture tracking (suppresses trailing tap so swipe never double-skips!)
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressTapUntilRef = useRef(0);
   const shellRef = useRef<HTMLDivElement | null>(null);
 
   const isAnnual = mode === 'annual';
@@ -389,7 +390,8 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     const dx = e.clientX - swipeStartRef.current.x;
     const dy = e.clientY - swipeStartRef.current.y;
     swipeStartRef.current = null;
-    if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      suppressTapUntilRef.current = performance.now() + 280;
       if (dx < 0) goSlide(slide + 1);
       else goSlide(Math.max(0, slide - 1));
     }
@@ -510,18 +512,24 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
           </div>
         </div>
 
-        {/* Tap Zones (keep z-index below interactive constellation / share buttons) */}
+        {/* Tap Zones (keep z-index below interactive constellation / share buttons; guarded against swipe double-fire) */}
         <button
           type="button"
           className="story-tap-left story-ui-chrome"
           aria-label="Lámina anterior"
-          onClick={() => goSlide(Math.max(0, slide - 1))}
+          onClick={() => {
+            if (performance.now() < suppressTapUntilRef.current) return;
+            goSlide(Math.max(0, slide - 1));
+          }}
         />
         <button
           type="button"
           className="story-tap-right story-ui-chrome"
           aria-label="Lámina siguiente"
-          onClick={() => goSlide(slide + 1)}
+          onClick={() => {
+            if (performance.now() < suppressTapUntilRef.current) return;
+            goSlide(slide + 1);
+          }}
         />
 
         {/* 3D Perspective Stage (Cube 3D for Monthly, Portal 3D for Annual Constellation) */}
