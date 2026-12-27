@@ -7639,7 +7639,7 @@ body {
   transform: scale(0.92);
 }
 
-/* 3D Perspective Container */
+/* 3D Perspective Container (touch-action: pan-y lets vertical scroll work while horizontal swipe flips 3D!) */
 .lb-flip-perspective {
   position: relative;
   z-index: 2;
@@ -7647,8 +7647,13 @@ body {
   height: 100%;
   perspective: 1200px;
   -webkit-perspective: 1200px;
+  touch-action: pan-y;
   cursor: pointer;
   user-select: none;
+}
+
+.lb-flip-perspective.is-swiping-3d {
+  cursor: grabbing;
 }
 
 .lb-flip-inner {
@@ -8155,4 +8160,216 @@ body {
     opacity: 1;
     pointer-events: auto;
   }
+}
+
+
+/* ============================================================================
+   HOLISTIC MICRO-ANIMATIONS AUDIT POLISH (CHIPS, SEARCH, FORMS, CHARTS, THEME)
+   ============================================================================ */
+
+/* 1. Smooth 250ms Theme Switch Transition (Zero harsh flash Light <-> Dark) */
+:root.theme-transitioning,
+:root.theme-transitioning body,
+:root.theme-transitioning .mobile-header,
+:root.theme-transitioning .mobile-bottom-nav,
+:root.theme-transitioning .settings-card,
+:root.theme-transitioning .exp-card,
+:root.theme-transitioning .kpi-card,
+:root.theme-transitioning .chart-card,
+:root.theme-transitioning .cat-chip {
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    color 0.25s ease !important;
+}
+
+/* 2. Chips Elastic Tactile Bounce (scale 0.95 -> 1.03 -> 1) */
+.cat-chip,
+.select-pill,
+.wrapped-nav-pill {
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.cat-chip:active,
+.select-pill:active,
+.wrapped-nav-pill:active {
+  transform: scale(0.95);
+}
+
+.cat-chip.active,
+.select-pill.active {
+  animation: doruChipPop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes doruChipPop {
+  0% { transform: scale(0.95); }
+  62% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+/* 3. Search Bar Focus Gold Glow + Subtle Magnifier Pulse (Silent on typing) */
+.search-input-wrap {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.search-input-wrap:focus-within {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 0 3px rgba(242, 184, 75, 0.15);
+}
+
+.search-input-wrap:focus-within .search-lens-icon {
+  color: var(--accent-gold);
+  animation: lensPulse 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes lensPulse {
+  0% { transform: scale(1); }
+  55% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+/* Expandable Filter Panel Elastic Reveal */
+.filter-panel-enter {
+  animation: filterPanelIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes filterPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 4. Form Validation Horizontal Shake + Photo Attachment Pop-In + Edit Title Pulse */
+.field-shake {
+  animation: fieldHorizontalShake 0.26s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.field-invalid {
+  border-color: #d9534f !important;
+  box-shadow: 0 0 0 3px rgba(217, 83, 79, 0.18) !important;
+}
+
+@keyframes fieldHorizontalShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  88% { transform: translateX(3px); }
+}
+
+.photo-tile-enter {
+  animation: photoTilePop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes photoTilePop {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.modal-title-edit-pulse {
+  animation: editTitlePulse 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes editTitlePulse {
+  0% { opacity: 0.6; transform: scale(0.96); }
+  65% { opacity: 1; transform: scale(1.03); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* 5. Header Average Pill & Counter Micro-Pulse on Metric Updates */
+.header-pill-pulse {
+  animation: headerPillPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes headerPillPop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.09); box-shadow: 0 0 18px rgba(242, 184, 75, 0.42); }
+  100% { transform: scale(1); }
+}
+
+.metric-pop-subtle {
+  display: inline-block;
+  animation: metricFadePop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes metricFadePop {
+  0% { opacity: 0.6; transform: translateY(-2px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+/* 6. Gallery Lightbox Smooth Zoom-In Reveal (scale 0.94 -> 1, 240ms) */
+.lightbox-stage {
+  animation: lightboxZoomIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lightboxZoomIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 7. Mapa de Momentos One-Shot Viewport Scroll Reveal (450ms) */
+.chart-pending-view {
+  opacity: 0;
+  transform: translateY(18px) scale(0.98);
+}
+
+.chart-in-view {
+  animation: chartViewportReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes chartViewportReveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 8. Smooth Collapse / Reveal for "Ocultar pendientes" in Trophy Cabinet (220ms) */
+.locked-medals-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: scale(1);
+  transform-origin: top center;
+  transition:
+    grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    transform 0.22s ease;
+}
+
+.locked-medals-collapse.is-closed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+}
+
+.locked-medals-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
 }

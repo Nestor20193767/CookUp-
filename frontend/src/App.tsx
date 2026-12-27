@@ -482,9 +482,18 @@ export function App() {
   };
 
   const handleChangeTheme = (next: ThemePreference) => {
+    const resolved = resolveTheme(next);
+    soundEngine.playSwitch(resolved === 'dark');
+
+    // Smooth 250ms root transition when switching Light <-> Dark (zero harsh flash)
+    document.documentElement.classList.add('theme-transitioning');
     setThemePref(next);
     saveThemePreference(next);
-    applyThemeToDocument(resolveTheme(next));
+    applyThemeToDocument(resolved);
+    window.setTimeout(() => {
+      document.documentElement.classList.remove('theme-transitioning');
+    }, 280);
+
     const labels: Record<ThemePreference, string> = {
       system: 'Tema automático según tu dispositivo',
       light: 'Modo claro activado',
@@ -683,6 +692,18 @@ export function App() {
   const TipIcon = currentTip.icon;
   const totalMemories = Math.max(0, (analytics?.summary.total ?? 0) - hiddenCount);
   const totalDorus = Math.max(0, (analytics?.summary.dorus_count ?? 0) - hiddenDorusCount);
+  const currentAvgScore = analytics?.summary.avg_score ?? 0;
+
+  // Header counter & average pill micro-pulse whenever metrics update after create/edit/delete
+  const [headerPulseKey, setHeaderPulseKey] = useState(0);
+  const prevMetricsRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    const sig = `${totalMemories}|${totalDorus}|${currentAvgScore.toFixed(1)}`;
+    if (prevMetricsRef.current !== null && prevMetricsRef.current !== sig) {
+      setHeaderPulseKey((k) => k + 1);
+    }
+    prevMetricsRef.current = sig;
+  }, [totalMemories, totalDorus, currentAvgScore]);
   const adjustedSummary = React.useMemo(() => {
     if (!analytics?.summary) return null;
     if (hiddenCount === 0) return analytics.summary;
@@ -827,15 +848,21 @@ export function App() {
                 <DoruletLogo size={34} mode="static" />
                 <div>
                   <h1>Dorulet</h1>
-                  <span className="tabular">
+                  <span
+                    key={headerPulseKey > 0 ? `cnt-${headerPulseKey}` : 'cnt-init'}
+                    className={`tabular ${headerPulseKey > 0 ? 'metric-pop-subtle' : ''}`}
+                  >
                     {totalMemories} {totalMemories === 1 ? 'recuerdo' : 'recuerdos'} · {totalDorus}{' '}
                     {totalDorus === 1 ? 'Doru' : 'Dorus'}
                   </span>
                 </div>
               </div>
-              <div className="header-avg-pill tabular">
+              <div
+                key={headerPulseKey > 0 ? `avg-${headerPulseKey}` : 'avg-init'}
+                className={`header-avg-pill tabular ${headerPulseKey > 0 ? 'header-pill-pulse' : ''}`}
+              >
                 <Star size={13} strokeWidth={1.75} fill="currentColor" />
-                <span>{(analytics?.summary.avg_score ?? 0).toFixed(1)}</span>
+                <span>{currentAvgScore.toFixed(1)}</span>
               </div>
             </header>
 

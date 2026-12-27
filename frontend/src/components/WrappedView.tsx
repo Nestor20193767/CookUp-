@@ -232,7 +232,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
     const curIdx = periods.indexOf(recap.selected_period || '');
     const nextIdx = periods.indexOf(nextPeriod);
     setHeroAnimKind(nextIdx > curIdx ? 'swipe-prev' : 'swipe-next');
-    soundEngine.playTap();
+    soundEngine.playChipTick();
     setPeriod(nextPeriod);
   };
 
@@ -388,7 +388,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   };
 
   const scrollToSection = (id: WrappedSectionId) => {
-    soundEngine.playTap();
+    soundEngine.playChipTick();
     setActiveSection(id);
     const el = document.getElementById(`wrap-sec-${id}`);
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1207,7 +1207,10 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                         key={card.key}
                         className="polaroid-card stagger-in"
                         style={{ '--stagger-i': Math.min(i, 12) } as React.CSSProperties}
-                        onClick={() => setLightboxState({ exp: card.exp, photoIdx: card.photoIdx })}
+                        onClick={() => {
+                      soundEngine.playTap();
+                      setLightboxState({ exp: card.exp, photoIdx: card.photoIdx });
+                    }}
                       >
                         <div className="polaroid-img-wrap">
                           <img src={card.src} alt={card.exp.nombre} loading="lazy" />
@@ -1247,7 +1250,11 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
               <button
                 type="button"
                 className="link-btn"
-                onClick={() => setShowLocked((v) => !v)}
+                onClick={() => {
+                  const next = !showLocked;
+                  soundEngine.playSwitch(next);
+                  setShowLocked(next);
+                }}
               >
                 {showLocked ? 'Ocultar pendientes' : `Ver pendientes (${lockedBadges.length})`}
               </button>
@@ -1259,7 +1266,10 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   key={g}
                   type="button"
                   className={`cat-chip ${trophyGroup === g ? 'active' : ''}`}
-                  onClick={() => setTrophyGroup(g)}
+                  onClick={() => {
+                    soundEngine.playChipTick();
+                    setTrophyGroup(g);
+                  }}
                 >
                   {g}
                 </button>
@@ -1311,36 +1321,40 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
               </div>
             )}
 
-            {showLocked && filteredLocked.length > 0 && (
-              <div className="badges-grid mt-12">
-                {filteredLocked.map((b, i) => (
-                  <article
-                    key={b.id}
-                    className="medal-card medal-locked stagger-in"
-                    style={{ '--stagger-i': Math.min(i, 8) } as React.CSSProperties}
-                  >
-                    <span className="medal-group-tag">{b.group}</span>
-                    <div className="medal-icon-box">
-                      <AppIcon name={b.icon} size={22} />
-                    </div>
-                    <h3>{b.title}</h3>
-                    <p>{b.desc}</p>
-                    <div className="medal-progress-wrap">
-                      <div className="medal-progress-track">
-                        <div
-                          className="medal-progress-fill"
-                          style={{
-                            width: `${Math.round((b.current / Math.max(1, b.target)) * 100)}%`,
-                            background: b.color,
-                          }}
-                        />
-                      </div>
-                      <span className="medal-progress-text tabular">
-                        {b.current}/{b.target}
-                      </span>
-                    </div>
-                  </article>
-                ))}
+            {filteredLocked.length > 0 && (
+              <div className={`locked-medals-collapse ${showLocked ? 'is-open' : 'is-closed'}`}>
+                <div className="locked-medals-collapse-inner">
+                  <div className="badges-grid mt-12">
+                    {filteredLocked.map((b, i) => (
+                      <article
+                        key={b.id}
+                        className="medal-card medal-locked stagger-in"
+                        style={{ '--stagger-i': Math.min(i, 8) } as React.CSSProperties}
+                      >
+                        <span className="medal-group-tag">{b.group}</span>
+                        <div className="medal-icon-box">
+                          <AppIcon name={b.icon} size={22} />
+                        </div>
+                        <h3>{b.title}</h3>
+                        <p>{b.desc}</p>
+                        <div className="medal-progress-wrap">
+                          <div className="medal-progress-track">
+                            <div
+                              className="medal-progress-fill"
+                              style={{
+                                width: `${Math.round((b.current / Math.max(1, b.target)) * 100)}%`,
+                                background: b.color,
+                              }}
+                            />
+                          </div>
+                          <span className="medal-progress-text tabular">
+                            {b.current}/{b.target}
+                          </span>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
           </section>

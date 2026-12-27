@@ -99,6 +99,8 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   const [newCatName, setNewCatName] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [shakeField, setShakeField] = useState<{ field: 'nombre' | 'category'; key: number } | null>(null);
+  const nombreInputRef = useRef<HTMLInputElement | null>(null);
 
   // Threshold crossing burst when sliding from < 9.0 to >= 9.0 (fires once per crossing)
   const prevScoreRef = useRef<number>(9.0);
@@ -111,6 +113,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setError('');
+    setShakeField(null);
     setShowNewCat(false);
     setNewCatName('');
     setSheetDragY(0);
@@ -269,10 +272,15 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre.trim()) {
+      soundEngine.playSoftError();
+      setShakeField({ field: 'nombre', key: Date.now() });
       setError('Ingresa el nombre del lugar, experiencia o momento.');
+      nombreInputRef.current?.focus();
       return;
     }
     if (!categoryId) {
+      soundEngine.playSoftError();
+      setShakeField({ field: 'category', key: Date.now() });
       setError('Selecciona una categoría.');
       return;
     }
@@ -287,6 +295,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
     if (normalizedAmount !== '') {
       const num = Number(normalizedAmount);
       if (Number.isNaN(num) || num < 0) {
+        soundEngine.playSoftError();
         setError('Ingresa un monto válido (por ejemplo: 85.50).');
         return;
       }
@@ -355,7 +364,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           <div className="modal-handle" />
           <header className="modal-header">
             <div>
-              <h2>{editing ? 'Editar Recuerdo' : 'Nuevo Recuerdo'}</h2>
+              <h2 className={editing ? 'modal-title-edit-pulse' : ''}>
+                {editing ? 'Editar Recuerdo' : 'Nuevo Recuerdo'}
+              </h2>
               <p>Califica el presente y guárdalo en tu archivo de momentos</p>
             </div>
             <button
@@ -370,29 +381,42 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           </header>
         </div>
 
-        <form onSubmit={handleSubmit} className="modal-form">
+        <form onSubmit={handleSubmit} className="modal-form" noValidate>
           {error && <div className="inline-error">{error}</div>}
 
           {/* Nombre */}
-          <div className="form-group">
+          <div
+            key={shakeField?.field === 'nombre' ? `shake-n-${shakeField.key}` : 'field-n'}
+            className={`form-group ${shakeField?.field === 'nombre' ? 'field-shake' : ''}`}
+          >
             <label>Nombre del lugar, experiencia o momento *</label>
             <input
+              ref={nombreInputRef}
               type="text"
+              className={shakeField?.field === 'nombre' ? 'field-invalid' : ''}
               placeholder="Ej: Atardecer en Barranco, Lomas de Lúcumo, Maido..."
               value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              required
+              onChange={(e) => {
+                setNombre(e.target.value);
+                if (shakeField?.field === 'nombre') setShakeField(null);
+              }}
             />
           </div>
 
           {/* Categoría + Quick Add */}
-          <div className="form-group">
+          <div
+            key={shakeField?.field === 'category' ? `shake-c-${shakeField.key}` : 'field-c'}
+            className={`form-group ${shakeField?.field === 'category' ? 'field-shake' : ''}`}
+          >
             <div className="label-row">
               <label>Categoría *</label>
               <button
                 type="button"
                 className="link-btn"
-                onClick={() => setShowNewCat((v) => !v)}
+                onClick={() => {
+                  soundEngine.playTap();
+                  setShowNewCat((v) => !v);
+                }}
               >
                 <Plus size={14} strokeWidth={1.75} /> Nueva categoría
               </button>
@@ -406,7 +430,14 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
                 />
-                <button type="button" className="btn-gold btn-sm" onClick={handleAddQuickCat}>
+                <button
+                  type="button"
+                  className="btn-gold btn-sm"
+                  onClick={() => {
+                    soundEngine.playChipTick();
+                    handleAddQuickCat();
+                  }}
+                >
                   Crear
                 </button>
               </div>
@@ -418,7 +449,11 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                   key={cat.id}
                   type="button"
                   className={`select-pill ${categoryId === cat.id ? 'active' : ''}`}
-                  onClick={() => setCategoryId(cat.id)}
+                  onClick={() => {
+                    soundEngine.playChipTick();
+                    setCategoryId(cat.id);
+                    if (shakeField?.field === 'category') setShakeField(null);
+                  }}
                 >
                   <AppIcon name={cat.icon} size={14} />
                   <span>{cat.name}</span>
@@ -525,7 +560,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                   key={r}
                   type="button"
                   className={`select-pill ${razonChoice === r ? 'active' : ''}`}
-                  onClick={() => setRazonChoice(r)}
+                  onClick={() => {
+                    soundEngine.playChipTick();
+                    setRazonChoice(r);
+                  }}
                 >
                   {r}
                 </button>
@@ -553,7 +591,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                   key={c}
                   type="button"
                   className={`select-pill ${compania === c ? 'active' : ''}`}
-                  onClick={() => setCompania(c)}
+                  onClick={() => {
+                    soundEngine.playChipTick();
+                    setCompania(c);
+                  }}
                 >
                   {c}
                 </button>
@@ -584,14 +625,20 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                 <button
                   type="button"
                   className={moneda === 'PEN' ? 'active' : ''}
-                  onClick={() => setMoneda('PEN')}
+                  onClick={() => {
+                    soundEngine.playChipTick();
+                    setMoneda('PEN');
+                  }}
                 >
                   S/
                 </button>
                 <button
                   type="button"
                   className={moneda === 'USD' ? 'active' : ''}
-                  onClick={() => setMoneda('USD')}
+                  onClick={() => {
+                    soundEngine.playChipTick();
+                    setMoneda('USD');
+                  }}
                 >
                   $
                 </button>
@@ -617,7 +664,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                     key={c}
                     type="button"
                     className={rangoCosto === c ? 'active' : ''}
-                    onClick={() => setRangoCosto(c)}
+                    onClick={() => {
+                      soundEngine.playChipTick();
+                      setRangoCosto(c);
+                    }}
                   >
                     {c}
                   </button>
@@ -635,7 +685,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                     key={w}
                     type="button"
                     className={volveria === w ? 'active' : ''}
-                    onClick={() => setVolveria(w)}
+                    onClick={() => {
+                      soundEngine.playChipTick();
+                      setVolveria(w);
+                    }}
                   >
                     {w}
                   </button>
@@ -684,7 +737,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             {fotos.length > 0 && (
               <div className="multi-photo-grid">
                 {fotos.map((src, idx) => (
-                  <div key={idx} className="multi-photo-tile">
+                  <div key={`${idx}-${src.slice(-16)}`} className="multi-photo-tile photo-tile-enter">
                     <img src={src} alt={`Foto ${idx + 1}`} />
                     {idx === 0 && <span className="photo-cover-badge">Portada</span>}
                     <button

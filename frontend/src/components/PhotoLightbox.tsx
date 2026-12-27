@@ -72,9 +72,10 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
   const [flipBurstKey, setFlipBurstKey] = useState(0);
   const [sharing, setSharing] = useState(false);
 
-  // Subtle interactive 3D tilt on Doru front face + horizontal swipe-to-flip
+  // Subtle interactive 3D tilt on Doru front face + live thumb-following horizontal swipe-to-flip
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 30 });
-  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [swipeDragX, setSwipeDragX] = useState(0);
+  const swipeStartRef = useRef<{ x: number; y: number; lockedAxis: 'none' | 'x' | 'y' } | null>(null);
   const didSwipeRef = useRef(false);
   const frontCaptureRef = useRef<HTMLDivElement | null>(null);
 
@@ -176,12 +177,31 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
   };
 
   const handleCardPointerDown = (e: React.PointerEvent) => {
-    swipeStartRef.current = { x: e.clientX, y: e.clientY };
+    // Do not hijack button clicks
+    if ((e.target as HTMLElement)?.closest?.('button')) return;
+    swipeStartRef.current = { x: e.clientX, y: e.clientY, lockedAxis: 'none' };
     didSwipeRef.current = false;
+    setSwipeDragX(0);
   };
 
   const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isDoru && !flipped) {
+    if (swipeStartRef.current) {
+      const dx = e.clientX - swipeStartRef.current.x;
+      const dy = e.clientY - swipeStartRef.current.y;
+
+      if (swipeStartRef.current.lockedAxis === 'none' && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+        swipeStartRef.current.lockedAxis = Math.abs(dx) > Math.abs(dy) * 1.1 ? 'x' : 'y';
+      }
+
+      if (swipeStartRef.current.lockedAxis === 'x') {
+        didSwipeRef.current = true;
+        setSwipeDragX(dx);
+        return;
+      }
+    }
+
+    // Desktop hover 3D tilt when not actively swiping
+    if (e.pointerType === 'mouse' && isDoru && !flipped) {
       const rect = e.currentTarget.getBoundingClientRect();
       const px = (e.clientX - rect.left) / rect.width;
       const py = (e.clientY - rect.top) / rect.height;
@@ -192,22 +212,26 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
         gy: py * 100,
       });
     }
-    if (swipeStartRef.current) {
-      const dx = e.clientX - swipeStartRef.current.x;
-      if (Math.abs(dx) > 24) {
-        didSwipeRef.current = true;
-      }
+  };
+
+  const finishCardSwipe = (clientX?: number) => {
+    if (!swipeStartRef.current) return;
+    const locked = swipeStartRef.current.lockedAxis;
+    const dx = typeof clientX === 'number' ? clientX - swipeStartRef.current.x : swipeDragX;
+    swipeStartRef.current = null;
+    setSwipeDragX(0);
+
+    if (locked === 'x' && Math.abs(dx) > 42) {
+      triggerFlip(!flipped);
     }
   };
 
   const handleCardPointerUp = (e: React.PointerEvent) => {
-    if (!swipeStartRef.current) return;
-    const dx = e.clientX - swipeStartRef.current.x;
-    const dy = e.clientY - swipeStartRef.current.y;
-    swipeStartRef.current = null;
-    if (Math.abs(dx) > 54 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-      triggerFlip(!flipped);
-    }
+    finishCardSwipe(e.clientX);
+  };
+
+  const handleCardPointerCancel = () => {
+    finishCardSwipe();
   };
 
   const handleShareCard = async (e: React.MouseEvent) => {
@@ -310,15 +334,21 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
           </div>
         )}
 
-        {/* 3D Perspective Collector Card Wrapper */}
+        {/* 3D Perspective Collector Card Wrapper (Tap OR Horizontal Swipe to Flip!) */}
         <div
           className={`lb-flip-perspective ${isDoru ? 'lb-is-doru' : 'lb-is-recuerdo'} ${
             flipped ? 'is-flipped' : hasInteractedFlip ? 'returning-front' : ''
-          }`}
+          } ${swipeDragX !== 0 ? 'is-swiping-3d' : ''}`}
           onPointerDown={handleCardPointerDown}
           onPointerMove={handleCardPointerMove}
           onPointerUp={handleCardPointerUp}
-          onPointerLeave={() => setTilt({ rx: 0, ry: 0, gx: 50, gy: 30 })}
+          onPointerCancel={handleCardPointerCancel}
+          onPointerLeave={() => {
+            if (swipeStartRef.current?.lockedAxis === 'x') {
+              finishCardSwipe();
+            }
+            setTilt({ rx: 0, ry: 0, gx: 50, gy: 30 });
+          }}
           onClick={() => {
             if (didSwipeRef.current) {
               didSwipeRef.current = false;
@@ -330,7 +360,15 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
           <div
             className="lb-flip-inner"
             style={
-              !flipped && isDoru && (tilt.rx !== 0 || tilt.ry !== 0)
+              swipeDragX !== 0
+                ? {
+                    animation: 'none',
+                    transition: 'none',
+                    transform: `rotateY(${
+                      (flipped ? 180 : 0) + Math.max(-75, Math.min(75, swipeDragX * 0.42))
+                    }deg) scale(${1 + Math.min(0.035, Math.abs(swipeDragX) / 2800)})`,
+                  }
+                : !flipped && isDoru && (tilt.rx !== 0 || tilt.ry !== 0)
                 ? {
                     transform: `rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg)`,
                   }
@@ -429,7 +467,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
 
                 <span className="lb-flip-cue">
                   <RotateCw size={13} strokeWidth={1.75} />
-                  <span>Ver detalles</span>
+                  <span>Desliza o toca</span>
                 </span>
               </div>
             </div>

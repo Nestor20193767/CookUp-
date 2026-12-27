@@ -60,6 +60,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(currency);
   const [savingCurrency, setSavingCurrency] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newNameShake, setNewNameShake] = useState(0);
   const [newIcon, setNewIcon] = useState('sparkles');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
@@ -96,11 +97,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       if (pushCap?.subscribed) {
         const res = await disablePushNotifications();
+        soundEngine.playSwitch(false);
         setPushDevicesCount(res.subscribedCount);
         setPushCap(await getPushCapability());
         onNotify('Notificaciones desactivadas en este dispositivo.');
       } else {
         const res = await enablePushNotifications();
+        soundEngine.playSwitch(true);
         setPushDevicesCount(res.subscribedCount);
         setPushCap(await getPushCapability());
         onNotify('¡Notificaciones activadas! Recibirás avisos de nuevos recuerdos y Dorus.');
@@ -141,13 +144,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
+    if (!newName.trim()) {
+      soundEngine.playSoftError();
+      setNewNameShake((k) => k + 1);
+      return;
+    }
     try {
       await api.createCategory(newName.trim(), newIcon);
       setNewName('');
+      soundEngine.playChipTick();
       await onRefresh();
       onNotify(`Categoría "${newName.trim()}" creada.`);
     } catch (err) {
+      soundEngine.playSoftError();
       onNotify(err instanceof Error ? err.message : 'Error al crear categoría', 'error');
     }
   };
@@ -288,7 +297,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               setSoundEnabled(next);
               soundEngine.setEnabled(next);
               if (next) {
-                soundEngine.playTap();
+                soundEngine.playSwitch(true);
                 onNotify('Sonidos de interfaz activados.');
               } else {
                 onNotify('Sonidos de interfaz silenciados.');
@@ -377,14 +386,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               className={selectedCurrency === 'PEN' ? 'active' : ''}
-              onClick={() => setSelectedCurrency('PEN')}
+              onClick={() => {
+                soundEngine.playChipTick();
+                setSelectedCurrency('PEN');
+              }}
             >
               Soles (S/)
             </button>
             <button
               type="button"
               className={selectedCurrency === 'USD' ? 'active' : ''}
-              onClick={() => setSelectedCurrency('USD')}
+              onClick={() => {
+                soundEngine.playChipTick();
+                setSelectedCurrency('USD');
+              }}
             >
               Dólares ($)
             </button>
@@ -530,7 +545,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 type="button"
                 title={opt.label}
                 className={`emoji-btn ${newIcon === opt.key ? 'active' : ''}`}
-                onClick={() => setNewIcon(opt.key)}
+                onClick={() => {
+                  soundEngine.playChipTick();
+                  setNewIcon(opt.key);
+                }}
               >
                 <AppIcon name={opt.key} size={17} />
               </button>
@@ -538,10 +556,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div className="quick-cat-row">
             <input
+              key={newNameShake > 0 ? `cat-shake-${newNameShake}` : 'cat-idle'}
               type="text"
+              className={newNameShake > 0 ? 'field-shake field-invalid' : ''}
               placeholder="Nueva categoría (ej: Cafeterías, Hoteles...)"
               value={newName}
-              onChange={(e) => setNewName(e.target.value)}
+              onChange={(e) => {
+                setNewName(e.target.value);
+                if (newNameShake > 0) setNewNameShake(0);
+              }}
             />
             <button type="submit" className="btn-gold btn-sm">
               <Plus size={16} strokeWidth={1.75} /> Crear

@@ -87,6 +87,34 @@ class DoruletSoundEngine {
     this.playTone(320, ctx.currentTime, 0.045, 'sine', 0.14, 180);
   }
 
+  /** Clic ultra corto y suave (22ms) para chips de filtros, categorías y barras de gráficos */
+  public playChipTick(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(520, ctx.currentTime, 0.022, 'sine', 0.085, 380);
+  }
+
+  /** Sonido orgánico de interruptor (45ms) para toggles de Ajustes, tema y filtros */
+  public playSwitch(isOn: boolean): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (isOn) {
+      this.playTone(360, now, 0.045, 'sine', 0.1, 540);
+    } else {
+      this.playTone(480, now, 0.045, 'sine', 0.095, 320);
+    }
+  }
+
+  /** Doble pulso grave y suave (60ms c/u) únicamente para validación de campos vacíos o PIN */
+  public playSoftError(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(190, now, 0.06, 'sine', 0.11);
+    this.playTone(165, now + 0.075, 0.06, 'sine', 0.11);
+  }
+
   /** Destello cristalino al cruzar el umbral de 9.0 (Doru desbloqueado) */
   public playDoruThreshold(): void {
     const ctx = this.getContext();

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { AnalyticsSummary, Category, Experience } from '../types';
 import { parsePhotos } from '../utils/photos';
+import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
 import { PhotoLightbox } from './PhotoLightbox';
@@ -157,7 +158,10 @@ export const RankingView: React.FC<RankingViewProps> = ({
         <button
           type="button"
           className={`cat-chip cat-chip-doru ${onlyDorusActive ? 'active' : ''}`}
-          onClick={() => onMinScoreChange(onlyDorusActive ? 1.0 : 9.0)}
+          onClick={() => {
+            soundEngine.playChipTick();
+            onMinScoreChange(onlyDorusActive ? 1.0 : 9.0);
+          }}
         >
           <DoruletLogo size={15} mode="static" />
           <span>Solo Dorus</span>
@@ -168,6 +172,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           type="button"
           className={`cat-chip ${selectedCategoryId === null && !onlyDorusActive ? 'active' : ''}`}
           onClick={() => {
+            soundEngine.playChipTick();
             onSelectCategory(null);
             if (onlyDorusActive) onMinScoreChange(1.0);
           }}
@@ -181,7 +186,10 @@ export const RankingView: React.FC<RankingViewProps> = ({
             key={cat.id}
             type="button"
             className={`cat-chip ${selectedCategoryId === cat.id ? 'active' : ''}`}
-            onClick={() => onSelectCategory(cat.id)}
+            onClick={() => {
+              soundEngine.playChipTick();
+              onSelectCategory(cat.id);
+            }}
           >
             <AppIcon name={cat.icon} size={15} />
             <span>{cat.name}</span>
@@ -193,7 +201,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
       {/* Search + Filter Toggle Bar */}
       <section className="search-bar-row">
         <div className="search-input-wrap">
-          <Search size={17} strokeWidth={1.75} />
+          <Search size={17} strokeWidth={1.75} className="search-lens-icon" />
           <input
             type="search"
             value={searchQuery}
@@ -214,7 +222,10 @@ export const RankingView: React.FC<RankingViewProps> = ({
         <button
           type="button"
           className={`filter-toggle-btn ${showFilters || activeFiltersCount > 0 ? 'active' : ''}`}
-          onClick={() => setShowFilters((v) => !v)}
+          onClick={() => {
+            soundEngine.playTap();
+            setShowFilters((v) => !v);
+          }}
         >
           <SlidersHorizontal size={17} strokeWidth={1.75} />
           <span>Filtros</span>
@@ -224,7 +235,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
       {/* Expandable Filter Panel */}
       {showFilters && (
-        <section className="filter-panel">
+        <section className="filter-panel filter-panel-enter">
           <div className="filter-field">
             <label className="tabular">
               Puntaje mínimo: <strong>{minScore.toFixed(1)} / 10</strong>
@@ -241,7 +252,13 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
           <div className="filter-field">
             <label>Ocasión especial</label>
-            <select value={selectedReason} onChange={(e) => onReasonChange(e.target.value)}>
+            <select
+              value={selectedReason}
+              onChange={(e) => {
+                soundEngine.playChipTick();
+                onReasonChange(e.target.value);
+              }}
+            >
               {reasons.map((r) => (
                 <option key={r} value={r}>
                   {r}
@@ -252,7 +269,13 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
           <div className="filter-field">
             <label>Ordenar por</label>
-            <select value={sortBy} onChange={(e) => onSortByChange(e.target.value)}>
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                soundEngine.playChipTick();
+                onSortByChange(e.target.value);
+              }}
+            >
               <option value="score_desc">Mejor puntaje primero</option>
               <option value="date_desc">Más recientes primero</option>
               <option value="date_asc">Más antiguos primero</option>
@@ -265,6 +288,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
               type="button"
               className="btn-ghost btn-sm"
               onClick={() => {
+                soundEngine.playTap();
                 onMinScoreChange(1.0);
                 onReasonChange('Todas');
                 onSortByChange('score_desc');
@@ -288,7 +312,13 @@ export const RankingView: React.FC<RankingViewProps> = ({
           <div className="podium-grid">
             {/* Silver #2 */}
             {topThree[1] && (
-              <article className="podium-card podium-silver podium-rise-2" onClick={() => onEdit(topThree[1])}>
+              <article
+                className="podium-card podium-silver podium-rise-2"
+                onClick={() => {
+                  soundEngine.playTap();
+                  onEdit(topThree[1]);
+                }}
+              >
                 <div className="podium-medal medal-silver">
                   <Medal size={22} strokeWidth={1.75} />
                 </div>
@@ -301,7 +331,13 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
             {/* Gold #1 */}
             {topThree[0] && (
-              <article className="podium-card podium-gold podium-rise-1" onClick={() => onEdit(topThree[0])}>
+              <article
+                className="podium-card podium-gold podium-rise-1"
+                onClick={() => {
+                  soundEngine.playTap();
+                  onEdit(topThree[0]);
+                }}
+              >
                 <div className="podium-medal medal-gold">
                   <Crown size={26} strokeWidth={1.75} />
                 </div>
@@ -321,7 +357,13 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
             {/* Bronze #3 */}
             {topThree[2] && (
-              <article className="podium-card podium-bronze podium-rise-3" onClick={() => onEdit(topThree[2])}>
+              <article
+                className="podium-card podium-bronze podium-rise-3"
+                onClick={() => {
+                  soundEngine.playTap();
+                  onEdit(topThree[2]);
+                }}
+              >
                 <div className="podium-medal medal-bronze">
                   <Medal size={22} strokeWidth={1.75} />
                 </div>
@@ -454,7 +496,10 @@ export const RankingView: React.FC<RankingViewProps> = ({
                       {coverPhoto && (
                         <div
                           className="exp-photo-wrap exp-photo-clickable"
-                          onClick={() => setLightboxExp(exp)}
+                          onClick={() => {
+                            soundEngine.playTap();
+                            setLightboxExp(exp);
+                          }}
                         >
                           <img src={coverPhoto} alt={exp.nombre} loading="lazy" />
                           {isHigh && (
@@ -557,7 +602,10 @@ export const RankingView: React.FC<RankingViewProps> = ({
                           <button
                             type="button"
                             className="action-btn"
-                            onClick={() => onEdit(exp)}
+                            onClick={() => {
+                              soundEngine.playTap();
+                              onEdit(exp);
+                            }}
                             disabled={!!exitingKind}
                           >
                             <Edit3 size={14} strokeWidth={1.75} /> Editar

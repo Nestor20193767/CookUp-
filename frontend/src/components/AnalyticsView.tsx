@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowDown,
@@ -210,6 +210,45 @@ interface AnalyticsViewProps {
   data: AnalyticsData | null;
   experiences?: Experience[];
 }
+
+/** Triggers a one-shot 450ms entrance reveal when a chart card enters the viewport. */
+const ChartRevealCard: React.FC<{
+  wide?: boolean;
+  children: React.ReactNode;
+}> = ({ wide = false, children }) => {
+  const ref = useRef<HTMLElement | null>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          obs.disconnect();
+        }
+      },
+      { threshold: 0.12 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  return (
+    <article
+      ref={ref}
+      className={`chart-card ${wide ? 'chart-wide' : ''} ${
+        visible ? 'chart-in-view' : 'chart-pending-view'
+      }`}
+    >
+      {children}
+    </article>
+  );
+};
 
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences = [] }) => {
   const [config, setConfig] = useState<ChartsConfig>(() => loadChartsConfig());
@@ -454,11 +493,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
   };
 
   const toggleChart = (id: ChartId) => {
-    soundEngine.playTap();
-    setConfig((prev) => ({
-      ...prev,
-      enabled: { ...prev.enabled, [id]: !prev.enabled[id] },
-    }));
+    setConfig((prev) => {
+      const nextVal = !prev.enabled[id];
+      soundEngine.playSwitch(nextVal);
+      return {
+        ...prev,
+        enabled: { ...prev.enabled, [id]: nextVal },
+      };
+    });
   };
 
   if ((!data || data.summary.total === 0) && experiences.length === 0) {
@@ -484,7 +526,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
     switch (id) {
       case 'heatmap':
         return (
-          <article key={id} className="chart-card chart-wide">
+          <ChartRevealCard key={id} wide>
             <div className="chart-card-head">
               <div>
                 <h3 className="heading-with-icon">
@@ -515,7 +557,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                     className={`hm-cell ${level} ${isSelected ? 'is-selected' : ''}`}
                     title={`${day.date}: ${day.count} recuerdo(s)`}
                     onClick={() => {
-                      soundEngine.playTap();
+                      soundEngine.playChipTick();
                       setSelectedDay(day);
                     }}
                   />
@@ -536,12 +578,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                 )}
               </div>
             )}
-          </article>
+          </ChartRevealCard>
         );
 
       case 'avg_trend':
         return (
-          <article key={id} className="chart-card chart-wide">
+          <ChartRevealCard key={id} wide>
             <h3 className="heading-with-icon">
               <Activity size={16} strokeWidth={1.75} className="accent-icon" />
               {meta.title}
@@ -552,7 +594,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
             ) : (
               <div className="chart-box">
                 <ResponsiveContainer width="100%" height={240}>
-                  <AreaChart data={computed.avgTrend} margin={{ top: 16, right: 16, left: -18, bottom: 0 }}>
+                  <AreaChart
+                    data={computed.avgTrend}
+                    margin={{ top: 16, right: 16, left: -18, bottom: 0 }}
+                    onClick={() => soundEngine.playChipTick()}
+                  >
                     <defs>
                       <linearGradient id="doruAvgFill" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#F2B84B" stopOpacity={0.42} />
@@ -597,12 +643,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                 </ResponsiveContainer>
               </div>
             )}
-          </article>
+          </ChartRevealCard>
         );
 
       case 'radar':
         return (
-          <article key={id} className="chart-card">
+          <ChartRevealCard key={id}>
             <h3 className="heading-with-icon">
               <Compass size={16} strokeWidth={1.75} className="accent-icon" />
               {meta.title}
@@ -615,7 +661,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
             ) : (
               <div className="chart-box">
                 <ResponsiveContainer width="100%" height={250}>
-                  <RadarChart cx="50%" cy="50%" outerRadius="72%" data={computed.radarData}>
+                  <RadarChart
+                    cx="50%"
+                    cy="50%"
+                    outerRadius="72%"
+                    data={computed.radarData}
+                    onClick={() => soundEngine.playChipTick()}
+                  >
                     <PolarGrid stroke="var(--text-secondary)" strokeOpacity={0.14} />
                     <PolarAngleAxis
                       dataKey="category"
@@ -637,12 +689,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                 </ResponsiveContainer>
               </div>
             )}
-          </article>
+          </ChartRevealCard>
         );
 
       case 'monthly':
         return (
-          <article key={id} className="chart-card chart-wide">
+          <ChartRevealCard key={id} wide>
             <h3 className="heading-with-icon">
               <TrendingUp size={16} strokeWidth={1.75} className="indigo-icon" />
               {meta.title}
@@ -650,7 +702,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
             <p className="chart-sub">{meta.subtitle}</p>
             <div className="chart-box">
               <ResponsiveContainer width="100%" height={250}>
-                <BarChart data={computed.monthlyVolume} margin={{ top: 10, right: 10, left: -18, bottom: 0 }}>
+                <BarChart
+                  data={computed.monthlyVolume}
+                  margin={{ top: 10, right: 10, left: -18, bottom: 0 }}
+                  onClick={() => soundEngine.playChipTick()}
+                >
                   <defs>
                     <linearGradient id="doruVolIndigo" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#8B85F5" />
@@ -679,12 +735,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </article>
+          </ChartRevealCard>
         );
 
       case 'zones':
         return (
-          <article key={id} className="chart-card">
+          <ChartRevealCard key={id}>
             <h3 className="heading-with-icon">
               <MapPin size={16} strokeWidth={1.75} className="coral-icon" />
               {meta.title}
@@ -699,6 +755,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                     data={computed.zones}
                     layout="vertical"
                     margin={{ top: 4, right: 16, left: 6, bottom: 4 }}
+                    onClick={() => soundEngine.playChipTick()}
                   >
                     <defs>
                       <linearGradient id="doruZonesGrad" x1="0" y1="0" x2="1" y2="0">
@@ -732,12 +789,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                 </ResponsiveContainer>
               </div>
             )}
-          </article>
+          </ChartRevealCard>
         );
 
       case 'reasons':
         return (
-          <article key={id} className="chart-card">
+          <ChartRevealCard key={id}>
             <h3 className="heading-with-icon">
               <Sparkles size={16} strokeWidth={1.75} className="indigo-icon" />
               {meta.title}
@@ -745,7 +802,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
             <p className="chart-sub">{meta.subtitle}</p>
             <div className="chart-box">
               <ResponsiveContainer width="100%" height={250}>
-                <PieChart>
+                <PieChart onClick={() => soundEngine.playChipTick()}>
                   <Pie
                     data={computed.reasons}
                     dataKey="value"
@@ -766,12 +823,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                 </PieChart>
               </ResponsiveContainer>
             </div>
-          </article>
+          </ChartRevealCard>
         );
 
       case 'scores':
         return (
-          <article key={id} className="chart-card">
+          <ChartRevealCard key={id}>
             <h3 className="heading-with-icon">
               <Target size={16} strokeWidth={1.75} className="accent-icon" />
               {meta.title}
@@ -779,7 +836,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
             <p className="chart-sub">{meta.subtitle}</p>
             <div className="chart-box">
               <ResponsiveContainer width="100%" height={235}>
-                <BarChart data={computed.scoreDist} margin={{ top: 10, right: 10, left: -18, bottom: 0 }}>
+                <BarChart
+                  data={computed.scoreDist}
+                  margin={{ top: 10, right: 10, left: -18, bottom: 0 }}
+                  onClick={() => soundEngine.playChipTick()}
+                >
                   <defs>
                     <linearGradient id="doruScoreGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#F2B84B" />
@@ -800,12 +861,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </article>
+          </ChartRevealCard>
         );
 
       case 'company':
         return (
-          <article key={id} className="chart-card">
+          <ChartRevealCard key={id}>
             <h3 className="heading-with-icon">
               <Users size={16} strokeWidth={1.75} className="coral-icon" />
               {meta.title}
@@ -813,7 +874,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
             <p className="chart-sub">{meta.subtitle}</p>
             <div className="chart-box">
               <ResponsiveContainer width="100%" height={235}>
-                <BarChart data={computed.companyStats} margin={{ top: 10, right: 10, left: -18, bottom: 0 }}>
+                <BarChart
+                  data={computed.companyStats}
+                  margin={{ top: 10, right: 10, left: -18, bottom: 0 }}
+                  onClick={() => soundEngine.playChipTick()}
+                >
                   <defs>
                     <linearGradient id="doruCompGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#E87A5D" />
@@ -834,12 +899,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </article>
+          </ChartRevealCard>
         );
 
       case 'cost':
         return (
-          <article key={id} className="chart-card">
+          <ChartRevealCard key={id}>
             <h3 className="heading-with-icon">
               <Coins size={16} strokeWidth={1.75} className="indigo-icon" />
               {meta.title}
@@ -847,7 +912,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
             <p className="chart-sub">{meta.subtitle}</p>
             <div className="chart-box">
               <ResponsiveContainer width="100%" height={235}>
-                <BarChart data={computed.costStats} margin={{ top: 10, right: 10, left: -18, bottom: 0 }}>
+                <BarChart
+                  data={computed.costStats}
+                  margin={{ top: 10, right: 10, left: -18, bottom: 0 }}
+                  onClick={() => soundEngine.playChipTick()}
+                >
                   <defs>
                     <linearGradient id="doruCostGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#8B85F5" />
@@ -868,7 +937,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </article>
+          </ChartRevealCard>
         );
     }
   };
@@ -908,7 +977,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
             type="button"
             className={`cat-chip ${config.range === opt.key ? 'active' : ''}`}
             onClick={() => {
-              soundEngine.playTap();
+              soundEngine.playChipTick();
               setConfig((prev) => ({ ...prev, range: opt.key }));
             }}
           >
