@@ -1,14 +1,24 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
+  ArrowDown,
+  ArrowUp,
   BarChart3,
+  CalendarDays,
   Coins,
+  Compass,
   MapPin,
+  RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Target,
   TrendingUp,
   Users,
+  X,
 } from 'lucide-react';
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -16,31 +26,442 @@ import {
   Legend,
   Pie,
   PieChart,
+  PolarAngleAxis,
+  PolarGrid,
+  Radar,
+  RadarChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import type { AnalyticsData } from '../types';
+import type { AnalyticsData, Experience } from '../types';
+import { soundEngine } from '../utils/soundEngine';
 import { DoruletLogo } from './DoruletLogo';
+
+type TimeRangeKey = 'month' | 'quarter' | 'year' | 'all';
+
+type ChartId =
+  | 'heatmap'
+  | 'avg_trend'
+  | 'radar'
+  | 'monthly'
+  | 'zones'
+  | 'reasons'
+  | 'scores'
+  | 'company'
+  | 'cost';
+
+interface ChartsConfig {
+  range: TimeRangeKey;
+  order: ChartId[];
+  enabled: Record<ChartId, boolean>;
+}
+
+const CONFIG_STORAGE_KEY = 'dorulet_charts_config';
+
+const DEFAULT_ORDER: ChartId[] = [
+  'heatmap',
+  'avg_trend',
+  'radar',
+  'monthly',
+  'zones',
+  'reasons',
+  'scores',
+  'company',
+  'cost',
+];
+
+const CHART_META: Record<ChartId, { title: string; subtitle: string }> = {
+  heatmap: {
+    title: 'Constelación de Actividad',
+    subtitle: 'Últimas 12 semanas · ámbar para recuerdos, oro-coral para Dorus (9.0+)',
+  },
+  avg_trend: {
+    title: 'Evolución de tu promedio',
+    subtitle: 'Tendencia mensual frente al Umbral Doru (9.0)',
+  },
+  radar: {
+    title: 'Radar de categorías',
+    subtitle: 'Equilibrio entre los tipos de momentos que coleccionan',
+  },
+  monthly: {
+    title: 'Recuerdos por mes',
+    subtitle: 'Volumen mensual segmentado por categoría',
+  },
+  zones: {
+    title: 'Zonas favoritas',
+    subtitle: 'Promedio de calificación por lugar o ruta',
+  },
+  reasons: {
+    title: 'Ocasiones especiales',
+    subtitle: '¿Qué motivos celebran más seguido?',
+  },
+  scores: {
+    title: 'Curva de exigencia',
+    subtitle: 'Distribución de puntajes otorgados (1–10)',
+  },
+  company: {
+    title: 'Compañía vs calificación',
+    subtitle: 'Promedio de disfrute según con quién van',
+  },
+  cost: {
+    title: 'Costo vs calidad',
+    subtitle: '¿Lo más caro siempre fue lo más memorable?',
+  },
+};
+
+const RANGE_OPTIONS: Array<{ key: TimeRangeKey; label: string }> = [
+  { key: 'month', label: 'Este mes' },
+  { key: 'quarter', label: 'Últimos 3 meses' },
+  { key: 'year', label: 'Este año' },
+  { key: 'all', label: 'Todo' },
+];
+
+const PALETTE = ['#F2B84B', '#8B85F5', '#E87A5D', '#6366F1', '#38BDF8', '#34D399'];
+
+function defaultConfig(): ChartsConfig {
+  return {
+    range: 'all',
+    order: [...DEFAULT_ORDER],
+    enabled: {
+      heatmap: true,
+      avg_trend: true,
+      radar: true,
+      monthly: true,
+      zones: true,
+      reasons: true,
+      scores: true,
+      company: true,
+      cost: true,
+    },
+  };
+}
+
+function loadChartsConfig(): ChartsConfig {
+  const base = defaultConfig();
+  if (typeof window === 'undefined') return base;
+  try {
+    const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Partial<ChartsConfig>;
+    const validOrder = Array.isArray(parsed.order)
+      ? parsed.order.filter((id): id is ChartId => DEFAULT_ORDER.includes(id as ChartId))
+      : [];
+    const missing = DEFAULT_ORDER.filter((id) => !validOrder.includes(id));
+    return {
+      range:
+        parsed.range && ['month', 'quarter', 'year', 'all'].includes(parsed.range)
+          ? parsed.range
+          : 'all',
+      order: [...validOrder, ...missing],
+      enabled: { ...base.enabled, ...(parsed.enabled || {}) },
+    };
+  } catch {
+    return base;
+  }
+}
+
+function extractNormalizedZone(rawAddress: string): { key: string; raw: string } | null {
+  if (!rawAddress || !rawAddress.trim()) return null;
+  const parts = rawAddress
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const rawZone = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+  const cleaned = rawZone.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return null;
+  return { key: cleaned.toLowerCase(), raw: cleaned };
+}
+
+function pickBestZoneCapitalization(variants: string[]): string {
+  if (variants.length === 0) return '';
+  return variants.reduce((best, cur) => {
+    const score = (s: string) =>
+      s.split(' ').filter((w) => w.length > 0 && w[0] === w[0].toUpperCase()).length;
+    return score(cur) > score(best) ? cur : best;
+  }, variants[0]);
+}
+
+function formatMonthShort(ym: string): string {
+  const names = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  const parts = ym.split('-');
+  if (parts.length < 2) return ym;
+  const idx = parseInt(parts[1], 10) - 1;
+  return idx >= 0 && idx < 12 ? `${names[idx]} ${parts[0].slice(2)}` : ym;
+}
+
+const editorialTooltipStyle: React.CSSProperties = {
+  backgroundColor: 'var(--tooltip-bg, rgba(22, 30, 49, 0.92))',
+  border: '1px solid var(--border-accent)',
+  borderRadius: '14px',
+  color: 'var(--text-primary)',
+  fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif",
+  fontVariantNumeric: 'tabular-nums',
+  fontSize: '12.5px',
+  backdropFilter: 'blur(12px)',
+  WebkitBackdropFilter: 'blur(12px)',
+  boxShadow: '0 12px 28px rgba(14, 19, 32, 0.2)',
+  padding: '8px 12px',
+};
 
 interface AnalyticsViewProps {
   data: AnalyticsData | null;
+  experiences?: Experience[];
 }
 
-const CHART_COLORS = ['#F2B84B', '#8B85F5', '#E87A5D', '#38BDF8', '#34D399', '#C084FC'];
+export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences = [] }) => {
+  const [config, setConfig] = useState<ChartsConfig>(() => loadChartsConfig());
+  const [configOpen, setConfigOpen] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<{
+    date: string;
+    count: number;
+    hasDoru: boolean;
+    topName: string;
+    topScore: number;
+  } | null>(null);
 
-const tooltipStyle = {
-  backgroundColor: 'var(--bg-surface)',
-  border: '1px solid var(--border-accent)',
-  borderRadius: '12px',
-  color: 'var(--text-primary)',
-  fontSize: '13px',
-  boxShadow: 'var(--shadow)',
-};
+  useEffect(() => {
+    try {
+      localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [config]);
 
-export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
-  if (!data || data.summary.total === 0) {
+  // Filter experiences by selected global time range
+  const filteredExps = useMemo(() => {
+    if (experiences.length === 0) return [];
+    if (config.range === 'all') return experiences;
+
+    const now = new Date();
+    const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const curYear = String(now.getFullYear());
+    const threeMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+    const quarterStart = `${threeMonthsAgo.getFullYear()}-${String(
+      threeMonthsAgo.getMonth() + 1
+    ).padStart(2, '0')}-01`;
+
+    return experiences.filter((e) => {
+      const f = e.fecha || '';
+      if (config.range === 'month') return f.startsWith(curYm);
+      if (config.range === 'quarter') return f >= quarterStart;
+      if (config.range === 'year') return f.startsWith(curYear);
+      return true;
+    });
+  }, [experiences, config.range]);
+
+  // Derive all 9 editorial datasets directly from filteredExps (instant range switching + normalized zones!)
+  const computed = useMemo(() => {
+    const items = filteredExps;
+
+    // 1. Heatmap: Last 84 days (12 weeks) ending today
+    const dayMap = new Map<
+      string,
+      { count: number; hasDoru: boolean; topName: string; topScore: number }
+    >();
+    items.forEach((e) => {
+      const d = (e.fecha || '').slice(0, 10);
+      if (!d) return;
+      const cur = dayMap.get(d);
+      const isDoru = e.puntaje >= 9.0;
+      if (!cur) {
+        dayMap.set(d, { count: 1, hasDoru: isDoru, topName: e.nombre, topScore: e.puntaje });
+      } else {
+        cur.count += 1;
+        cur.hasDoru = cur.hasDoru || isDoru;
+        if (e.puntaje > cur.topScore) {
+          cur.topScore = e.puntaje;
+          cur.topName = e.nombre;
+        }
+      }
+    });
+
+    const today = new Date();
+    const heatmapDays: Array<{
+      date: string;
+      count: number;
+      hasDoru: boolean;
+      topName: string;
+      topScore: number;
+    }> = [];
+    for (let i = 83; i >= 0; i -= 1) {
+      const dt = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+        dt.getDate()
+      ).padStart(2, '0')}`;
+      const info = dayMap.get(iso);
+      heatmapDays.push({
+        date: iso,
+        count: info?.count ?? 0,
+        hasDoru: info?.hasDoru ?? false,
+        topName: info?.topName ?? '',
+        topScore: info?.topScore ?? 0,
+      });
+    }
+
+    // 2. Category names & Radar data
+    const catCountMap = new Map<string, { count: number; totalScore: number }>();
+    const monthBuckets = new Map<string, { total: number; scoreSum: number; byCat: Record<string, number> }>();
+    const zoneBuckets = new Map<string, { variants: string[]; scores: number[] }>();
+    const reasonBuckets = new Map<string, number>();
+    const scoreBuckets: Record<string, number> = {};
+    for (let s = 1; s <= 9; s += 1) scoreBuckets[`${s}-${s + 1}`] = 0;
+    const compBuckets = new Map<string, number[]>();
+    const costBuckets = new Map<string, number[]>();
+
+    items.forEach((e) => {
+      const cat = e.categoria || 'Otros';
+      const cEntry = catCountMap.get(cat) || { count: 0, totalScore: 0 };
+      cEntry.count += 1;
+      cEntry.totalScore += e.puntaje;
+      catCountMap.set(cat, cEntry);
+
+      if (e.fecha && e.fecha.length >= 7) {
+        const ym = e.fecha.slice(0, 7);
+        const mb = monthBuckets.get(ym) || { total: 0, scoreSum: 0, byCat: {} };
+        mb.total += 1;
+        mb.scoreSum += e.puntaje;
+        mb.byCat[cat] = (mb.byCat[cat] || 0) + 1;
+        monthBuckets.set(ym, mb);
+      }
+
+      const z = extractNormalizedZone(e.direccion);
+      if (z) {
+        const zb = zoneBuckets.get(z.key) || { variants: [], scores: [] };
+        zb.variants.push(z.raw);
+        zb.scores.push(e.puntaje);
+        zoneBuckets.set(z.key, zb);
+      }
+
+      const reason = e.razon_especial || 'Casual';
+      reasonBuckets.set(reason, (reasonBuckets.get(reason) || 0) + 1);
+
+      const bIdx = Math.min(9, Math.max(1, Math.floor(e.puntaje)));
+      scoreBuckets[`${bIdx}-${bIdx + 1}`] += 1;
+
+      const compLabel =
+        e.compania === 'Solo' && e.quien_fue
+          ? `Solo (${e.quien_fue})`
+          : e.compania || 'En Pareja';
+      const cl = compBuckets.get(compLabel) || [];
+      cl.push(e.puntaje);
+      compBuckets.set(compLabel, cl);
+
+      const costTier = e.rango_costo || '$$';
+      const col = costBuckets.get(costTier) || [];
+      col.push(e.puntaje);
+      costBuckets.set(costTier, col);
+    });
+
+    const catNames = Array.from(catCountMap.keys());
+    const radarData = catNames.map((cat) => {
+      const entry = catCountMap.get(cat)!;
+      const shortName = cat.split('&')[0].trim().slice(0, 14);
+      return {
+        category: shortName,
+        fullName: cat,
+        count: entry.count,
+        avg: Number((entry.totalScore / entry.count).toFixed(2)),
+      };
+    });
+
+    const sortedMonths = Array.from(monthBuckets.keys()).sort();
+    const monthlyVolume = sortedMonths.map((ym) => {
+      const mb = monthBuckets.get(ym)!;
+      const row: Record<string, string | number> = {
+        month: formatMonthShort(ym),
+        total: mb.total,
+      };
+      catNames.forEach((c) => {
+        row[c] = mb.byCat[c] || 0;
+      });
+      return row;
+    });
+
+    const avgTrend = sortedMonths.map((ym) => {
+      const mb = monthBuckets.get(ym)!;
+      return {
+        month: formatMonthShort(ym),
+        avg: Number((mb.scoreSum / mb.total).toFixed(2)),
+        count: mb.total,
+      };
+    });
+
+    const zones = Array.from(zoneBuckets.values())
+      .map((zb) => ({
+        zone: pickBestZoneCapitalization(zb.variants),
+        avg_score: Number(
+          (zb.scores.reduce((a, b) => a + b, 0) / zb.scores.length).toFixed(2)
+        ),
+        count: zb.scores.length,
+      }))
+      .sort((a, b) => b.avg_score - a.avg_score || b.count - a.count)
+      .slice(0, 8);
+
+    const reasons = Array.from(reasonBuckets.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+
+    const scoreDist = Object.entries(scoreBuckets)
+      .filter(([, count]) => count > 0)
+      .map(([range, count]) => ({ range, count }));
+
+    const companyStats = Array.from(compBuckets.entries())
+      .map(([compania, scores]) => ({
+        compania,
+        avg_score: Number((scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2)),
+        count: scores.length,
+      }))
+      .sort((a, b) => b.avg_score - a.avg_score);
+
+    const costStats = ['$', '$$', '$$$', '$$$$']
+      .filter((tier) => costBuckets.has(tier))
+      .map((tier) => {
+        const scores = costBuckets.get(tier)!;
+        return {
+          rango_costo: tier,
+          avg_score: Number((scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2)),
+          count: scores.length,
+        };
+      });
+
+    return {
+      heatmapDays,
+      catNames,
+      radarData,
+      monthlyVolume,
+      avgTrend,
+      zones,
+      reasons,
+      scoreDist,
+      companyStats,
+      costStats,
+    };
+  }, [filteredExps]);
+
+  const moveChart = (id: ChartId, delta: -1 | 1) => {
+    soundEngine.playTap();
+    setConfig((prev) => {
+      const idx = prev.order.indexOf(id);
+      const nextIdx = idx + delta;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.order.length) return prev;
+      const nextOrder = [...prev.order];
+      [nextOrder[idx], nextOrder[nextIdx]] = [nextOrder[nextIdx], nextOrder[idx]];
+      return { ...prev, order: nextOrder };
+    });
+  };
+
+  const toggleChart = (id: ChartId) => {
+    soundEngine.playTap();
+    setConfig((prev) => ({
+      ...prev,
+      enabled: { ...prev.enabled, [id]: !prev.enabled[id] },
+    }));
+  };
+
+  if ((!data || data.summary.total === 0) && experiences.length === 0) {
     return (
       <div className="empty-state">
         <div className="empty-mark">
@@ -54,6 +475,404 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
     );
   }
 
+  const activeRangeLabel = RANGE_OPTIONS.find((r) => r.key === config.range)?.label ?? 'Todo';
+
+  const renderChartCard = (id: ChartId) => {
+    if (!config.enabled[id]) return null;
+    const meta = CHART_META[id];
+
+    switch (id) {
+      case 'heatmap':
+        return (
+          <article key={id} className="chart-card chart-wide">
+            <div className="chart-card-head">
+              <div>
+                <h3 className="heading-with-icon">
+                  <CalendarDays size={16} strokeWidth={1.75} className="accent-icon" />
+                  {meta.title}
+                </h3>
+                <p className="chart-sub">{meta.subtitle}</p>
+              </div>
+              <div className="heatmap-legend" aria-hidden="true">
+                <span><i className="hm-dot hm-empty" /> 0</span>
+                <span><i className="hm-dot hm-recuerdo" /> Recuerdo</span>
+                <span><i className="hm-dot hm-doru" /> Doru</span>
+              </div>
+            </div>
+
+            <div className="heatmap-grid" role="grid" aria-label="Calendario de actividad">
+              {computed.heatmapDays.map((day) => {
+                const level = day.hasDoru
+                  ? 'hm-doru'
+                  : day.count > 0
+                  ? 'hm-recuerdo'
+                  : 'hm-empty';
+                const isSelected = selectedDay?.date === day.date;
+                return (
+                  <button
+                    key={day.date}
+                    type="button"
+                    className={`hm-cell ${level} ${isSelected ? 'is-selected' : ''}`}
+                    title={`${day.date}: ${day.count} recuerdo(s)`}
+                    onClick={() => {
+                      soundEngine.playTap();
+                      setSelectedDay(day);
+                    }}
+                  />
+                );
+              })}
+            </div>
+
+            {selectedDay && (
+              <div className="heatmap-selection-pill tabular">
+                <strong>{selectedDay.date}</strong>
+                {selectedDay.count > 0 ? (
+                  <span>
+                    · {selectedDay.count} {selectedDay.count === 1 ? 'recuerdo' : 'recuerdos'} · Top:{' '}
+                    <em>{selectedDay.topName}</em> ({selectedDay.topScore.toFixed(1)})
+                  </span>
+                ) : (
+                  <span>· Sin recuerdos registrados este día</span>
+                )}
+              </div>
+            )}
+          </article>
+        );
+
+      case 'avg_trend':
+        return (
+          <article key={id} className="chart-card chart-wide">
+            <h3 className="heading-with-icon">
+              <Activity size={16} strokeWidth={1.75} className="accent-icon" />
+              {meta.title}
+            </h3>
+            <p className="chart-sub">{meta.subtitle}</p>
+            {computed.avgTrend.length === 0 ? (
+              <p className="muted-sub">Sin datos en este rango temporal.</p>
+            ) : (
+              <div className="chart-box">
+                <ResponsiveContainer width="100%" height={240}>
+                  <AreaChart data={computed.avgTrend} margin={{ top: 16, right: 16, left: -18, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="doruAvgFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#F2B84B" stopOpacity={0.42} />
+                        <stop offset="65%" stopColor="#E87A5D" stopOpacity={0.14} />
+                        <stop offset="100%" stopColor="#E87A5D" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="doruAvgStroke" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#F2B84B" />
+                        <stop offset="100%" stopColor="#E87A5D" />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} stroke="var(--text-secondary)" strokeOpacity={0.08} />
+                    <XAxis dataKey="month" axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={11.5} />
+                    <YAxis domain={[1, 10]} axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={11.5} />
+                    <Tooltip
+                      contentStyle={editorialTooltipStyle}
+                      formatter={(val: number) => [`${val.toFixed(2)} / 10`, 'Promedio']}
+                    />
+                    <ReferenceLine
+                      y={9.0}
+                      stroke="#F2B84B"
+                      strokeDasharray="5 5"
+                      strokeOpacity={0.8}
+                      label={{
+                        value: 'Umbral Doru (9.0)',
+                        position: 'insideTopRight',
+                        fill: '#F2B84B',
+                        fontSize: 11,
+                        fontWeight: 700,
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="avg"
+                      stroke="url(#doruAvgStroke)"
+                      strokeWidth={3}
+                      fill="url(#doruAvgFill)"
+                      dot={{ r: 4, fill: '#F2B84B', strokeWidth: 0 }}
+                      activeDot={{ r: 6, fill: '#E87A5D', stroke: '#fff', strokeWidth: 2 }}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </article>
+        );
+
+      case 'radar':
+        return (
+          <article key={id} className="chart-card">
+            <h3 className="heading-with-icon">
+              <Compass size={16} strokeWidth={1.75} className="accent-icon" />
+              {meta.title}
+            </h3>
+            <p className="chart-sub">{meta.subtitle}</p>
+            {computed.radarData.length < 3 ? (
+              <p className="muted-sub">
+                Registra recuerdos en al menos 3 categorías para desplegar tu radar completo.
+              </p>
+            ) : (
+              <div className="chart-box">
+                <ResponsiveContainer width="100%" height={250}>
+                  <RadarChart cx="50%" cy="50%" outerRadius="72%" data={computed.radarData}>
+                    <PolarGrid stroke="var(--text-secondary)" strokeOpacity={0.14} />
+                    <PolarAngleAxis
+                      dataKey="category"
+                      tick={{ fill: '#94A3B8', fontSize: 11, fontWeight: 600 }}
+                    />
+                    <Tooltip
+                      contentStyle={editorialTooltipStyle}
+                      formatter={(val: number) => [`${val} recuerdos`, 'Volumen']}
+                    />
+                    <Radar
+                      name="Recuerdos"
+                      dataKey="count"
+                      stroke="#F2B84B"
+                      strokeWidth={2.5}
+                      fill="#F2B84B"
+                      fillOpacity={0.28}
+                    />
+                  </RadarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </article>
+        );
+
+      case 'monthly':
+        return (
+          <article key={id} className="chart-card chart-wide">
+            <h3 className="heading-with-icon">
+              <TrendingUp size={16} strokeWidth={1.75} className="indigo-icon" />
+              {meta.title}
+            </h3>
+            <p className="chart-sub">{meta.subtitle}</p>
+            <div className="chart-box">
+              <ResponsiveContainer width="100%" height={250}>
+                <BarChart data={computed.monthlyVolume} margin={{ top: 10, right: 10, left: -18, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="doruVolIndigo" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#8B85F5" />
+                      <stop offset="100%" stopColor="#6366F1" />
+                    </linearGradient>
+                    <linearGradient id="doruVolGold" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#F2B84B" />
+                      <stop offset="100%" stopColor="#E87A5D" />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="var(--text-secondary)" strokeOpacity={0.08} />
+                  <XAxis dataKey="month" axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={11.5} />
+                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={11.5} />
+                  <Tooltip contentStyle={editorialTooltipStyle} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  {computed.catNames.map((cat, i) => (
+                    <Bar
+                      key={cat}
+                      dataKey={cat}
+                      stackId="a"
+                      fill={i === 0 ? 'url(#doruVolIndigo)' : i === 1 ? 'url(#doruVolGold)' : PALETTE[i % PALETTE.length]}
+                      radius={[8, 8, 8, 8]}
+                      maxBarSize={32}
+                    />
+                  ))}
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </article>
+        );
+
+      case 'zones':
+        return (
+          <article key={id} className="chart-card">
+            <h3 className="heading-with-icon">
+              <MapPin size={16} strokeWidth={1.75} className="coral-icon" />
+              {meta.title}
+            </h3>
+            <p className="chart-sub">{meta.subtitle}</p>
+            {computed.zones.length === 0 ? (
+              <p className="muted-sub">Agrega ubicaciones para descubrir tus zonas top.</p>
+            ) : (
+              <div className="chart-box">
+                <ResponsiveContainer width="100%" height={250}>
+                  <BarChart
+                    data={computed.zones}
+                    layout="vertical"
+                    margin={{ top: 4, right: 16, left: 6, bottom: 4 }}
+                  >
+                    <defs>
+                      <linearGradient id="doruZonesGrad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#F2B84B" />
+                        <stop offset="100%" stopColor="#E87A5D" />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid horizontal={false} stroke="var(--text-secondary)" strokeOpacity={0.08} />
+                    <XAxis type="number" domain={[0, 10]} axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={11.5} />
+                    <YAxis
+                      type="category"
+                      dataKey="zone"
+                      width={108}
+                      axisLine={false}
+                      tickLine={false}
+                      stroke="#94A3B8"
+                      fontSize={11}
+                    />
+                    <Tooltip
+                      contentStyle={editorialTooltipStyle}
+                      cursor={{ fill: 'rgba(148,163,184,0.08)' }}
+                      formatter={(value: number) => [`${value.toFixed(2)} / 10`, 'Promedio']}
+                    />
+                    <Bar
+                      dataKey="avg_score"
+                      fill="url(#doruZonesGrad)"
+                      radius={[10, 10, 10, 10]}
+                      barSize={16}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </article>
+        );
+
+      case 'reasons':
+        return (
+          <article key={id} className="chart-card">
+            <h3 className="heading-with-icon">
+              <Sparkles size={16} strokeWidth={1.75} className="indigo-icon" />
+              {meta.title}
+            </h3>
+            <p className="chart-sub">{meta.subtitle}</p>
+            <div className="chart-box">
+              <ResponsiveContainer width="100%" height={250}>
+                <PieChart>
+                  <Pie
+                    data={computed.reasons}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={56}
+                    outerRadius={88}
+                    paddingAngle={4}
+                    stroke="none"
+                  >
+                    {computed.reasons.map((_, i) => (
+                      <Cell key={i} fill={PALETTE[i % PALETTE.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={editorialTooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </article>
+        );
+
+      case 'scores':
+        return (
+          <article key={id} className="chart-card">
+            <h3 className="heading-with-icon">
+              <Target size={16} strokeWidth={1.75} className="accent-icon" />
+              {meta.title}
+            </h3>
+            <p className="chart-sub">{meta.subtitle}</p>
+            <div className="chart-box">
+              <ResponsiveContainer width="100%" height={235}>
+                <BarChart data={computed.scoreDist} margin={{ top: 10, right: 10, left: -18, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="doruScoreGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#F2B84B" />
+                      <stop offset="100%" stopColor="#E87A5D" />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="var(--text-secondary)" strokeOpacity={0.08} />
+                  <XAxis dataKey="range" axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={11.5} />
+                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={11.5} />
+                  <Tooltip contentStyle={editorialTooltipStyle} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
+                  <Bar
+                    dataKey="count"
+                    name="Recuerdos"
+                    fill="url(#doruScoreGrad)"
+                    radius={[10, 10, 10, 10]}
+                    maxBarSize={30}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </article>
+        );
+
+      case 'company':
+        return (
+          <article key={id} className="chart-card">
+            <h3 className="heading-with-icon">
+              <Users size={16} strokeWidth={1.75} className="coral-icon" />
+              {meta.title}
+            </h3>
+            <p className="chart-sub">{meta.subtitle}</p>
+            <div className="chart-box">
+              <ResponsiveContainer width="100%" height={235}>
+                <BarChart data={computed.companyStats} margin={{ top: 10, right: 10, left: -18, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="doruCompGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#E87A5D" />
+                      <stop offset="100%" stopColor="#F2B84B" />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="var(--text-secondary)" strokeOpacity={0.08} />
+                  <XAxis dataKey="compania" axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={11} />
+                  <YAxis domain={[0, 10]} axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={11.5} />
+                  <Tooltip contentStyle={editorialTooltipStyle} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
+                  <Bar
+                    dataKey="avg_score"
+                    name="Promedio /10"
+                    fill="url(#doruCompGrad)"
+                    radius={[10, 10, 10, 10]}
+                    maxBarSize={32}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </article>
+        );
+
+      case 'cost':
+        return (
+          <article key={id} className="chart-card">
+            <h3 className="heading-with-icon">
+              <Coins size={16} strokeWidth={1.75} className="indigo-icon" />
+              {meta.title}
+            </h3>
+            <p className="chart-sub">{meta.subtitle}</p>
+            <div className="chart-box">
+              <ResponsiveContainer width="100%" height={235}>
+                <BarChart data={computed.costStats} margin={{ top: 10, right: 10, left: -18, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="doruCostGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#8B85F5" />
+                      <stop offset="100%" stopColor="#6366F1" />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="var(--text-secondary)" strokeOpacity={0.08} />
+                  <XAxis dataKey="rango_costo" axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={13} />
+                  <YAxis domain={[0, 10]} axisLine={false} tickLine={false} stroke="#94A3B8" fontSize={11.5} />
+                  <Tooltip contentStyle={editorialTooltipStyle} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
+                  <Bar
+                    dataKey="avg_score"
+                    name="Promedio /10"
+                    fill="url(#doruCostGrad)"
+                    radius={[10, 10, 10, 10]}
+                    maxBarSize={34}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </article>
+        );
+    }
+  };
+
   return (
     <div className="view-stack">
       <div className="section-heading">
@@ -62,168 +881,162 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data }) => {
             <BarChart3 size={18} strokeWidth={1.75} className="indigo-icon" />
             Mapa de Momentos
           </h2>
-          <p className="muted-sub">Tendencias, zonas favoritas, ocasiones y tu nivel de exigencia</p>
+          <p className="muted-sub tabular">
+            {activeRangeLabel} · {filteredExps.length}{' '}
+            {filteredExps.length === 1 ? 'recuerdo analizado' : 'recuerdos analizados'}
+          </p>
         </div>
+
+        <button
+          type="button"
+          className="filter-toggle-btn map-config-trigger"
+          onClick={() => {
+            soundEngine.playTap();
+            setConfigOpen(true);
+          }}
+        >
+          <SlidersHorizontal size={16} strokeWidth={1.75} />
+          <span>Personalizar</span>
+        </button>
       </div>
 
-      <div className="charts-grid">
-        {/* 1. Frecuencia Mensual por Categoría */}
-        <article className="chart-card chart-wide">
-          <h3 className="heading-with-icon">
-            <TrendingUp size={16} strokeWidth={1.75} className="accent-icon" />
-            Recuerdos por mes
-          </h3>
-          <p className="chart-sub">Evolución mensual segmentada por categoría</p>
-          <div className="chart-box">
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={data.monthly} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-                <XAxis dataKey="month" stroke="#94A3B8" fontSize={12} />
-                <YAxis allowDecimals={false} stroke="#94A3B8" fontSize={12} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                {data.category_names.map((cat, i) => (
-                  <Bar
-                    key={cat}
-                    dataKey={cat}
-                    stackId="a"
-                    fill={CHART_COLORS[i % CHART_COLORS.length]}
-                    radius={[4, 4, 0, 0]}
-                  />
-                ))}
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </article>
+      {/* Quick Time-Range Chips */}
+      <div className="chip-rail" aria-label="Rango temporal del mapa">
+        {RANGE_OPTIONS.map((opt) => (
+          <button
+            key={opt.key}
+            type="button"
+            className={`cat-chip ${config.range === opt.key ? 'active' : ''}`}
+            onClick={() => {
+              soundEngine.playTap();
+              setConfig((prev) => ({ ...prev, range: opt.key }));
+            }}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
 
-        {/* 2. Distribución por Razón Especial */}
-        <article className="chart-card">
-          <h3 className="heading-with-icon">
-            <Sparkles size={16} strokeWidth={1.75} className="indigo-icon" />
-            Ocasiones especiales
-          </h3>
-          <p className="chart-sub">¿Qué momentos celebran más?</p>
-          <div className="chart-box">
-            <ResponsiveContainer width="100%" height={260}>
-              <PieChart>
-                <Pie
-                  data={data.reasons}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={56}
-                  outerRadius={90}
-                  paddingAngle={4}
-                >
-                  {data.reasons.map((_, i) => (
-                    <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+      {filteredExps.length === 0 ? (
+        <div className="empty-state">
+          <div className="empty-mark">
+            <DoruletLogo size={48} mode="static" />
+          </div>
+          <h3>Sin recuerdos en “{activeRangeLabel}”</h3>
+          <p>Cambia el rango temporal arriba para ver tu actividad histórica.</p>
+          <button
+            type="button"
+            className="btn-gold btn-sm"
+            onClick={() => setConfig((prev) => ({ ...prev, range: 'all' }))}
+          >
+            Ver todo el historial
+          </button>
+        </div>
+      ) : (
+        <div className="charts-grid">{config.order.map((chartId) => renderChartCard(chartId))}</div>
+      )}
+
+      {/* Configurador "Personalizar mapa" Bottom Sheet */}
+      {configOpen && (
+        <div className="modal-backdrop" onClick={() => setConfigOpen(false)} role="dialog" aria-modal="true">
+          <div className="modal-sheet map-config-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-handle" />
+            <header className="modal-header">
+              <div>
+                <h2>Personalizar mapa</h2>
+                <p>Activa, oculta o reordena los gráficos a tu gusto</p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setConfigOpen(false)}
+                aria-label="Cerrar"
+              >
+                <X size={20} strokeWidth={1.75} />
+              </button>
+            </header>
+
+            <div className="modal-form">
+              <div className="form-group">
+                <label>Rango temporal global</label>
+                <div className="pill-selector">
+                  {RANGE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      className={`select-pill ${config.range === opt.key ? 'active' : ''}`}
+                      onClick={() => {
+                        soundEngine.playTap();
+                        setConfig((prev) => ({ ...prev, range: opt.key }));
+                      }}
+                    >
+                      {opt.label}
+                    </button>
                   ))}
-                </Pie>
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </article>
+                </div>
+              </div>
 
-        {/* 3. Ranking por Zonas / Ubicación */}
-        <article className="chart-card">
-          <h3 className="heading-with-icon">
-            <MapPin size={16} strokeWidth={1.75} className="coral-icon" />
-            Zonas favoritas
-          </h3>
-          <p className="chart-sub">Promedio de calificación por lugar o ruta</p>
-          {data.locations.length === 0 ? (
-            <p className="muted-sub">Agrega ubicaciones para descubrir tus zonas top.</p>
-          ) : (
-            <div className="chart-box">
-              <ResponsiveContainer width="100%" height={260}>
-                <BarChart
-                  data={data.locations}
-                  layout="vertical"
-                  margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-                  <XAxis type="number" domain={[0, 10]} stroke="#94A3B8" fontSize={12} />
-                  <YAxis
-                    type="category"
-                    dataKey="zone"
-                    width={105}
-                    stroke="#94A3B8"
-                    fontSize={11}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(value: number) => [`${value.toFixed(2)} / 10`, 'Promedio']}
-                  />
-                  <Bar dataKey="avg_score" fill="#8B85F5" radius={[0, 6, 6, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              <div className="form-group">
+                <div className="label-row">
+                  <label>Gráficos visibles y orden</label>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      soundEngine.playTap();
+                      setConfig(defaultConfig());
+                    }}
+                  >
+                    <RotateCcw size={13} strokeWidth={1.75} /> Restablecer
+                  </button>
+                </div>
+
+                <div className="chart-config-list">
+                  {config.order.map((id, idx) => (
+                    <div key={id} className="chart-config-row">
+                      <div className="chart-config-order">
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          disabled={idx === 0}
+                          onClick={() => moveChart(id, -1)}
+                          aria-label={`Subir ${CHART_META[id].title}`}
+                        >
+                          <ArrowUp size={14} strokeWidth={1.75} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          disabled={idx === config.order.length - 1}
+                          onClick={() => moveChart(id, 1)}
+                          aria-label={`Bajar ${CHART_META[id].title}`}
+                        >
+                          <ArrowDown size={14} strokeWidth={1.75} />
+                        </button>
+                      </div>
+
+                      <div className="chart-config-label">
+                        <strong>{CHART_META[id].title}</strong>
+                        <span>{CHART_META[id].subtitle}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={config.enabled[id]}
+                        className={`toggle-switch ${config.enabled[id] ? 'is-on' : ''}`}
+                        onClick={() => toggleChart(id)}
+                      >
+                        <span className="toggle-thumb" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
-          )}
-        </article>
-
-        {/* 4. Curva de Exigencia */}
-        <article className="chart-card">
-          <h3 className="heading-with-icon">
-            <Target size={16} strokeWidth={1.75} className="accent-icon" />
-            Curva de exigencia
-          </h3>
-          <p className="chart-sub">Distribución de puntajes otorgados (1–10)</p>
-          <div className="chart-box">
-            <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={data.score_distribution} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-                <XAxis dataKey="range" stroke="#94A3B8" fontSize={12} />
-                <YAxis allowDecimals={false} stroke="#94A3B8" fontSize={12} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="count" name="Recuerdos" fill="#F2B84B" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
           </div>
-        </article>
-
-        {/* 5. Compañía vs Calificación */}
-        <article className="chart-card">
-          <h3 className="heading-with-icon">
-            <Users size={16} strokeWidth={1.75} className="coral-icon" />
-            Compañía vs calificación
-          </h3>
-          <p className="chart-sub">Promedio de disfrute según con quién van</p>
-          <div className="chart-box">
-            <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={data.company_stats} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-                <XAxis dataKey="compania" stroke="#94A3B8" fontSize={11} />
-                <YAxis domain={[0, 10]} stroke="#94A3B8" fontSize={12} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="avg_score" name="Promedio /10" fill="#E87A5D" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </article>
-
-        {/* 6. Relación Costo vs Calidad */}
-        <article className="chart-card">
-          <h3 className="heading-with-icon">
-            <Coins size={16} strokeWidth={1.75} className="indigo-icon" />
-            Costo vs calidad
-          </h3>
-          <p className="chart-sub">¿Lo más caro siempre fue lo más memorable?</p>
-          <div className="chart-box">
-            <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={data.cost_stats} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-                <XAxis dataKey="rango_costo" stroke="#94A3B8" fontSize={13} />
-                <YAxis domain={[0, 10]} stroke="#94A3B8" fontSize={12} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="avg_score" name="Promedio /10" fill="#8B85F5" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </article>
-      </div>
+        </div>
+      )}
     </div>
   );
 };

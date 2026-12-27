@@ -131,6 +131,7 @@ export function App() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [experiences, setExperiences] = useState<Experience[]>([]);
+  const [allExperiences, setAllExperiences] = useState<Experience[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [zones, setZones] = useState<ZoneOption[]>([]);
   const [currency, setCurrency] = useState<CurrencyCode>('PEN');
@@ -259,16 +260,18 @@ export function App() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [cats, an, zns, st] = await Promise.all([
+      const [cats, an, zns, st, allItems] = await Promise.all([
         api.listCategories(),
         api.analytics(),
         api.zones(),
         api.getSettings(),
+        api.listExperiences(),
       ]);
       setCategories(cats);
       setAnalytics(an);
       setZones(zns);
       setCurrency(st.currency);
+      setAllExperiences(allItems);
       await fetchExperiences();
       setLocked(false);
     } catch (err) {
@@ -901,7 +904,12 @@ export function App() {
                 />
               )}
 
-              {activeTab === 'analytics' && <AnalyticsView data={analytics} />}
+              {activeTab === 'analytics' && (
+                <AnalyticsView
+                  data={analytics}
+                  experiences={allExperiences.filter((e) => !hiddenDeletedIds[e.id])}
+                />
+              )}
 
               {activeTab === 'wrapped' && (
                 <WrappedView

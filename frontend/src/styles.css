@@ -6593,3 +6593,1002 @@ body {
     padding-bottom: 24px;
   }
 }
+
+
+/* ============================================================================
+   1. HARDENED STORY CONTRAST (100% IMMUNE TO LIGHT MODE TEXT INHERITANCE)
+   ============================================================================ */
+.wrapped-story-root {
+  --text-primary: #f8fafc;
+  --text-secondary: rgba(248, 250, 252, 0.78);
+  --text-muted: rgba(248, 250, 252, 0.78);
+  color: #f8fafc;
+}
+
+.wrapped-story-root h1,
+.wrapped-story-root h2,
+.wrapped-story-root h3,
+.wrapped-story-root strong {
+  color: #f8fafc !important;
+}
+
+.wrapped-story-root p,
+.wrapped-story-root small,
+.wrapped-story-root .story-desc,
+.wrapped-story-root .story-medal-pill small {
+  color: rgba(248, 250, 252, 0.8) !important;
+}
+
+.wrapped-story-root .story-king-score,
+.wrapped-story-root .btn-gold {
+  color: #0e1320 !important;
+}
+
+/* ============================================================================
+   2. EDITORIAL MAPA DE MOMENTOS — HEATMAP, TOOLTIPS & CUSTOMIZER SHEET
+   ============================================================================ */
+:root {
+  --tooltip-bg: rgba(22, 30, 49, 0.92);
+}
+
+:root[data-theme='light'] {
+  --tooltip-bg: rgba(255, 255, 255, 0.96);
+}
+
+.map-config-trigger {
+  flex-shrink: 0;
+}
+
+.chart-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.heatmap-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.heatmap-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hm-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.hm-cell {
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.hm-cell:active,
+.hm-cell.is-selected {
+  transform: scale(1.14);
+  border-color: var(--text-primary);
+}
+
+.hm-empty {
+  background: rgba(148, 163, 184, 0.14);
+}
+
+:root[data-theme='light'] .hm-empty {
+  background: rgba(14, 19, 32, 0.06);
+}
+
+.hm-recuerdo {
+  background: rgba(242, 184, 75, 0.56);
+}
+
+.hm-doru {
+  background: var(--gradient-brand);
+  box-shadow: 0 0 10px rgba(242, 184, 75, 0.42);
+}
+
+.heatmap-selection-pill {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.heatmap-selection-pill strong {
+  color: var(--text-primary);
+}
+
+/* Customizer Sheet */
+.chart-config-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chart-config-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.chart-config-order {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chart-config-order .icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+
+.chart-config-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chart-config-label strong {
+  font-size: 0.86rem;
+  color: var(--text-primary);
+}
+
+.chart-config-label span {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============================================================================
+   3. WRAPPED BOARD — SLIDING PILL, 3D HERO FLIP/SWIPE, STICKY NAV & DECK 3D
+   ============================================================================ */
+.sliding-mode-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.sliding-mode-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 12px;
+  background: var(--gradient-brand);
+  box-shadow: var(--glow-gold);
+  transform: translateX(0%);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+}
+
+.sliding-mode-thumb.is-annual {
+  transform: translateX(100%);
+}
+
+.sliding-mode-switch button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  transition: color 0.22s ease;
+}
+
+.sliding-mode-switch button.active {
+  color: var(--text-on-accent);
+}
+
+/* Sticky Sub-Navigation Quick Pills */
+.wrapped-sticky-pills {
+  position: sticky;
+  top: calc(64px + env(safe-area-inset-top));
+  z-index: 25;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 6px 2px;
+  margin: -4px 0 4px;
+  scrollbar-width: none;
+  background: linear-gradient(to bottom, var(--bg-primary) 72%, transparent 100%);
+}
+
+.wrapped-sticky-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.wrapped-nav-pill {
+  flex-shrink: 0;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.16s ease;
+}
+
+.wrapped-nav-pill.active {
+  background: var(--gradient-brand);
+  border-color: transparent;
+  color: var(--text-on-accent);
+  box-shadow: 0 6px 16px rgba(242, 184, 75, 0.24);
+}
+
+.wrapped-scroll-target {
+  scroll-margin-top: 124px;
+}
+
+/* 3D Hero Flip & Period Swipe Animations */
+.wrapped-hero-perspective {
+  perspective: 1100px;
+  -webkit-perspective: 1100px;
+}
+
+.hero-3d-flip {
+  animation: heroFlipIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-3d-swipe-next {
+  animation: heroSwipeNext 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-3d-swipe-prev {
+  animation: heroSwipePrev 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes heroFlipIn {
+  from {
+    opacity: 0;
+    transform: rotateY(18deg) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes heroSwipeNext {
+  from {
+    opacity: 0;
+    transform: translateX(28px) rotateY(-8deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) rotateY(0deg);
+  }
+}
+
+@keyframes heroSwipePrev {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) rotateY(8deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) rotateY(0deg);
+  }
+}
+
+.hero-swipe-hint {
+  position: relative;
+  z-index: 2;
+  margin: 12px 0 0;
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  opacity: 0.75;
+  text-align: center;
+}
+
+/* Annual Constellation Nocturnal Hero (Stays rich deep night even in Light Mode!) */
+.wrapped-annual-constellation,
+:root[data-theme='light'] .wrapped-annual-constellation {
+  background: radial-gradient(circle at 80% 18%, rgba(139, 133, 245, 0.24), transparent 52%),
+    radial-gradient(circle at 18% 82%, rgba(242, 184, 75, 0.16), transparent 50%),
+    #0e1320 !important;
+  border: 1.5px solid rgba(242, 184, 75, 0.55) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 20px 44px rgba(7, 11, 20, 0.45), 0 0 0 1px rgba(242, 184, 75, 0.16) !important;
+}
+
+:root[data-theme='light'] .wrapped-annual-constellation .wrapped-eyebrow,
+:root[data-theme='light'] .wrapped-annual-constellation .wrapped-contrast-line,
+:root[data-theme='light'] .wrapped-annual-constellation .exigencia-copy p,
+:root[data-theme='light'] .wrapped-annual-constellation .hero-swipe-hint {
+  color: rgba(248, 250, 252, 0.8) !important;
+}
+
+:root[data-theme='light'] .wrapped-annual-constellation .wrapped-contrast-line strong,
+:root[data-theme='light'] .wrapped-annual-constellation .exigencia-copy strong {
+  color: #f8fafc !important;
+}
+
+:root[data-theme='light'] .wrapped-annual-constellation .wrapped-big-stat {
+  background: linear-gradient(135deg, #fde68a 0%, #f2b84b 50%, #e87a5d 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme='light'] .wrapped-annual-constellation .exigencia-card {
+  background: rgba(22, 30, 49, 0.72) !important;
+  border-color: rgba(242, 184, 75, 0.42) !important;
+}
+
+:root[data-theme='light'] .wrapped-annual-constellation .w-stat-pill,
+:root[data-theme='light'] .wrapped-annual-constellation .wrapped-share-pill {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #f8fafc !important;
+}
+
+.annual-hero-starfield {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Board Section Scroll Reveal */
+.board-reveal {
+  animation: boardSectionIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes boardSectionIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Switch Baraja <-> Cartas Smooth 260ms Transition */
+.photo-view-switch {
+  animation: photoViewFade 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes photoViewFade {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* Baraja de Fotos — 3D Flip on Tap + Drag Tilt + Diagonal Specular Sheen */
+.deck-stage-3d {
+  perspective: 1100px;
+  -webkit-perspective: 1100px;
+}
+
+.collector-card-shell {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+.collector-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.collector-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.collector-face-front,
+.collector-face-back {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.collector-face-front {
+  transform: rotateY(0deg);
+}
+
+.collector-face-back {
+  transform: rotateY(180deg);
+  padding: 20px;
+  justify-content: space-between;
+}
+
+.collector-specular-sheen {
+  position: absolute;
+  inset: -20%;
+  z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 65%
+  );
+}
+
+.collector-back-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.collector-back-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.collector-back-body h3 {
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.collector-back-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.collector-back-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.collector-back-note {
+  margin: 4px 0 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(242, 184, 75, 0.1);
+  border-left: 3px solid var(--accent-gold);
+  font-style: italic;
+  font-size: 0.86rem;
+  line-height: 1.48;
+  color: var(--text-primary);
+}
+
+.collector-back-foot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent-gold);
+}
+
+/* Unlocked Medal 3D Pulse + Fast Diagonal Shimmer */
+.medal-unlocked {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.medal-3d-pulse {
+  animation: medal3DPulse 0.44s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes medal3DPulse {
+  0% { transform: scale(1); }
+  30% { transform: scale(0.96) rotateY(-6deg); }
+  65% { transform: scale(1.03) rotateY(4deg); }
+  100% { transform: scale(1) rotateY(0deg); }
+}
+
+.medal-shimmer-band {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    118deg,
+    transparent 38%,
+    rgba(242, 184, 75, 0.28) 49%,
+    rgba(255, 255, 255, 0.36) 51%,
+    transparent 64%
+  );
+  transform: translate3d(-120%, 0, 0);
+  animation: scoreBoxSheenSweep 0.45s ease-out forwards;
+  pointer-events: none;
+}
+
+/* ============================================================================
+   4. MONTHLY STORY — 3D CUBE TRANSITIONS (perspective: 1200px)
+   ============================================================================ */
+.story-stage-3d {
+  flex: 1;
+  display: flex;
+  perspective: 1200px;
+  -webkit-perspective: 1200px;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  overflow: hidden;
+}
+
+.story-cube-next {
+  transform-origin: center center -140px;
+  animation: storyCubeNext 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.story-cube-prev {
+  transform-origin: center center -140px;
+  animation: storyCubePrev 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes storyCubeNext {
+  from {
+    opacity: 0;
+    transform: rotateY(58deg) translateZ(40px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: rotateY(0deg) translateZ(0) scale(1);
+  }
+}
+
+@keyframes storyCubePrev {
+  from {
+    opacity: 0;
+    transform: rotateY(-58deg) translateZ(40px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: rotateY(0deg) translateZ(0) scale(1);
+  }
+}
+
+/* ============================================================================
+   5. ANNUAL CONSTELLATION EDITION — #070B14 SKY, PORTAL 3D & 7 SLIDES
+   ============================================================================ */
+.story-annual-sky {
+  background: radial-gradient(circle at 50% 18%, #141d38 0%, #0a1020 50%, #070b14 100%) !important;
+}
+
+.annual-sky-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.annual-star-dot {
+  position: absolute;
+  border-radius: 50%;
+  background: #fde68a;
+  box-shadow: 0 0 6px rgba(242, 184, 75, 0.75);
+  animation: annualTwinkle 3.4s ease-in-out infinite alternate;
+}
+
+@keyframes annualTwinkle {
+  0% { opacity: 0.2; transform: scale(0.8); }
+  100% { opacity: 0.9; transform: scale(1.25); }
+}
+
+.story-portal-in {
+  animation: annualPortalEnter 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes annualPortalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.86) translateZ(-60px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateZ(0);
+  }
+}
+
+.annual-portal-flash {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 1;
+  animation: annualPortalGlint 0.48s ease-out forwards;
+}
+
+@keyframes annualPortalGlint {
+  0% { opacity: 0.65; transform: scale(0.55) rotate(-35deg); }
+  100% { opacity: 0; transform: scale(2.4) rotate(25deg); }
+}
+
+/* Annual Slide 1: Obertura del Año */
+.annual-overture-arena {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  display: grid;
+  place-items: center;
+}
+
+.annual-overture-dot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f2b84b;
+  box-shadow: 0 0 10px #f2b84b;
+  opacity: 0;
+  animation: overtureConverge 0.6s cubic-bezier(0.55, 0, 1, 0.45) var(--od, 0ms) forwards;
+}
+
+@keyframes overtureConverge {
+  0% { opacity: 0.9; transform: translate3d(var(--ox), var(--oy), 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.3); }
+}
+
+.annual-overture-star {
+  animation: storyElasticPop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) 0.42s both;
+}
+
+.annual-hero-title {
+  font-size: 1.85rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.annual-overture-metrics {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.annual-metric-box {
+  padding: 14px 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.annual-metric-gold {
+  border-color: rgba(242, 184, 75, 0.55);
+  background: linear-gradient(155deg, rgba(242, 184, 75, 0.18), rgba(232, 122, 93, 0.08));
+}
+
+.annual-metric-box strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.annual-metric-box span {
+  font-size: 0.74rem;
+  color: rgba(248, 250, 252, 0.78);
+}
+
+/* Annual Slide 2: 12-Month Wave Timeline + Mes Dorado */
+.annual-wave-card {
+  width: 100%;
+  padding: 12px 10px 8px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.annual-wave-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.annual-wave-line {
+  stroke-dasharray: 460;
+  stroke-dashoffset: 460;
+  animation: drawWavePath 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.2s forwards;
+}
+
+@keyframes drawWavePath {
+  to { stroke-dashoffset: 0; }
+}
+
+.annual-golden-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: goldenDotPulse 2s ease-in-out infinite;
+}
+
+@keyframes goldenDotPulse {
+  0%, 100% { transform: scale(1); opacity: 0.45; }
+  50% { transform: scale(1.45); opacity: 0.85; }
+}
+
+.annual-golden-month-card {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(242, 184, 75, 0.16), rgba(232, 122, 93, 0.1));
+  border: 1px solid rgba(242, 184, 75, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.annual-gm-kicker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #f6ce7c;
+}
+
+.annual-golden-month-card h3 {
+  font-size: 1.3rem;
+}
+
+.annual-golden-month-card p {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+/* Annual Slide 3: Interactive Constellation Star Map */
+.annual-constellation-wrap {
+  z-index: 16;
+}
+
+.constellation-map-box {
+  width: 100%;
+  border-radius: 20px;
+  background: rgba(14, 19, 32, 0.65);
+  border: 1px solid rgba(242, 184, 75, 0.28);
+  padding: 6px;
+}
+
+.constellation-map-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.constellation-star-node {
+  cursor: pointer;
+}
+
+.constellation-inspector-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: rgba(22, 30, 49, 0.88);
+  border: 1px solid rgba(242, 184, 75, 0.45);
+  text-align: left;
+  animation: storyItemUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.constellation-inspector-img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.constellation-inspector-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.constellation-inspector-info strong {
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.constellation-inspector-info span {
+  font-size: 0.72rem;
+  color: rgba(248, 250, 252, 0.72);
+}
+
+/* Annual Slide 4: Premios Dorulet (3 Staggered 3D Award Cards) */
+.annual-awards-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.annual-award-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 18px;
+  background: rgba(22, 30, 49, 0.78);
+  border: 1px solid rgba(242, 184, 75, 0.36);
+  text-align: left;
+  animation: awardCard3DIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes awardCard3DIn {
+  from { opacity: 0; transform: perspective(700px) rotateX(18deg) translateY(18px); }
+  to { opacity: 1; transform: perspective(700px) rotateX(0deg) translateY(0); }
+}
+
+.annual-award-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(242, 184, 75, 0.16);
+  color: #f6ce7c;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.annual-award-card small {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f6ce7c !important;
+}
+
+.annual-award-card strong {
+  display: block;
+  font-size: 0.96rem;
+  margin-top: 2px;
+}
+
+.annual-award-card span {
+  font-size: 0.74rem;
+  color: rgba(248, 250, 252, 0.74);
+}
+
+/* Annual Slide 5: H1 vs H2 Evolution */
+.annual-half-compare {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  margin-top: 8px;
+}
+
+.annual-half-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.annual-half-col small {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f6ce7c !important;
+}
+
+.annual-half-col strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.45rem;
+  font-weight: 800;
+}
+
+.annual-half-col span {
+  font-size: 0.72rem;
+  color: rgba(248, 250, 252, 0.72);
+}
+
+.annual-half-divider {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(242, 184, 75, 0.16);
+  color: #f6ce7c;
+  display: grid;
+  place-items: center;
+}
+
+/* Annual Slide 6: 900ms Suspense Halo -> 3D Finale Reveal */
+.annual-suspense-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.annual-suspense-halo {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(242, 184, 75, 0.38) 0%, transparent 70%);
+  animation: suspenseHaloGrow 0.9s ease-out forwards;
+}
+
+@keyframes suspenseHaloGrow {
+  from { transform: scale(0.45); opacity: 0.25; }
+  to { transform: scale(1.35); opacity: 0.95; }
+}
+
+.annual-suspense-text {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  animation: storyItemUp 0.5s ease both;
+}
+
+.annual-finale-reveal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: finaleReveal3D 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes finaleReveal3D {
+  from { opacity: 0; transform: scale(0.88) rotateX(12deg); }
+  to { opacity: 1; transform: scale(1) rotateX(0deg); }
+}
+
+/* Annual Slide 7: Poster Border Glow */
+.annual-poster-card {
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.55), 0 0 28px rgba(242, 184, 75, 0.18);
+}

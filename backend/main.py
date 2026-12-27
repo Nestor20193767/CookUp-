@@ -637,6 +637,32 @@ def delete_experience(
 # ==============================================================================
 
 
+def _extract_zone_display(raw_address: str) -> tuple[str, str]:
+    """
+    Extracts zone/district from address and returns (normalized_key, display_label).
+    Consolidates case/whitespace duplicates like 'Real Plaza Primavera' & 'Real Plaza primavera'.
+    """
+    if not raw_address or not raw_address.strip():
+        return "", ""
+    parts = [p.strip() for p in raw_address.split(",") if p.strip()]
+    raw_zone = parts[-1] if len(parts) > 1 else parts[0]
+    cleaned = " ".join(raw_zone.split())
+    return cleaned.lower(), cleaned
+
+
+def _pick_best_zone_display(variants: list[str]) -> str:
+    """Picks the nicest capitalized version among case-equivalent zone labels."""
+    if not variants:
+        return ""
+    # Prefer the variant with the most uppercase initials (e.g. 'Real Plaza Primavera' over 'Real Plaza primavera')
+    def score_label(lbl: str) -> tuple[int, int]:
+        words = lbl.split()
+        titled_words = sum(1 for w in words if w and w[0].isupper())
+        return (titled_words, len(lbl))
+
+    return max(variants, key=score_label)
+
+
 @app.get("/api/analytics")
 def get_analytics(
     space_id: str = Depends(verify_access),
@@ -682,6 +708,7 @@ def get_analytics(
     reason_counter = defaultdict(int)
     monthly_map: dict[str, dict] = defaultdict(lambda: defaultdict(int))
     loc_scores: dict[str, list[float]] = defaultdict(list)
+    loc_variants: dict[str, list[str]] = defaultdict(list)
     comp_scores: dict[str, list[float]] = defaultdict(list)
     cost_scores: dict[str, list[float]] = defaultdict(list)
     score_buckets = {f"{i}-{i+1}": 0 for i in range(1, 10)}
@@ -698,10 +725,10 @@ def get_analytics(
             monthly_map[ym]["total"] += 1
 
         if e.direccion and e.direccion.strip():
-            # Extract concise zone/district if comma separated (e.g. "Av. ..., Miraflores" -> "Miraflores")
-            parts = [p.strip() for p in e.direccion.split(",") if p.strip()]
-            zone_label = parts[-1] if len(parts) > 1 else parts[0]
-            loc_scores[zone_label].append(e.puntaje)
+            zone_key, zone_raw = _extract_zone_display(e.direccion)
+            if zone_key:
+                loc_scores[zone_key].append(e.puntaje)
+                loc_variants[zone_key].append(zone_raw)
 
         comp_label = (
             f"Solo ({e.quien_fue})"
@@ -735,11 +762,11 @@ def get_analytics(
 
     locations_series = [
         {
-            "zone": zone,
+            "zone": _pick_best_zone_display(loc_variants[z_key]),
             "avg_score": round(sum(scores) / len(scores), 2),
             "count": len(scores),
         }
-        for zone, scores in loc_scores.items()
+        for z_key, scores in loc_scores.items()
     ]
     locations_series.sort(key=lambda x: (x["avg_score"], x["count"]), reverse=True)
 
@@ -828,6 +855,10 @@ def get_recap(
             "would_return_pct": 0,
             "top_categories": [],
             "spent_totals": {},
+            "monthly_timeline": [],
+            "golden_month": None,
+            "awards": None,
+            "half_year_comparison": None,
             "badges": unlocked_all,
             "locked_badges": locked_all,
             "total_badges_catalog": len(unlocked_all) + len(locked_all),
@@ -872,11 +903,17 @@ def get_recap(
     doru_of_period = doru_items[0] if doru_items else (filtered[0] if filtered else None)
 
     reason_counts = defaultdict(int)
-    zone_counts = defaultdict(int)
+    zone_counts: dict[str, int] = defaultdict(int)
+    zone_variants: dict[str, list[str]] = defaultdict(list)
+    zone_scores: dict[str, list[float]] = defaultdict(list)
     cat_counts = defaultdict(int)
     cat_icons: dict[str, str] = {}
     spent_totals: dict[str, float] = defaultdict(float)
     would_return_count = 0
+
+    month_buckets: dict[int, list[Experience]] = defaultdict(list)
+    h1_scores: list[float] = []
+    h2_scores: list[float] = []
 
     for e in filtered:
         reason_counts[e.razon_especial or "Casual"] += 1
@@ -887,14 +924,29 @@ def get_recap(
         if "sin duda" in (e.volveria or "").lower():
             would_return_count += 1
         if e.direccion and e.direccion.strip():
-            parts = [p.strip() for p in e.direccion.split(",") if p.strip()]
-            zone_counts[parts[-1] if len(parts) > 1 else parts[0]] += 1
+            z_key, z_raw = _extract_zone_display(e.direccion)
+            if z_key:
+                zone_counts[z_key] += 1
+                zone_variants[z_key].append(z_raw)
+                zone_scores[z_key].append(float(e.puntaje or 0))
         if e.monto is not None and e.monto > 0:
             curr = e.moneda if e.moneda in ("PEN", "USD") else "PEN"
             spent_totals[curr] = round(spent_totals[curr] + float(e.monto), 2)
+        if e.fecha and len(e.fecha) >= 7:
+            try:
+                m_num = int(e.fecha[5:7])
+                if 1 <= m_num <= 12:
+                    month_buckets[m_num].append(e)
+                    if m_num <= 6:
+                        h1_scores.append(float(e.puntaje or 0))
+                    else:
+                        h2_scores.append(float(e.puntaje or 0))
+            except ValueError:
+                pass
 
     top_reason = max(reason_counts.items(), key=lambda x: x[1])[0] if reason_counts else "Especial"
-    top_zone = max(zone_counts.items(), key=lambda x: x[1])[0] if zone_counts else None
+    top_zone_key = max(zone_counts.items(), key=lambda x: x[1])[0] if zone_counts else None
+    top_zone = _pick_best_zone_display(zone_variants[top_zone_key]) if top_zone_key else None
     top_category = max(cat_counts.items(), key=lambda x: x[1])[0] if cat_counts else None
     would_return_pct = round((would_return_count / total) * 100) if total else 0
     top_categories = [
@@ -906,6 +958,85 @@ def get_recap(
         }
         for name, count in sorted(cat_counts.items(), key=lambda x: x[1], reverse=True)[:3]
     ]
+
+    # Annual 12-Month Timeline + Golden Month + Awards + H1 vs H2 comparison
+    es_month_short = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+    es_month_full = [
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+    ]
+    monthly_timeline = []
+    for m_num in range(1, 13):
+        m_items = month_buckets.get(m_num, [])
+        m_cnt = len(m_items)
+        m_avg = round(sum(float(x.puntaje or 0) for x in m_items) / m_cnt, 2) if m_cnt else 0.0
+        m_dorus = sum(1 for x in m_items if float(x.puntaje or 0) >= 9.0)
+        monthly_timeline.append(
+            {
+                "month_num": m_num,
+                "label": es_month_short[m_num - 1],
+                "full_label": es_month_full[m_num - 1],
+                "count": m_cnt,
+                "avg_score": m_avg,
+                "dorus_count": m_dorus,
+            }
+        )
+
+    active_months = [m for m in monthly_timeline if m["count"] > 0]
+    golden_month = (
+        max(active_months, key=lambda m: (m["dorus_count"], m["avg_score"], m["count"]))
+        if active_months
+        else None
+    )
+
+    # Best Value Gem ("La Joya Calidad-Precio"): best score in $ or $$ (or lowest cost tier)
+    budget_tier_rank = {"$": 1, "$$": 2, "$$$": 3, "$$$$": 4}
+    value_candidates = [e for e in filtered if (e.rango_costo or "$$") in ("$", "$$")] or filtered
+    best_value_exp = (
+        max(
+            value_candidates,
+            key=lambda e: (float(e.puntaje or 0), -budget_tier_rank.get(e.rango_costo or "$$", 2)),
+        )
+        if value_candidates
+        else None
+    )
+
+    awards = {
+        "top_zone": (
+            {
+                "name": top_zone,
+                "count": zone_counts[top_zone_key],
+                "avg_score": round(sum(zone_scores[top_zone_key]) / len(zone_scores[top_zone_key]), 2),
+            }
+            if top_zone and top_zone_key
+            else None
+        ),
+        "best_value": (
+            {
+                "nombre": best_value_exp.nombre,
+                "puntaje": round(float(best_value_exp.puntaje), 1),
+                "rango_costo": best_value_exp.rango_costo or "$",
+                "categoria": best_value_exp.category.name if best_value_exp.category else "",
+            }
+            if best_value_exp
+            else None
+        ),
+        "top_occasion": (
+            {
+                "name": top_reason,
+                "count": reason_counts[top_reason],
+            }
+            if top_reason and reason_counts.get(top_reason, 0) > 0
+            else None
+        ),
+    }
+
+    half_year_comparison = {
+        "h1_avg": round(sum(h1_scores) / len(h1_scores), 2) if h1_scores else None,
+        "h2_avg": round(sum(h2_scores) / len(h2_scores), 2) if h2_scores else None,
+        "h1_count": len(h1_scores),
+        "h2_count": len(h2_scores),
+    }
 
     photo_items = [e for e in filtered if e.foto and e.foto.strip()]
     unlocked_badges, locked_badges = compute_achievements(filtered)
@@ -925,6 +1056,10 @@ def get_recap(
         "would_return_pct": would_return_pct,
         "top_categories": top_categories,
         "spent_totals": dict(spent_totals),
+        "monthly_timeline": monthly_timeline,
+        "golden_month": golden_month,
+        "awards": awards,
+        "half_year_comparison": half_year_comparison,
         "badges": unlocked_badges,
         "locked_badges": locked_badges,
         "total_badges_catalog": len(unlocked_badges) + len(locked_badges),

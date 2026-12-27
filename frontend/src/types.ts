@@ -129,6 +129,33 @@ export interface RecapData {
     pct: number;
   }>;
   spent_totals: Record<string, number>;
+  monthly_timeline?: Array<{
+    month_num: number;
+    label: string;
+    full_label: string;
+    count: number;
+    avg_score: number;
+    dorus_count: number;
+  }>;
+  golden_month?: {
+    month_num: number;
+    label: string;
+    full_label: string;
+    count: number;
+    avg_score: number;
+    dorus_count: number;
+  } | null;
+  awards?: {
+    top_zone: { name: string; count: number; avg_score: number } | null;
+    best_value: { nombre: string; puntaje: number; rango_costo: string; categoria: string } | null;
+    top_occasion: { name: string; count: number } | null;
+  } | null;
+  half_year_comparison?: {
+    h1_avg: number | null;
+    h2_avg: number | null;
+    h1_count: number;
+    h2_count: number;
+  } | null;
   badges: RecapBadge[];
   locked_badges: RecapBadge[];
   total_badges_catalog: number;

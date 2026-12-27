@@ -4,10 +4,11 @@ class DoruletSoundEngine {
   private ctx: AudioContext | null = null;
   private masterVolume = 0.22;
 
-  // Sustained warm low-pass pad nodes for Wrapped Story Mode
+  // Sustained warm low-pass pad nodes for Wrapped Story Mode (monthly & annual)
   private ambienceOscs: OscillatorNode[] = [];
   private ambienceGain: GainNode | null = null;
   private ambienceRunning = false;
+  private ambienceMode: 'monthly' | 'annual' | null = null;
 
   public isEnabled(): boolean {
     if (typeof window === 'undefined') return false;
@@ -20,6 +21,7 @@ class DoruletSoundEngine {
     localStorage.setItem(STORAGE_KEY, String(enabled));
     if (!enabled) {
       this.stopWrappedAmbience();
+      this.stopAnnualAmbience();
     }
   }
 
@@ -212,9 +214,10 @@ class DoruletSoundEngine {
     });
   }
 
-  /** Pad ambiental cálido y minimalista (vol 0.04, lowpass) para Modo Story */
+  /** Pad ambiental cálido y minimalista (vol 0.04, lowpass) para Modo Story Mensual */
   public startWrappedAmbience(): void {
-    if (this.ambienceRunning) return;
+    if (this.ambienceRunning && this.ambienceMode === 'monthly') return;
+    if (this.ambienceRunning) this.stopWrappedAmbience();
     const ctx = this.getContext();
     if (!ctx) return;
 
@@ -249,12 +252,14 @@ class DoruletSoundEngine {
     this.ambienceOscs = oscs;
     this.ambienceGain = master;
     this.ambienceRunning = true;
+    this.ambienceMode = 'monthly';
   }
 
   /** Detiene suavemente el pad ambiental al pausar, mutear o cerrar Story */
   public stopWrappedAmbience(): void {
     if (!this.ambienceRunning) return;
     this.ambienceRunning = false;
+    this.ambienceMode = null;
 
     const ctx = this.ctx;
     const gain = this.ambienceGain;
@@ -296,6 +301,86 @@ class DoruletSoundEngine {
         }
       });
     }
+  }
+
+  /* ========================================================================
+     ANNUAL CONSTELLATION EDITION — SPACIOUS COSMIC AUDIO
+     ======================================================================== */
+
+  /** Pad espacial cálido y profundo (quinta justa + novena suave, vol 0.04, lowpass) */
+  public startAnnualAmbience(): void {
+    if (this.ambienceRunning && this.ambienceMode === 'annual') return;
+    if (this.ambienceRunning) this.stopWrappedAmbience();
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(520, now);
+    filter.Q.setValueAtTime(0.85, now);
+
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(0.04, now + 0.9);
+
+    filter.connect(master);
+    master.connect(ctx.destination);
+
+    // Deep open 5th + warm 9th (C2, G2, D3, G3, B3)
+    const freqs = [65.41, 98.0, 146.83, 196.0, 246.94];
+    const oscs: OscillatorNode[] = freqs.map((f, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = idx < 2 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      const subGain = ctx.createGain();
+      subGain.gain.setValueAtTime(idx === 0 ? 0.38 : idx === 1 ? 0.28 : 0.14, now);
+      osc.connect(subGain);
+      subGain.connect(filter);
+      osc.start(now);
+      return osc;
+    });
+
+    this.ambienceOscs = oscs;
+    this.ambienceGain = master;
+    this.ambienceRunning = true;
+    this.ambienceMode = 'annual';
+  }
+
+  public stopAnnualAmbience(): void {
+    this.stopWrappedAmbience();
+  }
+
+  /** Barrido suave de profundidad al cruzar entre láminas del Wrapped Anual (Portal 3D) */
+  public playAnnualPortal(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(190, now, 0.24, 'sine', 0.08, 390);
+    this.playTone(587.33, now + 0.05, 0.22, 'triangle', 0.025, 880);
+  }
+
+  /** Pulso ascendente suave (850ms) durante la anticipación del #1 del año */
+  public playAnnualSuspense(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(174.61, now, 0.85, 'sine', 0.075, 392.0);
+    this.playTone(261.63, now + 0.12, 0.72, 'triangle', 0.025, 523.25);
+  }
+
+  /** Acorde arpegiado amplio y brillante para la revelación del momento del año */
+  public playAnnualFinale(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const arp = [261.63, 392.0, 493.88, 587.33, 659.25, 783.99, 1046.5];
+    arp.forEach((freq, i) => {
+      const t = now + i * 0.058;
+      this.playTone(freq, t, 0.95, 'sine', 0.11);
+      this.playTone(freq * 2, t, 0.52, 'triangle', 0.02);
+    });
   }
 }
 
