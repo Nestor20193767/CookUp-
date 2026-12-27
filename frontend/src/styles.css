@@ -4186,9 +4186,15 @@ button {
 }
 
 /* Live Doru Unlock in Experience Modal Slider (9.0 Threshold Burst) */
+.modal-form > .form-group,
+.modal-form > .form-row-2,
+.score-box {
+  flex-shrink: 0;
+}
+
 .score-box {
   position: relative;
-  overflow: hidden;
+  overflow: clip;
   transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
 }
 
