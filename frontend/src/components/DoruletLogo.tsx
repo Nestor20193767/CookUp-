@@ -8,11 +8,11 @@ interface DoruletLogoProps {
 
 /**
  * Official Dorulet 8-point compass star mark (zero strokes, pure Bezier curves).
- * - Layer 1 (dorulet-back-rays): 4 independent diagonal rays that rotate 90deg
- *   while separating outward radially and smoothly reuniting in a seamless loop.
- * - Layer 2 (dorulet-front-star): 4 elongated concave cardinal points with a gentle
- *   warm breathing pulse.
- * - Supports Twitter/X iOS launch animation (anticipation squeeze -> 28x zoom burst).
+ * - "Brújula encontrando el norte" loader: both layers stay strictly centered
+ *   (transform-origin: 100px 100px). Back rays make a poised 90deg calibration turn
+ *   every 1.6s while the front 4-point star breathes gently (0.96 <-> 1.04) over
+ *   a soft golden halo.
+ * - Supports Twitter/X iOS launch animation (anticipation squeeze -> 32x zoom burst).
  */
 export const DoruletLogo: React.FC<DoruletLogoProps> = ({
   size = 36,
@@ -22,6 +22,7 @@ export const DoruletLogo: React.FC<DoruletLogoProps> = ({
   const uid = useId().replace(/:/g, '');
   const frontGradId = `dorulet-front-${uid}`;
   const backGradId = `dorulet-back-${uid}`;
+  const haloGradId = `dorulet-halo-${uid}`;
 
   const modeClass =
     mode === 'loading'
@@ -50,9 +51,26 @@ export const DoruletLogo: React.FC<DoruletLogoProps> = ({
           <stop offset="72%" stopColor="#DE6B4F" />
           <stop offset="100%" stopColor="#EC8261" />
         </radialGradient>
+
+        <radialGradient id={haloGradId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#F2B84B" stopOpacity="0.34" />
+          <stop offset="55%" stopColor="#E87A5D" stopOpacity="0.12" />
+          <stop offset="100%" stopColor="#F2B84B" stopOpacity="0" />
+        </radialGradient>
       </defs>
 
-      {/* Layer 1: 4 independent diagonal rays (spin + radial split & reunite) */}
+      {/* Soft Golden Halo behind the star when calibrating/loading */}
+      {mode === 'loading' && (
+        <circle
+          className="dorulet-loading-halo"
+          cx="100"
+          cy="100"
+          r="92"
+          fill={`url(#${haloGradId})`}
+        />
+      )}
+
+      {/* Layer 1: 4 diagonal rays united cleanly at center (compass calibration) */}
       <g className="dorulet-back-rays">
         {/* Top-Right ray */}
         <path

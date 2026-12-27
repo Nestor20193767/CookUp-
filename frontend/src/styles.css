@@ -3041,29 +3041,31 @@ button {
   transform-origin: 100px 100px;
 }
 
-/* 1. Seamless Loop Loader:
-   - Front 4-point star breathes warmly
-   - Back 4 diagonal rays rotate 90deg smoothly while each small point
-     separates outward radially and glides back together at the end of the turn! */
+/* 1. "Brújula encontrando el norte" Loader (Strict center alignment, zero split):
+   - Back 4 diagonal rays perform a smooth, poised 90deg compass turn every 1.6s
+   - Front 4-point star breathes warmly (scale 0.96 <-> 1.04) over a soft golden halo */
+.dorulet-logo.is-loading .dorulet-loading-halo {
+  transform-origin: 100px 100px;
+  animation: doruletHaloBreathe 2.4s ease-in-out infinite;
+}
+
 .dorulet-logo.is-loading .dorulet-front-star {
-  animation: doruletPulse 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation: doruletPulse 2.4s ease-in-out infinite;
 }
 
 .dorulet-logo.is-loading .dorulet-back-rays {
-  animation: doruletRaysSpin 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation: doruletCompassNorth 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
-.dorulet-logo.is-loading .dorulet-ray-tr {
-  animation: raySplitTR 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-.dorulet-logo.is-loading .dorulet-ray-br {
-  animation: raySplitBR 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-.dorulet-logo.is-loading .dorulet-ray-bl {
-  animation: raySplitBL 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-.dorulet-logo.is-loading .dorulet-ray-tl {
-  animation: raySplitTL 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+@keyframes doruletHaloBreathe {
+  0%, 100% {
+    transform: scale(0.9);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
 }
 
 @keyframes doruletPulse {
@@ -3073,37 +3075,20 @@ button {
   }
   50% {
     transform: scale(1.04);
-    filter: brightness(1.1);
+    filter: brightness(1.09);
   }
 }
 
-@keyframes doruletRaysSpin {
+@keyframes doruletCompassNorth {
   0% {
     transform: rotate(0deg);
+  }
+  68% {
+    transform: rotate(90deg);
   }
   100% {
     transform: rotate(90deg);
   }
-}
-
-@keyframes raySplitTR {
-  0%, 100% { transform: translate(0px, 0px); }
-  50%      { transform: translate(13px, -13px); }
-}
-
-@keyframes raySplitBR {
-  0%, 100% { transform: translate(0px, 0px); }
-  50%      { transform: translate(13px, 13px); }
-}
-
-@keyframes raySplitBL {
-  0%, 100% { transform: translate(0px, 0px); }
-  50%      { transform: translate(-13px, 13px); }
-}
-
-@keyframes raySplitTL {
-  0%, 100% { transform: translate(0px, 0px); }
-  50%      { transform: translate(-13px, -13px); }
 }
 
 /* 2. Authentic Twitter/X iOS Launch Transition:
