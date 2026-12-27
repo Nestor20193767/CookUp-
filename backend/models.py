@@ -20,7 +20,25 @@ class SpaceSetting(Base):
 
     space_id = Column(Unicode(64), primary_key=True, default="default")
     currency = Column(Unicode(8), nullable=False, default="PEN")  # 'PEN' (S/) or 'USD' ($)
+    vapid_public_key = Column(Unicode(255), nullable=False, default="")
+    vapid_private_key = Column(UnicodeText, nullable=False, default="")
     updated_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+
+class PushSubscription(Base):
+    __tablename__ = "push_subscriptions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    space_id = Column(Unicode(64), nullable=False, default="default", index=True)
+    endpoint = Column(Unicode(700), nullable=False)
+    p256dh = Column(Unicode(255), nullable=False)
+    auth = Column(Unicode(128), nullable=False)
+    user_agent = Column(Unicode(250), nullable=False, default="")
+    created_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+    __table_args__ = (
+        Index("ix_push_sub_space_endpoint", "space_id", "endpoint", unique=True),
+    )
 
 
 class Category(Base):

@@ -12,9 +12,30 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const PIN_STORAGE_KEY = 'cookup_access_pin';
+const PUSH_ENDPOINT_KEY = 'dorulet_push_endpoint';
 
 export function getSavedPin(): string {
   return localStorage.getItem(PIN_STORAGE_KEY) || '';
+}
+
+export function getCachedPushEndpoint(): string {
+  try {
+    return localStorage.getItem(PUSH_ENDPOINT_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setCachedPushEndpoint(endpoint: string): void {
+  try {
+    if (endpoint) {
+      localStorage.setItem(PUSH_ENDPOINT_KEY, endpoint);
+    } else {
+      localStorage.removeItem(PUSH_ENDPOINT_KEY);
+    }
+  } catch {
+    // ignore storage restriction
+  }
 }
 
 export function savePin(pin: string): void {
@@ -120,11 +141,14 @@ export const api = {
     const query = qs.toString();
     return request<Experience[]>(`/api/experiences${query ? `?${query}` : ''}`);
   },
-  createExperience: (payload: ExperiencePayload) =>
-    request<Experience>('/api/experiences', {
+  createExperience: (payload: ExperiencePayload) => {
+    const pushEndpoint = getCachedPushEndpoint();
+    return request<Experience>('/api/experiences', {
       method: 'POST',
+      headers: pushEndpoint ? { 'X-Push-Endpoint': pushEndpoint } : undefined,
       body: JSON.stringify(payload),
-    }),
+    });
+  },
   updateExperience: (id: string, payload: Partial<ExperiencePayload>) =>
     request<Experience>(`/api/experiences/${encodeURIComponent(id)}`, {
       method: 'PUT',
@@ -134,6 +158,34 @@ export const api = {
     request<{ deleted: boolean; id: string }>(`/api/experiences/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+
+  // Push Notifications (VAPID Web Push)
+  getPushPublicKey: () =>
+    request<{ public_key: string; subscribed_count: number; enabled: boolean }>(
+      '/api/push/public-key'
+    ),
+  subscribePush: (payload: {
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+    user_agent: string;
+  }) =>
+    request<{ subscribed: boolean; subscribed_count: number }>('/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  unsubscribePush: (endpoint: string) =>
+    request<{ subscribed: boolean; subscribed_count: number }>('/api/push/unsubscribe', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint }),
+    }),
+  testPush: () => {
+    const pushEndpoint = getCachedPushEndpoint();
+    return request<{ sent: number; failed: number; reason?: string }>('/api/push/test', {
+      method: 'POST',
+      headers: pushEndpoint ? { 'X-Push-Endpoint': pushEndpoint } : undefined,
+    });
+  },
 
   // Analytics & Wrapped
   analytics: () => request<AnalyticsData>('/api/analytics'),

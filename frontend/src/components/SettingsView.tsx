@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Bell,
+  BellOff,
   Check,
   Cloud,
   Coins,
@@ -10,6 +12,7 @@ import {
   Monitor,
   Moon,
   Plus,
+  Send,
   Settings,
   Sun,
   Tag,
@@ -19,6 +22,12 @@ import {
 } from 'lucide-react';
 import { api, savePin } from '../api';
 import type { Category, CurrencyCode, HealthInfo } from '../types';
+import {
+  disablePushNotifications,
+  enablePushNotifications,
+  getPushCapability,
+  type PushCapability,
+} from '../utils/push';
 import type { ThemePreference } from '../utils/theme';
 import { AppIcon, CATEGORY_ICON_OPTIONS } from './AppIcon';
 
@@ -54,9 +63,72 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [editIcon, setEditIcon] = useState('sparkles');
   const [importing, setImporting] = useState(false);
 
+  // Web Push Notifications State
+  const [pushCap, setPushCap] = useState<PushCapability | null>(null);
+  const [pushDevicesCount, setPushDevicesCount] = useState<number>(0);
+  const [pushBusy, setPushBusy] = useState(false);
+
   useEffect(() => {
     setSelectedCurrency(currency);
   }, [currency]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      getPushCapability(),
+      api.getPushPublicKey().catch(() => null),
+    ]).then(([cap, keyInfo]) => {
+      if (!active) return;
+      setPushCap(cap);
+      if (keyInfo) setPushDevicesCount(keyInfo.subscribed_count);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleTogglePush = async () => {
+    setPushBusy(true);
+    try {
+      if (pushCap?.subscribed) {
+        const res = await disablePushNotifications();
+        setPushDevicesCount(res.subscribedCount);
+        setPushCap(await getPushCapability());
+        onNotify('Notificaciones desactivadas en este dispositivo.');
+      } else {
+        const res = await enablePushNotifications();
+        setPushDevicesCount(res.subscribedCount);
+        setPushCap(await getPushCapability());
+        onNotify('¡Notificaciones activadas! Recibirás avisos de nuevos recuerdos y Dorus.');
+      }
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'No se pudieron configurar las notificaciones.',
+        'error'
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    setPushBusy(true);
+    try {
+      const res = await api.testPush();
+      if (res.sent > 0) {
+        onNotify('Notificación de prueba enviada.');
+      } else {
+        onNotify('Activa primero las notificaciones en este dispositivo.', 'error');
+      }
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'No se pudo enviar la prueba.',
+        'error'
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -177,6 +249,68 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <Moon size={14} strokeWidth={1.75} /> Oscuro
           </button>
+        </div>
+      </section>
+
+      {/* Push Notifications Card (100% Free Web Push for Android & iOS Home Screen PWA) */}
+      <section className="settings-card">
+        <div className="status-row">
+          <div className="status-icon">
+            {pushCap?.subscribed ? (
+              <Bell size={20} strokeWidth={1.75} />
+            ) : (
+              <BellOff size={20} strokeWidth={1.75} />
+            )}
+          </div>
+          <div>
+            <h3>Notificaciones de nuevos momentos</h3>
+            <p className="muted-sub">
+              {pushCap?.subscribed
+                ? `Activadas en este celular · ${pushDevicesCount} ${
+                    pushDevicesCount === 1 ? 'dispositivo conectado' : 'dispositivos conectados'
+                  }`
+                : 'Recibe un aviso con foto cuando se guarde un nuevo recuerdo o un Doru.'}
+            </p>
+          </div>
+          {pushCap?.subscribed && <span className="status-pill-ok">Activas</span>}
+        </div>
+
+        {pushCap?.needsIosHomeScreen && (
+          <p className="push-ios-hint mt-12">
+            En iPhone, agrega Dorulet a tu pantalla de inicio (botón Compartir → Agregar a inicio) y ábrela desde ese ícono para recibir notificaciones.
+          </p>
+        )}
+
+        <div className="push-actions-row mt-12">
+          <button
+            type="button"
+            className={pushCap?.subscribed ? 'btn-ghost btn-sm' : 'btn-gold btn-sm'}
+            disabled={pushBusy || (!pushCap?.supported && !pushCap?.needsIosHomeScreen)}
+            onClick={handleTogglePush}
+          >
+            {pushCap?.subscribed ? (
+              <>
+                <BellOff size={15} strokeWidth={1.75} />{' '}
+                {pushBusy ? 'Actualizando...' : 'Desactivar'}
+              </>
+            ) : (
+              <>
+                <Bell size={15} strokeWidth={1.75} />{' '}
+                {pushBusy ? 'Activando...' : 'Activar notificaciones'}
+              </>
+            )}
+          </button>
+
+          {pushCap?.subscribed && (
+            <button
+              type="button"
+              className="btn-ghost btn-sm"
+              disabled={pushBusy}
+              onClick={handleSendTestPush}
+            >
+              <Send size={14} strokeWidth={1.75} /> Probar aviso
+            </button>
+          )}
         </div>
       </section>
 

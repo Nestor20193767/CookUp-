@@ -9,14 +9,21 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Optional
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.database import Base, DB_ENGINE_KIND, SessionLocal, engine, get_db, wait_for_database_ready
-from backend.models import Category, Experience, SpaceSetting, utc_now_iso
+from backend.models import Category, Experience, PushSubscription, SpaceSetting, utc_now_iso
+from backend.push_service import (
+    extract_cover_photo_bytes,
+    get_or_create_vapid_keys,
+    send_experience_push_task,
+    send_test_push,
+    verify_cover_token,
+)
 from backend.schemas import (
     AuthVerifyRequest,
     CategoryCreate,
@@ -25,6 +32,9 @@ from backend.schemas import (
     ExperienceCreate,
     ExperienceOut,
     ExperienceUpdate,
+    PushPublicKeyOut,
+    PushSubscribeRequest,
+    PushUnsubscribeRequest,
     SpaceSettingsOut,
     SpaceSettingsUpdate,
 )
@@ -383,6 +393,9 @@ def list_experiences(
 @app.post("/api/experiences", response_model=ExperienceOut, status_code=201)
 def create_experience(
     payload: ExperienceCreate,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    x_push_endpoint: Optional[str] = Header(default=None),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
@@ -422,7 +435,140 @@ def create_experience(
     db.add(exp)
     db.commit()
     db.refresh(exp)
+
+    # Notify other subscribed devices (partner's phone) asynchronously with rich photo + deep-link
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    api_base_url = f"{proto}://{host}" if host else str(request.base_url).rstrip("/")
+    background_tasks.add_task(
+        send_experience_push_task,
+        SessionLocal,
+        space_id,
+        exp.id,
+        api_base_url,
+        x_push_endpoint,
+    )
+
     return _serialize_experience(exp)
+
+
+@app.get("/api/experiences/{exp_id}/cover.jpg")
+def get_experience_cover_photo(
+    exp_id: str,
+    t: str = Query(..., min_length=8),
+    db: Session = Depends(get_db),
+):
+    """
+    Serves the compressed cover JPEG for Rich Push Notifications using a short
+    HMAC-SHA256 signature token (so Android/iOS notification fetchers can load the image).
+    """
+    exp = db.query(Experience).filter(Experience.id == exp_id).first()
+    if not exp:
+        raise HTTPException(status_code=404, detail="Imagen no encontrada.")
+
+    _, vapid_priv = get_or_create_vapid_keys(db, exp.space_id)
+    if not verify_cover_token(exp.id, t, vapid_priv):
+        raise HTTPException(status_code=403, detail="Token de imagen inválido.")
+
+    extracted = extract_cover_photo_bytes(exp.foto or "")
+    if not extracted:
+        raise HTTPException(status_code=404, detail="Este recuerdo no tiene foto.")
+
+    raw_bytes, mime = extracted
+    return Response(
+        content=raw_bytes,
+        media_type=mime,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+# ==============================================================================
+# WEB PUSH NOTIFICATIONS (VAPID — 100% Free, Rich Photo + Deep-Link)
+# ==============================================================================
+
+
+@app.get("/api/push/public-key", response_model=PushPublicKeyOut)
+def get_push_public_key(
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    pub, _ = get_or_create_vapid_keys(db, space_id)
+    count = (
+        db.query(func.count(PushSubscription.id))
+        .filter(PushSubscription.space_id == space_id)
+        .scalar()
+        or 0
+    )
+    return PushPublicKeyOut(public_key=pub, subscribed_count=int(count), enabled=True)
+
+
+@app.post("/api/push/subscribe")
+def subscribe_push(
+    payload: PushSubscribeRequest,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    existing = (
+        db.query(PushSubscription)
+        .filter(
+            PushSubscription.space_id == space_id,
+            PushSubscription.endpoint == payload.endpoint.strip(),
+        )
+        .first()
+    )
+    if existing:
+        existing.p256dh = payload.p256dh.strip()
+        existing.auth = payload.auth.strip()
+        existing.user_agent = payload.user_agent.strip()[:250]
+    else:
+        db.add(
+            PushSubscription(
+                space_id=space_id,
+                endpoint=payload.endpoint.strip(),
+                p256dh=payload.p256dh.strip(),
+                auth=payload.auth.strip(),
+                user_agent=payload.user_agent.strip()[:250],
+                created_at=utc_now_iso(),
+            )
+        )
+    db.commit()
+    count = (
+        db.query(func.count(PushSubscription.id))
+        .filter(PushSubscription.space_id == space_id)
+        .scalar()
+        or 0
+    )
+    return {"subscribed": True, "subscribed_count": int(count)}
+
+
+@app.post("/api/push/unsubscribe")
+def unsubscribe_push(
+    payload: PushUnsubscribeRequest,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    db.query(PushSubscription).filter(
+        PushSubscription.space_id == space_id,
+        PushSubscription.endpoint == payload.endpoint.strip(),
+    ).delete(synchronize_session=False)
+    db.commit()
+    count = (
+        db.query(func.count(PushSubscription.id))
+        .filter(PushSubscription.space_id == space_id)
+        .scalar()
+        or 0
+    )
+    return {"subscribed": False, "subscribed_count": int(count)}
+
+
+@app.post("/api/push/test")
+def test_push_notification(
+    x_push_endpoint: Optional[str] = Header(default=None),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    result = send_test_push(db, space_id, target_endpoint=x_push_endpoint)
+    return result
 
 
 @app.put("/api/experiences/{exp_id}", response_model=ExperienceOut)

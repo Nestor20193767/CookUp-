@@ -154,3 +154,20 @@ class ExperienceOut(BaseModel):
 
 class AuthVerifyRequest(BaseModel):
     code: str
+
+
+class PushSubscribeRequest(BaseModel):
+    endpoint: str = Field(..., min_length=10, max_length=700)
+    p256dh: str = Field(..., min_length=10, max_length=255)
+    auth: str = Field(..., min_length=8, max_length=128)
+    user_agent: str = Field(default="", max_length=250)
+
+
+class PushUnsubscribeRequest(BaseModel):
+    endpoint: str = Field(..., min_length=10, max_length=700)
+
+
+class PushPublicKeyOut(BaseModel):
+    public_key: str
+    subscribed_count: int = 0
+    enabled: bool = True

@@ -4036,11 +4036,23 @@ button {
    RECUERDOS VS. DORUS — SEALS, LIVE SLIDER, 3D FLIP CONSTELLATION & EXIGENCIA
    ============================================================================ */
 
-/* Doru Card (9.0 - 10.0) Gradient Accent Border */
+/* Doru Card (9.0 - 10.0) — Gold -> Coral 1.5px Gradient Border + Subtle Warm Radial Tint */
 .exp-card-doru {
   position: relative;
-  border: 1.5px solid var(--border-accent);
+  border: 1.5px solid transparent;
+  background:
+    radial-gradient(circle at top right, rgba(242, 184, 75, 0.08), transparent 58%),
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    var(--gradient-brand) border-box;
   box-shadow: 0 10px 28px rgba(242, 184, 75, 0.14), var(--shadow);
+}
+
+:root[data-theme='light'] .exp-card-doru {
+  background:
+    radial-gradient(circle at top right, rgba(242, 184, 75, 0.11), transparent 58%),
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(135deg, rgba(242, 184, 75, 0.72), rgba(232, 122, 93, 0.65)) border-box;
+  box-shadow: 0 10px 24px rgba(212, 154, 42, 0.12), 0 4px 12px rgba(14, 19, 32, 0.05);
 }
 
 .exp-card-doru::before {
@@ -4052,6 +4064,20 @@ button {
   width: 4px;
   background: var(--gradient-brand);
   z-index: 2;
+}
+
+/* Understated Neutral Score Badge for everyday Recuerdos (< 9.0) */
+.score-pill-neutral {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+:root[data-theme='light'] .score-pill-neutral {
+  background: #f3f1eb;
+  border-color: rgba(14, 19, 32, 0.1);
+  color: #334155;
 }
 
 .exp-header-right {
@@ -4662,8 +4688,40 @@ body {
 }
 
 /* ============================================================================
-   1. ANIMACIÓN "NUEVO RECUERDO" (< 9.0) — Agil, no bloqueante, 850ms
+   1. ANIMACIÓN "NUEVO RECUERDO" (< 9.0) — "Pulso Sutil" (~750ms, no bloqueante)
    ============================================================================ */
+.recuerdo-edge-glint {
+  position: fixed;
+  inset: 0;
+  z-index: 112;
+  pointer-events: none;
+}
+
+.edge-glint-line {
+  position: absolute;
+  top: 18%;
+  bottom: 18%;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(242, 184, 75, 0.65) 45%,
+    rgba(232, 122, 93, 0.55) 60%,
+    transparent
+  );
+  animation: edgeGlintSweep 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.edge-glint-left { left: 2px; }
+.edge-glint-right { right: 2px; }
+
+@keyframes edgeGlintSweep {
+  0% { opacity: 0; transform: scaleY(0.25); }
+  45% { opacity: 0.85; transform: scaleY(1); }
+  100% { opacity: 0; transform: scaleY(0.5); }
+}
+
 .recuerdo-pill-wrap {
   position: fixed;
   top: calc(16px + env(safe-area-inset-top));
@@ -4671,22 +4729,22 @@ body {
   transform: translateX(-50%);
   z-index: 115;
   pointer-events: none;
-  animation: recuerdoPillIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: recuerdoPillIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .recuerdo-pill-wrap.is-exiting {
-  animation: recuerdoPillOut 0.26s ease forwards;
+  animation: recuerdoPillOut 0.24s ease forwards;
 }
 
 .recuerdo-pill {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 18px 10px 12px;
+  padding: 9px 18px 9px 12px;
   border-radius: 999px;
   background: var(--bg-surface);
-  border: 1px solid var(--border-accent);
-  box-shadow: 0 12px 32px rgba(14, 19, 32, 0.28);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 28px rgba(14, 19, 32, 0.22);
   backdrop-filter: blur(14px);
 }
 
@@ -4699,21 +4757,44 @@ body {
   flex-shrink: 0;
 }
 
+.recuerdo-micro-dot {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: recuerdoMicroConverge 0.34s cubic-bezier(0.55, 0, 1, 0.45) var(--p-delay, 0ms) forwards;
+}
+
+@keyframes recuerdoMicroConverge {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(var(--px, 0px), var(--py, 0px), 0) scale(1);
+  }
+  85% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.35);
+  }
+}
+
 .recuerdo-ring {
   position: absolute;
   inset: 2px;
   border-radius: 50%;
   border: 1px solid #f2b84b;
-  animation: recuerdoRingPulse 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+  animation: recuerdoRingPulse 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
 }
 
 .recuerdo-logo-anim {
-  animation: recuerdoLogoBounce 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: recuerdoLogoBounce 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both;
 }
 
 .recuerdo-logo-anim .dorulet-back-rays {
   transform-origin: 100px 100px;
-  animation: recuerdoRaysTurn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+  animation: recuerdoRaysTurn 0.4s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
 }
 
 .recuerdo-pill-copy {
@@ -4737,7 +4818,7 @@ body {
 @keyframes recuerdoPillIn {
   from {
     opacity: 0;
-    transform: translate(-50%, -16px);
+    transform: translate(-50%, -14px);
   }
   to {
     opacity: 1;
@@ -4779,7 +4860,10 @@ body {
 }
 
 /* ============================================================================
-   2. ANIMACIÓN "NUEVO DORU" (9.0 - 10.0) — Sello de Prestigio 2 Capas, 1600ms
+   2. ANIMACIÓN "NUEVO DORU" (9.0 - 10.0) — "NACIMIENTO DE ESTRELLA" (~1700ms)
+      0-600ms: 20 partículas convergen desde bordes verticales
+      550-1150ms: Ignición de estrella de 8 puntas + anillo + sello
+      1180-1700ms: Aterrizaje (vuela hacia arriba al archivo)
    ============================================================================ */
 .doru-celebrate-overlay {
   position: fixed;
@@ -4788,7 +4872,8 @@ body {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(14, 19, 32, 0.8);
+  overflow: hidden;
+  background: rgba(14, 19, 32, 0.82);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   animation: fadeIn 0.24s ease both;
@@ -4796,11 +4881,54 @@ body {
 }
 
 :root[data-theme='light'] .doru-celebrate-overlay {
-  background: rgba(255, 250, 242, 0.82);
+  background: rgba(255, 250, 242, 0.84);
 }
 
-.doru-celebrate-overlay.is-exiting {
-  animation: doruOverlayOut 0.28s ease forwards;
+.doru-celebrate-overlay.is-landing {
+  animation: doruOverlayOut 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Gravitational Edge Particle Field (20 GPU nodes) */
+.doru-gravity-field {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+
+.doru-edge-particle {
+  position: absolute;
+  width: var(--p-size, 5px);
+  height: var(--p-size, 5px);
+  border-radius: 999px;
+  background: var(--p-color, #f2b84b);
+  box-shadow: 0 0 10px var(--p-color, #f2b84b);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: doruGravityConverge var(--p-dur, 540ms) cubic-bezier(0.55, 0, 1, 0.45) var(--p-delay, 0ms) forwards;
+}
+
+@keyframes doruGravityConverge {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--ex), var(--ey), 0) scale(0.7);
+  }
+  18% {
+    opacity: 0.95;
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(var(--mx), var(--my), 0) scale(1.35, 0.85);
+  }
+  92% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.2);
+  }
 }
 
 .doru-celebrate-stage {
@@ -4811,21 +4939,34 @@ body {
   text-align: center;
   gap: 20px;
   max-width: 340px;
+  z-index: 2;
 }
 
-.doru-celebrate-overlay.is-exiting .doru-celebrate-stage {
-  animation: doruStageOut 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.doru-celebrate-overlay.is-landing .doru-emblem-arena {
+  animation: doruFlyToList 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.doru-celebrate-overlay.is-landing .doru-seal-copy,
+.doru-celebrate-overlay.is-landing .doru-halo {
+  animation: doruCopyFadeOut 0.28s ease forwards;
 }
 
 .doru-halo {
   position: absolute;
   top: -36px;
-  width: 220px;
-  height: 220px;
+  width: 230px;
+  height: 230px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(242, 184, 75, 0.26) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(242, 184, 75, 0.3) 0%, transparent 70%);
   pointer-events: none;
-  animation: fadeIn 0.4s ease both;
+  opacity: 0;
+  animation: doruHaloIgnite 0.55s ease 0.46s forwards;
+}
+
+@keyframes doruHaloIgnite {
+  0% { opacity: 0; transform: scale(0.5); }
+  65% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 0.9; transform: scale(1); }
 }
 
 .doru-emblem-arena {
@@ -4834,32 +4975,21 @@ body {
   height: 140px;
   display: grid;
   place-items: center;
+  will-change: transform, opacity;
 }
 
-.doru-wave {
+.doru-ignition-ring {
   position: absolute;
   width: 96px;
   height: 96px;
   border-radius: 50%;
-  border: 1.5px solid #f2b84b;
+  border: 2px solid transparent;
+  background:
+    linear-gradient(transparent, transparent) padding-box,
+    var(--gradient-brand) border-box;
   opacity: 0;
   pointer-events: none;
-}
-
-.doru-wave-1 {
-  animation: doruWaveExpand 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.24s forwards;
-}
-
-.doru-wave-2 {
-  border-color: #e87a5d;
-  animation: doruWaveExpand 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.36s forwards;
-}
-
-.doru-axis-spark {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-  animation: doruAxisSparkFly 0.68s cubic-bezier(0.22, 1, 0.36, 1) var(--sp-delay, 220ms) forwards;
+  animation: doruWaveExpand 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.54s forwards;
 }
 
 .doru-logo-sheen-wrap {
@@ -4872,14 +5002,16 @@ body {
   border-radius: 26px;
 }
 
-.doru-seal-anim .dorulet-front-star {
+.doru-birth-star .dorulet-front-star {
   transform-origin: 100px 100px;
-  animation: doruFrontPop 0.46s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  opacity: 0;
+  animation: doruFrontPop 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) 0.52s forwards;
 }
 
-.doru-seal-anim .dorulet-back-rays {
+.doru-birth-star .dorulet-back-rays {
   transform-origin: 100px 100px;
-  animation: doruBackLock 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) 0.08s both;
+  opacity: 0;
+  animation: doruBackLock 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.56s forwards;
 }
 
 .doru-sheen-band {
@@ -4888,11 +5020,11 @@ body {
   background: linear-gradient(
     130deg,
     transparent 40%,
-    rgba(255, 255, 255, 0.48) 50%,
+    rgba(255, 255, 255, 0.55) 50%,
     transparent 60%
   );
   transform: translate3d(-120%, -120%, 0);
-  animation: doruDiagonalSheen 0.42s ease-out 0.34s forwards;
+  animation: doruDiagonalSheen 0.42s ease-out 0.72s forwards;
   pointer-events: none;
 }
 
@@ -4901,7 +5033,8 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  animation: doruCopySlideUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both;
+  opacity: 0;
+  animation: doruCopySlideUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.66s forwards;
 }
 
 .doru-score-badge {
@@ -4932,34 +5065,20 @@ body {
 }
 
 @keyframes doruFrontPop {
-  0% { transform: scale(0.3); opacity: 0; }
-  65% { transform: scale(1.16); opacity: 1; }
+  0% { transform: scale(0.2); opacity: 0; }
+  62% { transform: scale(1.18); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
 
 @keyframes doruBackLock {
-  0% { transform: rotate(-45deg) scale(0.5); opacity: 0; }
-  68% { transform: rotate(4deg) scale(1.08); opacity: 1; }
+  0% { transform: rotate(-45deg) scale(0.45); opacity: 0; }
+  66% { transform: rotate(4deg) scale(1.08); opacity: 1; }
   100% { transform: rotate(0deg) scale(1); opacity: 1; }
 }
 
 @keyframes doruWaveExpand {
-  0% { transform: scale(0.7); opacity: 0.65; }
-  100% { transform: scale(2.15); opacity: 0; }
-}
-
-@keyframes doruAxisSparkFly {
-  0% {
-    transform: translate3d(0, 0, 0) scale(0.3) rotate(0deg);
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(var(--tx, 0px), var(--ty, -70px), 0) scale(0) rotate(90deg);
-    opacity: 0;
-  }
+  0% { transform: scale(0.65); opacity: 0.78; }
+  100% { transform: scale(2.25); opacity: 0; }
 }
 
 @keyframes doruDiagonalSheen {
@@ -4970,7 +5089,7 @@ body {
 @keyframes doruCopySlideUp {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -4978,14 +5097,25 @@ body {
   }
 }
 
+@keyframes doruFlyToList {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -24vh, 0) scale(0.32);
+    opacity: 0;
+  }
+}
+
+@keyframes doruCopyFadeOut {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-6px); }
+}
+
 @keyframes doruOverlayOut {
   from { opacity: 1; }
   to { opacity: 0; }
-}
-
-@keyframes doruStageOut {
-  from { transform: scale(1); opacity: 1; }
-  to { transform: scale(0.86); opacity: 0; }
 }
 
 
@@ -5175,39 +5305,63 @@ body {
   }
 }
 
-/* 4 Subtle Rising Pale-Gold Sparks when releasing a Doru */
-.doru-fade-sparks {
+/* 12 Symmetric Stardust Particles dispersing toward left/right edges when releasing a Doru */
+.doru-stardust-field {
   position: absolute;
   inset: 0;
+  display: grid;
+  place-items: center;
   pointer-events: none;
   z-index: 9;
-  color: #f2b84b;
 }
 
-:root[data-theme='light'] .doru-fade-sparks {
-  color: #c88c1e;
-}
-
-.doru-fade-spark {
+.doru-stardust-dot {
   position: absolute;
+  width: var(--ds, 4px);
+  height: var(--ds, 4px);
+  border-radius: 999px;
+  background: #d8c7a6;
+  box-shadow: 0 0 8px rgba(216, 199, 166, 0.55);
   opacity: 0;
-  animation: doruFadeSparkUp 0.56s ease-out 0.12s forwards;
+  animation: doruStardustDisperse 0.52s cubic-bezier(0.22, 1, 0.36, 1) var(--dd, 110ms) forwards;
 }
 
-.spark-pos-0 { top: 34%; left: 32%; }
-.spark-pos-1 { top: 30%; right: 32%; animation-delay: 0.16s; }
-.spark-pos-2 { top: 56%; left: 38%; animation-delay: 0.2s; }
-.spark-pos-3 { top: 52%; right: 36%; animation-delay: 0.14s; }
+:root[data-theme='light'] .doru-stardust-dot {
+  background: #b59763;
+  box-shadow: 0 0 6px rgba(181, 151, 99, 0.45);
+}
 
-@keyframes doruFadeSparkUp {
+@keyframes doruStardustDisperse {
   0% {
-    opacity: 0.8;
-    transform: translateY(4px) scale(1.05);
+    opacity: 0.85;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  65% {
+    opacity: 0.55;
   }
   100% {
     opacity: 0;
-    transform: translateY(-20px) scale(0.45);
+    transform: translate3d(var(--dx, 120px), var(--dy, -20px), 0) scale(0.35);
   }
+}
+
+/* Push Notification Settings Controls */
+.push-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.push-ios-hint {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(242, 184, 75, 0.12);
+  border: 1px solid var(--border-accent);
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
 }
 
 /* Undo Restoration Relight Pulse */

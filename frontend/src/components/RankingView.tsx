@@ -411,26 +411,39 @@ export const RankingView: React.FC<RankingViewProps> = ({
                           : undefined
                       }
                     >
-                      {/* Centered Dimming Doru Star + 4 Rising Pale-Gold Sparks when releasing a Doru */}
+                      {/* Symmetric Doru Dissolve: Dimming Star (-45deg) + 12 Stardust Particles dispersing to edges */}
                       {exitingKind === 'doru' && (
                         <div className="doru-exit-veil" aria-hidden="true">
                           <div className="doru-exit-star-wrap">
-                            <DoruletLogo size={58} mode="static" className="doru-exit-star-svg" />
+                            <DoruletLogo size={56} mode="static" className="doru-exit-star-svg" />
                           </div>
-                          <div className="doru-fade-sparks">
-                            {[0, 1, 2, 3].map((n) => (
-                              <svg
+                          <div className="doru-stardust-field">
+                            {[
+                              { dx: '-145px', dy: '-54px', s: 5, d: 100 },
+                              { dx: '148px', dy: '-48px', s: 4.5, d: 115 },
+                              { dx: '-160px', dy: '-14px', s: 4, d: 130 },
+                              { dx: '156px', dy: '-10px', s: 5.5, d: 120 },
+                              { dx: '-135px', dy: '28px', s: 4, d: 145 },
+                              { dx: '142px', dy: '34px', s: 4.5, d: 135 },
+                              { dx: '-115px', dy: '-76px', s: 3.5, d: 155 },
+                              { dx: '118px', dy: '-72px', s: 4, d: 140 },
+                              { dx: '-128px', dy: '62px', s: 3.5, d: 160 },
+                              { dx: '126px', dy: '66px', s: 4, d: 150 },
+                              { dx: '-92px', dy: '-30px', s: 3.5, d: 110 },
+                              { dx: '96px', dy: '18px', s: 3.5, d: 125 },
+                            ].map((p, n) => (
+                              <span
                                 key={n}
-                                className={`doru-fade-spark spark-pos-${n}`}
-                                viewBox="0 0 12 12"
-                                width="11"
-                                height="11"
-                              >
-                                <path
-                                  d="M6 0 L7.6 4.4 L12 6 L7.6 7.6 L6 12 L4.4 7.6 L0 6 L4.4 4.4 Z"
-                                  fill="currentColor"
-                                />
-                              </svg>
+                                className="doru-stardust-dot"
+                                style={
+                                  {
+                                    '--dx': p.dx,
+                                    '--dy': p.dy,
+                                    '--ds': `${p.s}px`,
+                                    '--dd': `${p.d}ms`,
+                                  } as React.CSSProperties
+                                }
+                              />
                             ))}
                           </div>
                         </div>
@@ -465,13 +478,17 @@ export const RankingView: React.FC<RankingViewProps> = ({
                             <h3>{exp.nombre}</h3>
                           </div>
                           <div className="exp-header-right">
-                            {isHigh && !coverPhoto && (
+                            {isHigh && (
                               <span className="doru-seal-badge">
-                                <DoruletLogo size={13} mode="static" /> Doru
+                                <DoruletLogo size={16} mode="static" /> Doru
                               </span>
                             )}
-                            <div className={`score-pill tabular ${isHigh ? 'score-pill-high' : ''}`}>
-                              <Star size={13} strokeWidth={1.75} fill="currentColor" />
+                            <div
+                              className={`score-pill tabular ${
+                                isHigh ? 'score-pill-high' : 'score-pill-neutral'
+                              }`}
+                            >
+                              <Star size={13} strokeWidth={1.75} fill={isHigh ? 'currentColor' : 'none'} />
                               <span>{exp.puntaje.toFixed(1)}</span>
                             </div>
                           </div>

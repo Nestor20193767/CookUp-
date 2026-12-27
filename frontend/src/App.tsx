@@ -31,6 +31,7 @@ import { PinGate } from './components/PinGate';
 import { RankingView } from './components/RankingView';
 import { SettingsView } from './components/SettingsView';
 import { WrappedView } from './components/WrappedView';
+import { registerDoruletServiceWorker } from './utils/push';
 import {
   applyThemeToDocument,
   getSavedThemePreference,
@@ -246,6 +247,49 @@ export function App() {
     }
   }, [fetchExperiences]);
 
+  // Register Service Worker & handle Rich Notification Deep-Links (?highlight=<id>)
+  const focusHighlightedExperience = useCallback((expId: string) => {
+    setActiveTab('ranking');
+    setSelectedCategoryId(null);
+    setMinScore(1.0);
+    setSearchQuery('');
+    setHighlightedExpId(expId);
+
+    window.setTimeout(() => {
+      const node = document.querySelector(`[data-exp-id="${expId}"]`);
+      if (node instanceof HTMLElement) {
+        node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 380);
+
+    window.setTimeout(() => {
+      setHighlightedExpId((prev) => (prev === expId ? null : prev));
+    }, 3200);
+  }, []);
+
+  useEffect(() => {
+    registerDoruletServiceWorker();
+
+    const params = new URLSearchParams(window.location.search);
+    const hl = params.get('highlight');
+    if (hl) {
+      focusHighlightedExperience(hl);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (data && data.type === 'DORULET_OPEN_EXPERIENCE' && data.experienceId) {
+        focusHighlightedExperience(String(data.experienceId));
+        refreshAll().catch(() => {});
+      }
+    };
+    navigator.serviceWorker?.addEventListener?.('message', onSwMessage);
+    return () => {
+      navigator.serviceWorker?.removeEventListener?.('message', onSwMessage);
+    };
+  }, [focusHighlightedExperience, refreshAll]);
+
   // Rotate warm Dorulet tips if loading takes more than 1.6s
   useEffect(() => {
     if (splashStage !== 'loading') return;
@@ -428,7 +472,7 @@ export function App() {
 
       const kind: 'recuerdo' | 'doru' = exp.puntaje >= 9.0 ? 'doru' : 'recuerdo';
       const preDelay = kind === 'doru' ? 110 : 0;
-      const animDuration = kind === 'doru' ? 760 : 400;
+      const animDuration = kind === 'doru' ? 680 : 340;
       const undoDuration = kind === 'doru' ? 5000 : 3500;
 
       // Bring the target card cleanly into viewport if it was partially scrolled out

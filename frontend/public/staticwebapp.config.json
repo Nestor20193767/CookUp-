@@ -1,8 +1,18 @@
 {
+  "routes": [
+    {
+      "route": "/sw.js",
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Service-Worker-Allowed": "/"
+      }
+    }
+  ],
   "navigationFallback": {
     "rewrite": "/index.html",
     "exclude": [
       "/assets/*",
+      "/sw.js",
       "/icon.svg",
       "/apple-touch-icon.png",
       "/icon-512.png",

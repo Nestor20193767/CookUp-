@@ -90,34 +90,47 @@ def _safe_date_str(val) -> str:
 
 def run_schema_migrations(engine: Engine) -> None:
     """
-    Idempotently adds newly introduced columns (quien_fue, monto, moneda)
-    on existing Azure SQL / SQLite databases without losing any user data.
+    Idempotently adds newly introduced columns on existing Azure SQL / SQLite
+    databases without losing any user data.
     """
     inspector = inspect(engine)
-    if "experiences" not in inspector.get_table_names():
-        return
-
-    existing_cols = {c["name"].lower() for c in inspector.get_columns("experiences")}
+    tables = set(inspector.get_table_names())
     is_mssql = engine.dialect.name == "mssql"
-
     alter_statements = []
-    if "quien_fue" not in existing_cols:
-        if is_mssql:
-            alter_statements.append("ALTER TABLE experiences ADD quien_fue NVARCHAR(120) NOT NULL DEFAULT N''")
-        else:
-            alter_statements.append("ALTER TABLE experiences ADD COLUMN quien_fue VARCHAR(120) NOT NULL DEFAULT ''")
 
-    if "monto" not in existing_cols:
-        if is_mssql:
-            alter_statements.append("ALTER TABLE experiences ADD monto FLOAT NULL")
-        else:
-            alter_statements.append("ALTER TABLE experiences ADD COLUMN monto FLOAT NULL")
+    if "experiences" in tables:
+        existing_cols = {c["name"].lower() for c in inspector.get_columns("experiences")}
+        if "quien_fue" not in existing_cols:
+            if is_mssql:
+                alter_statements.append("ALTER TABLE experiences ADD quien_fue NVARCHAR(120) NOT NULL DEFAULT N''")
+            else:
+                alter_statements.append("ALTER TABLE experiences ADD COLUMN quien_fue VARCHAR(120) NOT NULL DEFAULT ''")
 
-    if "moneda" not in existing_cols:
-        if is_mssql:
-            alter_statements.append("ALTER TABLE experiences ADD moneda NVARCHAR(8) NOT NULL DEFAULT N'PEN'")
-        else:
-            alter_statements.append("ALTER TABLE experiences ADD COLUMN moneda VARCHAR(8) NOT NULL DEFAULT 'PEN'")
+        if "monto" not in existing_cols:
+            if is_mssql:
+                alter_statements.append("ALTER TABLE experiences ADD monto FLOAT NULL")
+            else:
+                alter_statements.append("ALTER TABLE experiences ADD COLUMN monto FLOAT NULL")
+
+        if "moneda" not in existing_cols:
+            if is_mssql:
+                alter_statements.append("ALTER TABLE experiences ADD moneda NVARCHAR(8) NOT NULL DEFAULT N'PEN'")
+            else:
+                alter_statements.append("ALTER TABLE experiences ADD COLUMN moneda VARCHAR(8) NOT NULL DEFAULT 'PEN'")
+
+    if "space_settings" in tables:
+        settings_cols = {c["name"].lower() for c in inspector.get_columns("space_settings")}
+        if "vapid_public_key" not in settings_cols:
+            if is_mssql:
+                alter_statements.append("ALTER TABLE space_settings ADD vapid_public_key NVARCHAR(255) NOT NULL DEFAULT N''")
+            else:
+                alter_statements.append("ALTER TABLE space_settings ADD COLUMN vapid_public_key VARCHAR(255) NOT NULL DEFAULT ''")
+
+        if "vapid_private_key" not in settings_cols:
+            if is_mssql:
+                alter_statements.append("ALTER TABLE space_settings ADD vapid_private_key NVARCHAR(MAX) NOT NULL DEFAULT N''")
+            else:
+                alter_statements.append("ALTER TABLE space_settings ADD COLUMN vapid_private_key TEXT NOT NULL DEFAULT ''")
 
     if alter_statements:
         with engine.begin() as conn:
