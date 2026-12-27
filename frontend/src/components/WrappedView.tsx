@@ -88,12 +88,16 @@ interface WrappedViewProps {
   initialMode?: 'monthly' | 'annual';
   autoStartStory?: boolean;
   onStoryAutoStarted?: () => void;
+  allExperiences?: Experience[];
+  onEditExperience?: (exp: Experience) => void;
 }
 
 export const WrappedView: React.FC<WrappedViewProps> = ({
   initialMode = 'monthly',
   autoStartStory = false,
   onStoryAutoStarted,
+  allExperiences = [],
+  onEditExperience,
 }) => {
   const [mode, setMode] = useState<'monthly' | 'annual'>(initialMode);
   const [period, setPeriod] = useState<string | undefined>(undefined);
@@ -1343,10 +1347,12 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
         </>
       )}
 
-      {/* Fullscreen Photo Lightbox */}
+      {/* Fullscreen Photo Lightbox (3D Collectible Flip Card) */}
       <PhotoLightbox
         experience={lightboxState?.exp ?? null}
         initialIndex={lightboxState?.photoIdx ?? 0}
+        allExperiences={allExperiences}
+        onEdit={onEditExperience}
         onClose={() => setLightboxState(null)}
       />
 

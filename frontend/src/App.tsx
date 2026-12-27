@@ -884,6 +884,7 @@ export function App() {
                 <RankingView
                   categories={categories}
                   experiences={visibleExperiences}
+                  allExperiences={allExperiences.filter((e) => !hiddenDeletedIds[e.id])}
                   summary={adjustedSummary}
                   selectedCategoryId={selectedCategoryId}
                   onSelectCategory={setSelectedCategoryId}
@@ -916,6 +917,8 @@ export function App() {
                   initialMode={wrappedMode}
                   autoStartStory={autoLaunchStory}
                   onStoryAutoStarted={() => setAutoLaunchStory(false)}
+                  allExperiences={allExperiences.filter((e) => !hiddenDeletedIds[e.id])}
+                  onEditExperience={(exp) => openExperienceModal(exp)}
                 />
               )}
 

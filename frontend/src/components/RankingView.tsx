@@ -30,6 +30,7 @@ import { PhotoLightbox } from './PhotoLightbox';
 interface RankingViewProps {
   categories: Category[];
   experiences: Experience[];
+  allExperiences?: Experience[];
   summary: AnalyticsSummary | null;
   selectedCategoryId: number | null;
   onSelectCategory: (id: number | null) => void;
@@ -52,6 +53,7 @@ interface RankingViewProps {
 export const RankingView: React.FC<RankingViewProps> = ({
   categories,
   experiences,
+  allExperiences,
   summary,
   selectedCategoryId,
   onSelectCategory,
@@ -580,7 +582,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
         )}
       </section>
 
-      <PhotoLightbox experience={lightboxExp} onClose={() => setLightboxExp(null)} />
+      <PhotoLightbox
+        experience={lightboxExp}
+        allExperiences={allExperiences ?? experiences}
+        onEdit={onEdit}
+        onClose={() => setLightboxExp(null)}
+      />
     </div>
   );
 };
