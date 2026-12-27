@@ -26,17 +26,11 @@ interface MomentsMapWidgetProps {
   onOpenCard: (exp: Experience) => void;
 }
 
-const DARK_TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-const LIGHT_TILES = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const TILE_ATTRIBUTION = '&copy; OSM &copy; CARTO';
+const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
 
 // Lima default center when no geolocated memories exist yet
 const DEFAULT_CENTER: [number, number] = [-12.1165, -77.0282];
-
-function getDocumentTheme(): 'dark' | 'light' {
-  if (typeof document === 'undefined') return 'dark';
-  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-}
 
 function buildDoruPinHtml(isSelected: boolean): string {
   return `
@@ -84,24 +78,10 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
 }) => {
   const [filterMode, setFilterMode] = useState<'all' | 'dorus'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => getDocumentTheme());
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
-
-  // Watch Light <-> Dark theme changes so map tiles adapt immediately
-  useEffect(() => {
-    const obs = new MutationObserver(() => {
-      setTheme(getDocumentTheme());
-    });
-    obs.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme'],
-    });
-    return () => obs.disconnect();
-  }, []);
 
   // Build pinned items list (exact lat/lon OR backend district-resolved coordinates)
   const mappedItems = useMemo(() => {
@@ -182,10 +162,9 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
     map.attributionControl.setPosition('bottomleft');
     map.attributionControl.setPrefix(false);
 
-    const layer = L.tileLayer(theme === 'light' ? LIGHT_TILES : DARK_TILES, {
+    L.tileLayer(OSM_TILES, {
       attribution: TILE_ATTRIBUTION,
       maxZoom: 19,
-      subdomains: 'abcd',
     }).addTo(map);
 
     const group = L.layerGroup().addTo(map);
@@ -195,7 +174,6 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
     });
 
     mapRef.current = map;
-    tileLayerRef.current = layer;
     markersLayerRef.current = group;
 
     // Ensure Leaflet measures container cleanly after tab animation
@@ -205,18 +183,10 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
       window.clearTimeout(t);
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
       markersLayerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Swap map tiles cleanly when Light <-> Dark Mode changes
-  useEffect(() => {
-    const layer = tileLayerRef.current;
-    if (!layer) return;
-    layer.setUrl(theme === 'light' ? LIGHT_TILES : DARK_TILES);
-  }, [theme]);
 
   // Render custom L.divIcon markers & refit bounds when dataset/filter changes
   const prevPinKeyRef = useRef<string>('');

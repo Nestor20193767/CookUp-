@@ -8601,6 +8601,16 @@ a,
   background: transparent;
 }
 
+/* 100% Free OpenStreetMap tiles themed strictly on .leaflet-tile-pane
+   so Dorulet's custom pins, halos and floating UI remain untouched & vibrant */
+:root:not([data-theme='light']) .doru-map-frame .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(196deg) brightness(84%) contrast(94%) saturate(58%);
+}
+
+:root[data-theme='light'] .doru-map-frame .leaflet-tile-pane {
+  filter: sepia(10%) saturate(78%) brightness(102%) contrast(95%);
+}
+
 /* Subtle top & bottom perimeter vignette so controls & detail card remain crisp */
 .doru-map-vignette {
   position: absolute;
