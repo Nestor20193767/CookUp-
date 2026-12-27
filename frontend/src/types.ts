@@ -173,3 +173,64 @@ export interface HealthInfo {
   auth_required: boolean;
   timestamp: string;
 }
+
+export interface PushDeviceInfo {
+  id: number;
+  label: string;
+  created_at: string;
+  is_current: boolean;
+}
+
+export interface InsightDiscovery {
+  id: string;
+  kicker: string;
+  accent: 'gold' | 'coral' | 'indigo';
+  highlight: string;
+  headline: string;
+  detail: string;
+}
+
+export interface NearDoruItem {
+  id: string;
+  nombre: string;
+  puntaje: number;
+  categoria: string;
+  fecha: string;
+  direccion: string;
+  gap_to_doru: number;
+}
+
+export interface InsightsData {
+  range: 'month' | 'quarter' | 'year' | 'all';
+  total: number;
+  bento_kpis: {
+    dorus_ratio: {
+      pct: number;
+      dorus_count: number;
+      total: number;
+      label: string;
+    };
+    last_doru: {
+      id: string;
+      nombre: string;
+      puntaje: number;
+      fecha: string;
+      days_ago: number | null;
+    } | null;
+    zones_explored: {
+      count: number;
+      top_zone: string | null;
+      top_zone_avg: number | null;
+    };
+    repeat_and_rhythm: {
+      would_return_pct: number;
+      avg_score: number;
+      avg_days_between: number | null;
+      avg_ticket_pen: number | null;
+      avg_ticket_usd: number | null;
+    };
+  };
+  discoveries: InsightDiscovery[];
+  near_dorus: NearDoruItem[];
+  resolved_coords: Record<string, { lat: number; lon: number; approximate: boolean }>;
+}

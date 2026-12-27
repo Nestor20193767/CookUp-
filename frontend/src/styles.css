@@ -8505,4 +8505,909 @@ a,
   .ptr-bar {
     transition: none !important;
   }
+
+  .doru-pin-halo {
+    animation: none !important;
+  }
+
+  .doru-map-detail-card {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
+   CONNECTED PUSH DEVICES CHIPS (SETTINGS)
+   ============================================================================ */
+.push-devices-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.push-device-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 11px;
+  border-radius: 999px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.push-device-name em {
+  font-style: normal;
+  color: var(--accent-gold);
+  font-weight: 700;
+}
+
+:root[data-theme='light'] .push-device-name em {
+  color: #9a6507;
+}
+
+.push-device-remove {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  background: rgba(148, 163, 184, 0.14);
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.push-device-remove:hover {
+  background: rgba(217, 83, 79, 0.18);
+  color: #e05252;
+}
+
+/* ============================================================================
+   DORULET EDITORIAL MAP WIDGET (LEAFLET), BENTO KPIs, DESCUBRIMIENTOS & 8.5-8.9
+   Strict BRAND_GUIDE.md tokens + Light/Dark AA contrast
+   ============================================================================ */
+
+/* 1. Map Widget Frame */
+.doru-map-frame {
+  position: relative;
+  width: 100%;
+  height: 360px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #0e1320;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+  isolation: isolate;
+}
+
+@media (min-width: 768px) {
+  .doru-map-frame {
+    height: 410px;
+  }
+}
+
+:root[data-theme='light'] .doru-map-frame {
+  background: #f5f2eb;
+  border: 1px solid rgba(242, 184, 75, 0.28);
+  box-shadow: 0 12px 28px rgba(14, 19, 32, 0.08);
+}
+
+.doru-map-canvas {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  background: transparent;
+}
+
+/* Subtle top & bottom perimeter vignette so controls & detail card remain crisp */
+.doru-map-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 350;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(14, 19, 32, 0.34) 0%,
+    transparent 18%,
+    transparent 78%,
+    rgba(14, 19, 32, 0.38) 100%
+  );
+}
+
+:root[data-theme='light'] .doru-map-vignette {
+  background: linear-gradient(
+    to bottom,
+    rgba(248, 247, 244, 0.36) 0%,
+    transparent 18%,
+    transparent 78%,
+    rgba(14, 19, 32, 0.14) 100%
+  );
+}
+
+/* Minimal, discreet CartoDB/OSM attribution (bottom-left, 9px, 0.45 opacity) */
+.doru-map-frame .leaflet-control-attribution {
+  background: transparent !important;
+  color: rgba(248, 250, 252, 0.65) !important;
+  font-size: 9px !important;
+  opacity: 0.45;
+  padding: 2px 6px !important;
+  line-height: 1.2 !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.doru-map-frame .leaflet-control-attribution a {
+  color: inherit !important;
+}
+
+:root[data-theme='light'] .doru-map-frame .leaflet-control-attribution {
+  color: rgba(14, 19, 32, 0.72) !important;
+  text-shadow: none;
+}
+
+/* 2. Floating Glassmorphism Controls over Map */
+.doru-map-controls-left {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 450;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme='light'] .doru-map-controls-left {
+  background: rgba(255, 252, 247, 0.86);
+  border: 1px solid rgba(14, 19, 32, 0.08);
+  box-shadow: 0 8px 20px rgba(14, 19, 32, 0.09);
+}
+
+.doru-map-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #f8fafc;
+  transition: transform 0.16s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+:root[data-theme='light'] .doru-map-chip {
+  color: #161e31;
+}
+
+.doru-map-chip:active {
+  transform: scale(0.95);
+}
+
+.doru-map-chip.active-neutral {
+  background: rgba(248, 250, 252, 0.16);
+  color: #f8fafc;
+  font-weight: 700;
+}
+
+:root[data-theme='light'] .doru-map-chip.active-neutral {
+  background: #161e31;
+  color: #f8fafc;
+}
+
+.doru-map-chip.active-doru {
+  background: linear-gradient(135deg, #f2b84b 0%, #e87a5d 100%);
+  color: #0e1320;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(242, 184, 75, 0.34);
+}
+
+.doru-map-chip em {
+  font-style: normal;
+  font-size: 0.68rem;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.18);
+}
+
+.doru-map-recenter-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 450;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f8fafc;
+  background: rgba(14, 19, 32, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  transition: transform 0.16s ease, border-color 0.2s ease;
+}
+
+:root[data-theme='light'] .doru-map-recenter-btn {
+  color: #161e31;
+  background: rgba(255, 252, 247, 0.86);
+  border: 1px solid rgba(14, 19, 32, 0.08);
+  box-shadow: 0 8px 20px rgba(14, 19, 32, 0.09);
+}
+
+.doru-map-recenter-btn:active {
+  transform: scale(0.92);
+}
+
+.doru-map-empty-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 450;
+  max-width: calc(100% - 28px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  color: #f8fafc;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+:root[data-theme='light'] .doru-map-empty-pill {
+  background: rgba(255, 252, 247, 0.92);
+  border-color: rgba(14, 19, 32, 0.1);
+  color: #161e31;
+}
+
+/* 3. Custom L.divIcon Map Pins (Recuerdo Circle vs Doru 8-Point Star + Living Halo) */
+.doru-leaflet-div-icon {
+  background: transparent !important;
+  border: none !important;
+}
+
+.doru-map-pin-recuerdo {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.doru-pin-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #8b85f5;
+  border: 2px solid #f8fafc;
+  box-shadow: 0 3px 10px rgba(14, 19, 32, 0.42);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+}
+
+:root[data-theme='light'] .doru-pin-dot {
+  border-color: #ffffff;
+  box-shadow: 0 3px 8px rgba(14, 19, 32, 0.24);
+}
+
+.doru-map-pin-recuerdo.is-selected .doru-pin-dot {
+  transform: scale(1.25);
+  box-shadow: 0 0 0 6px rgba(139, 133, 245, 0.28), 0 4px 12px rgba(14, 19, 32, 0.45);
+}
+
+.doru-map-pin-doru {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.doru-map-pin-doru.is-selected {
+  transform: scale(1.2);
+}
+
+.doru-pin-halo {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(242, 184, 75, 0.46) 0%, rgba(232, 122, 93, 0.16) 48%, transparent 74%);
+  animation: doruPinHaloPulse 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.doru-pin-svg {
+  position: relative;
+  z-index: 2;
+  display: block;
+}
+
+@keyframes doruPinHaloPulse {
+  0%, 100% {
+    transform: scale(0.88);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+}
+
+/* 4. Anchored Bottom Floating Detail Card inside Map */
+.doru-map-detail-card {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 500;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(22, 30, 49, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+  animation: mapDetailSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.doru-map-detail-card.is-doru {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(rgba(22, 30, 49, 0.94), rgba(22, 30, 49, 0.94)) padding-box,
+    linear-gradient(135deg, #f2b84b, #e87a5d) border-box;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45), 0 0 22px rgba(242, 184, 75, 0.18);
+}
+
+:root[data-theme='light'] .doru-map-detail-card {
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(14, 19, 32, 0.1);
+  box-shadow: 0 12px 28px rgba(14, 19, 32, 0.14);
+}
+
+:root[data-theme='light'] .doru-map-detail-card.is-doru {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.96)) padding-box,
+    linear-gradient(135deg, #f2b84b, #e87a5d) border-box;
+}
+
+@keyframes mapDetailSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.doru-map-detail-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  background: rgba(148, 163, 184, 0.14);
+  transition: transform 0.16s ease;
+}
+
+.doru-map-detail-close:active {
+  transform: scale(0.9);
+}
+
+.doru-map-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.doru-map-detail-thumb {
+  width: 60px;
+  height: 60px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.doru-map-detail-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.doru-map-detail-thumb-empty {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.doru-map-detail-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.doru-map-detail-info h4 {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 26px;
+}
+
+.doru-map-detail-meta {
+  margin: 0;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doru-map-detail-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.doru-map-score-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.doru-map-score-badge.is-doru {
+  background: linear-gradient(135deg, #f2b84b, #e87a5d);
+  border-color: transparent;
+  color: #0e1320;
+  font-weight: 800;
+}
+
+.doru-map-detail-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.doru-map-action-primary,
+.doru-map-action-maps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 0.16s ease;
+}
+
+.doru-map-action-primary {
+  background: linear-gradient(135deg, #f2b84b, #e87a5d);
+  color: #0e1320;
+}
+
+.doru-map-action-maps {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.doru-map-action-primary:active,
+.doru-map-action-maps:active {
+  transform: scale(0.95);
+}
+
+/* 5. Bento Grid 2x2 KPIs */
+.map-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .map-bento-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.bento-kpi-card {
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  transition: transform 0.18s ease, border-color 0.2s ease;
+}
+
+.bento-kpi-doru {
+  border-color: var(--border-accent);
+  background:
+    radial-gradient(circle at top right, rgba(242, 184, 75, 0.11), transparent 62%),
+    var(--bg-surface);
+}
+
+:root[data-theme='light'] .bento-kpi-card {
+  background: #ffffff;
+  border-color: rgba(14, 19, 32, 0.08);
+  box-shadow: 0 8px 22px rgba(14, 19, 32, 0.05);
+}
+
+:root[data-theme='light'] .bento-kpi-doru {
+  border-color: rgba(214, 150, 30, 0.34);
+  background:
+    radial-gradient(circle at top right, rgba(242, 184, 75, 0.14), transparent 62%),
+    #ffffff;
+}
+
+.bento-kpi-clickable {
+  cursor: pointer;
+}
+
+.bento-kpi-clickable:active {
+  transform: scale(0.97);
+}
+
+.bento-kpi-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+
+.bento-kpi-value {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.bento-kpi-gradient {
+  background: linear-gradient(135deg, #f2b84b 0%, #e87a5d 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme='light'] .bento-kpi-gradient {
+  background: linear-gradient(135deg, #b8790f 0%, #d45839 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.bento-kpi-sub {
+  margin: 0;
+  font-family: 'Inter', sans-serif;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+/* 6. Horizontal Scroll-Snap "Descubrimientos" Carousel */
+.discoveries-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.discoveries-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.discoveries-hint {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.discoveries-carousel {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+}
+
+.discoveries-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.discovery-card {
+  flex: 0 0 268px;
+  scroll-snap-align: start;
+  position: relative;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+:root[data-theme='light'] .discovery-card {
+  background: #ffffff;
+  border-color: rgba(14, 19, 32, 0.08);
+  box-shadow: 0 8px 22px rgba(14, 19, 32, 0.05);
+}
+
+.discovery-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+}
+
+.discovery-accent-gold::before {
+  background: linear-gradient(90deg, #f2b84b, #e87a5d);
+}
+
+.discovery-accent-coral::before {
+  background: #e87a5d;
+}
+
+.discovery-accent-indigo::before {
+  background: #8b85f5;
+}
+
+.discovery-kicker {
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+
+.discovery-accent-gold .discovery-kicker {
+  color: #f2b84b;
+}
+
+.discovery-accent-coral .discovery-kicker {
+  color: #e87a5d;
+}
+
+.discovery-accent-indigo .discovery-kicker {
+  color: #8b85f5;
+}
+
+:root[data-theme='light'] .discovery-accent-gold .discovery-kicker {
+  color: #a66d08;
+}
+
+:root[data-theme='light'] .discovery-accent-coral .discovery-kicker {
+  color: #c2492d;
+}
+
+:root[data-theme='light'] .discovery-accent-indigo .discovery-kicker {
+  color: #544ad4;
+}
+
+.discovery-headline {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.discovery-footer {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.discovery-highlight {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.discovery-detail {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+/* 7. Block: "A un paso de ser Doru" (8.5 - 8.9) */
+.near-doru-card {
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(242, 184, 75, 0.06);
+  border: 1.5px dashed rgba(242, 184, 75, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+:root[data-theme='light'] .near-doru-card {
+  background: rgba(242, 184, 75, 0.09);
+  border-color: rgba(184, 121, 15, 0.36);
+}
+
+.near-doru-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.near-doru-count {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(242, 184, 75, 0.16);
+  color: var(--accent-gold);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+:root[data-theme='light'] .near-doru-count {
+  color: #9a6507;
+}
+
+.near-doru-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.near-doru-row {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  transition: transform 0.16s ease, border-color 0.2s ease;
+}
+
+.near-doru-row:active {
+  transform: scale(0.98);
+}
+
+:root[data-theme='light'] .near-doru-row {
+  background: #ffffff;
+  border-color: rgba(14, 19, 32, 0.08);
+}
+
+.near-doru-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-accent);
+  display: grid;
+  place-items: center;
+}
+
+.near-doru-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.near-doru-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.near-doru-info strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.near-doru-info span {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.near-doru-score-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.near-doru-score {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #f2b84b;
+}
+
+:root[data-theme='light'] .near-doru-score {
+  color: #a66d08;
+}
+
+.near-doru-score-col small {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.near-doru-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
 }

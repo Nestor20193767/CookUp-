@@ -5,12 +5,16 @@ import {
   ArrowUp,
   BarChart3,
   CalendarDays,
+  ChevronRight,
+  Clock,
   Coins,
   Compass,
   MapPin,
+  Repeat,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Target,
   TrendingUp,
   Users,
@@ -36,9 +40,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { AnalyticsData, Experience } from '../types';
+import { api } from '../api';
+import type { AnalyticsData, Experience, InsightsData } from '../types';
+import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { DoruletLogo } from './DoruletLogo';
+import { MomentsMapWidget } from './MomentsMapWidget';
+import { PhotoLightbox } from './PhotoLightbox';
 
 type TimeRangeKey = 'month' | 'quarter' | 'year' | 'all';
 
@@ -209,6 +217,7 @@ const editorialTooltipStyle: React.CSSProperties = {
 interface AnalyticsViewProps {
   data: AnalyticsData | null;
   experiences?: Experience[];
+  onEditExperience?: (exp: Experience) => void;
 }
 
 /** Triggers a one-shot 450ms entrance reveal when a chart card enters the viewport. */
@@ -250,9 +259,15 @@ const ChartRevealCard: React.FC<{
   );
 };
 
-export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences = [] }) => {
+export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
+  data,
+  experiences = [],
+  onEditExperience,
+}) => {
   const [config, setConfig] = useState<ChartsConfig>(() => loadChartsConfig());
   const [configOpen, setConfigOpen] = useState(false);
+  const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
+  const [insights, setInsights] = useState<InsightsData | null>(null);
   const [selectedDay, setSelectedDay] = useState<{
     date: string;
     count: number;
@@ -268,6 +283,22 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
       // ignore storage quota errors
     }
   }, [config]);
+
+  // Fetch cached backend KPIs, Editorial Discoveries & Smart Map Coords for current range
+  useEffect(() => {
+    let active = true;
+    api
+      .insights(config.range)
+      .then((res) => {
+        if (active) setInsights(res);
+      })
+      .catch(() => {
+        // Fallback client-side KPIs remain active if network is momentarily busy
+      });
+    return () => {
+      active = false;
+    };
+  }, [config.range, experiences.length]);
 
   // Filter experiences by selected global time range
   const filteredExps = useMemo(() => {
@@ -942,6 +973,107 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
     }
   };
 
+  const expById = useMemo(() => {
+    const map = new Map<string, Experience>();
+    experiences.forEach((e) => map.set(e.id, e));
+    return map;
+  }, [experiences]);
+
+  // Instant client-side fallback for Bento KPIs & Near-Dorus while /api/insights resolves
+  const fallbackBento = useMemo(() => {
+    const total = filteredExps.length;
+    const dorus = filteredExps.filter((e) => e.puntaje >= 9.0);
+    const ratioPct = total > 0 ? Math.round((dorus.length / total) * 100) : 0;
+    const avgScore =
+      total > 0
+        ? Number((filteredExps.reduce((acc, e) => acc + e.puntaje, 0) / total).toFixed(2))
+        : 0;
+    const wouldReturnCount = filteredExps.filter((e) =>
+      (e.volveria || '').toLowerCase().includes('sin duda')
+    ).length;
+    const latestDoru = dorus.length
+      ? [...dorus].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || b.puntaje - a.puntaje)[0]
+      : null;
+
+    let daysAgo: number | null = null;
+    if (latestDoru?.fecha && latestDoru.fecha.length >= 10) {
+      const dt = new Date(`${latestDoru.fecha.slice(0, 10)}T00:00:00`);
+      if (!Number.isNaN(dt.getTime())) {
+        daysAgo = Math.max(0, Math.floor((Date.now() - dt.getTime()) / 86400000));
+      }
+    }
+
+    const nearDorus = filteredExps
+      .filter((e) => e.puntaje >= 8.5 && e.puntaje < 9.0)
+      .sort((a, b) => b.puntaje - a.puntaje || (b.fecha || '').localeCompare(a.fecha || ''))
+      .slice(0, 6)
+      .map((e) => ({
+        id: e.id,
+        nombre: e.nombre,
+        puntaje: Number(e.puntaje.toFixed(1)),
+        categoria: e.categoria,
+        fecha: e.fecha,
+        direccion: e.direccion,
+        gap_to_doru: Number((9.0 - e.puntaje).toFixed(1)),
+      }));
+
+    return {
+      bento_kpis: {
+        dorus_ratio: {
+          pct: ratioPct,
+          dorus_count: dorus.length,
+          total,
+          label:
+            ratioPct < 15
+              ? 'Crítico exigente'
+              : ratioPct <= 40
+              ? 'Curador de momentos'
+              : 'Coleccionista de días felices',
+        },
+        last_doru: latestDoru
+          ? {
+              id: latestDoru.id,
+              nombre: latestDoru.nombre,
+              puntaje: latestDoru.puntaje,
+              fecha: latestDoru.fecha,
+              days_ago: daysAgo,
+            }
+          : null,
+        zones_explored: {
+          count: computed.zones.length,
+          top_zone: computed.zones[0]?.zone ?? null,
+          top_zone_avg: computed.zones[0]?.avg_score ?? null,
+        },
+        repeat_and_rhythm: {
+          would_return_pct: total > 0 ? Math.round((wouldReturnCount / total) * 100) : 0,
+          avg_score: avgScore,
+          avg_days_between: null,
+          avg_ticket_pen: null,
+          avg_ticket_usd: null,
+        },
+      },
+      near_dorus: nearDorus,
+    };
+  }, [filteredExps, computed.zones]);
+
+  const activeBento =
+    insights && insights.range === config.range ? insights.bento_kpis : fallbackBento.bento_kpis;
+  const activeDiscoveries =
+    insights && insights.range === config.range ? insights.discoveries : [];
+  const activeNearDorus =
+    insights && insights.range === config.range ? insights.near_dorus : fallbackBento.near_dorus;
+  const activeResolvedCoords =
+    insights && insights.range === config.range ? insights.resolved_coords : {};
+
+  const lastDoruPrimary = useMemo(() => {
+    const ld = activeBento.last_doru;
+    if (!ld) return 'Sin Doru aún';
+    if (ld.days_ago === null) return `${ld.puntaje.toFixed(1)} / 10`;
+    if (ld.days_ago === 0) return 'Hoy';
+    if (ld.days_ago === 1) return 'Ayer';
+    return `Hace ${ld.days_ago}d`;
+  }, [activeBento.last_doru]);
+
   return (
     <div className="view-stack">
       <div className="section-heading">
@@ -1002,8 +1134,199 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ data, experiences 
           </button>
         </div>
       ) : (
-        <div className="charts-grid">{config.order.map((chartId) => renderChartCard(chartId))}</div>
+        <>
+          {/* 1. Interactive Editorial Leaflet Map Widget */}
+          <MomentsMapWidget
+            experiences={filteredExps}
+            resolvedCoords={activeResolvedCoords}
+            onOpenCard={(exp) => setLightboxExp(exp)}
+          />
+
+          {/* 2. Bento Grid 2x2 KPIs */}
+          <section className="map-bento-grid" aria-label="Indicadores clave del mapa">
+            <article className="bento-kpi-card bento-kpi-doru">
+              <span className="bento-kpi-label">
+                <DoruletLogo size={14} mode="static" />
+                <span>RATIO DE DORUS</span>
+              </span>
+              <strong className="bento-kpi-value bento-kpi-gradient tabular">
+                {activeBento.dorus_ratio.pct}%
+              </strong>
+              <p className="bento-kpi-sub tabular">
+                {activeBento.dorus_ratio.dorus_count} de {activeBento.dorus_ratio.total} ·{' '}
+                {activeBento.dorus_ratio.label}
+              </p>
+            </article>
+
+            <article
+              className={`bento-kpi-card ${activeBento.last_doru ? 'bento-kpi-clickable' : ''}`}
+              onClick={() => {
+                if (activeBento.last_doru) {
+                  const target = expById.get(activeBento.last_doru.id);
+                  if (target) {
+                    soundEngine.playTap();
+                    setLightboxExp(target);
+                  }
+                }
+              }}
+            >
+              <span className="bento-kpi-label">
+                <Clock size={14} strokeWidth={1.75} className="accent-icon" />
+                <span>ÚLTIMO DORU</span>
+              </span>
+              <strong
+                className={`bento-kpi-value tabular ${
+                  activeBento.last_doru ? 'bento-kpi-gradient' : ''
+                }`}
+              >
+                {lastDoruPrimary}
+              </strong>
+              <p className="bento-kpi-sub truncate">
+                {activeBento.last_doru
+                  ? `${activeBento.last_doru.nombre} (${activeBento.last_doru.puntaje.toFixed(1)})`
+                  : 'Califica 9.0+ para tu estrella'}
+              </p>
+            </article>
+
+            <article className="bento-kpi-card">
+              <span className="bento-kpi-label">
+                <MapPin size={14} strokeWidth={1.75} className="coral-icon" />
+                <span>ZONAS EXPLORADAS</span>
+              </span>
+              <strong className="bento-kpi-value tabular">
+                {activeBento.zones_explored.count}
+              </strong>
+              <p className="bento-kpi-sub truncate">
+                {activeBento.zones_explored.top_zone
+                  ? `Top: ${activeBento.zones_explored.top_zone} (${activeBento.zones_explored.top_zone_avg?.toFixed(1)})`
+                  : 'Agrega zonas al guardar'}
+              </p>
+            </article>
+
+            <article className="bento-kpi-card">
+              <span className="bento-kpi-label">
+                <Repeat size={14} strokeWidth={1.75} className="indigo-icon" />
+                <span>VOLVERÍAN</span>
+              </span>
+              <strong className="bento-kpi-value tabular">
+                {activeBento.repeat_and_rhythm.would_return_pct}%
+              </strong>
+              <p className="bento-kpi-sub tabular">
+                {activeBento.repeat_and_rhythm.avg_ticket_pen != null
+                  ? `Promedio ${activeBento.repeat_and_rhythm.avg_score.toFixed(1)} · S/ ${activeBento.repeat_and_rhythm.avg_ticket_pen.toFixed(0)}/plan`
+                  : activeBento.repeat_and_rhythm.avg_ticket_usd != null
+                  ? `Promedio ${activeBento.repeat_and_rhythm.avg_score.toFixed(1)} · $${activeBento.repeat_and_rhythm.avg_ticket_usd.toFixed(0)}/plan`
+                  : `Promedio general ${activeBento.repeat_and_rhythm.avg_score.toFixed(2)} / 10`}
+              </p>
+            </article>
+          </section>
+
+          {/* 3. Horizontal Scroll-Snap Carousel: "Descubrimientos" */}
+          {activeDiscoveries.length > 0 && (
+            <section className="discoveries-section" aria-label="Descubrimientos de Dorulet">
+              <div className="discoveries-header">
+                <h3 className="heading-with-icon">
+                  <Sparkles size={16} strokeWidth={1.75} className="accent-icon" />
+                  Descubrimientos
+                </h3>
+                <span className="discoveries-hint">Desliza para explorar</span>
+              </div>
+
+              <div className="discoveries-carousel">
+                {activeDiscoveries.map((item) => (
+                  <article
+                    key={item.id}
+                    className={`discovery-card discovery-accent-${item.accent}`}
+                  >
+                    <span className="discovery-kicker">{item.kicker}</span>
+                    <p className="discovery-headline">{item.headline}</p>
+                    <div className="discovery-footer">
+                      <span className="discovery-highlight tabular">{item.highlight}</span>
+                      <span className="discovery-detail">{item.detail}</span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* 4. Block: "A un paso de ser Doru" (8.5 - 8.9) */}
+          {activeNearDorus.length > 0 && (
+            <section className="near-doru-card" aria-label="Recuerdos a un paso de ser Doru">
+              <div className="near-doru-head">
+                <div>
+                  <h3 className="heading-with-icon">
+                    <Star size={15} strokeWidth={1.75} className="accent-icon" />
+                    A un paso de ser Doru
+                  </h3>
+                  <p className="muted-sub">
+                    Experiencias entre 8.5 y 8.9 que estuvieron a décimas de la estrella
+                  </p>
+                </div>
+                <span className="near-doru-count tabular">{activeNearDorus.length}</span>
+              </div>
+
+              <div className="near-doru-list">
+                {activeNearDorus.map((nd) => {
+                  const fullExp = expById.get(nd.id);
+                  const thumb = fullExp ? parsePhotos(fullExp.foto)[0] || '' : '';
+                  return (
+                    <button
+                      key={nd.id}
+                      type="button"
+                      className="near-doru-row"
+                      onClick={() => {
+                        if (fullExp) {
+                          soundEngine.playTap();
+                          setLightboxExp(fullExp);
+                        }
+                      }}
+                    >
+                      <div className="near-doru-avatar">
+                        {thumb ? (
+                          <img src={thumb} alt={nd.nombre} />
+                        ) : (
+                          <DoruletLogo size={18} mode="static" />
+                        )}
+                      </div>
+                      <div className="near-doru-info">
+                        <strong>{nd.nombre}</strong>
+                        <span>
+                          {nd.categoria}
+                          {nd.direccion ? ` · ${nd.direccion}` : ''}
+                        </span>
+                      </div>
+                      <div className="near-doru-score-col">
+                        <span className="near-doru-score tabular">{nd.puntaje.toFixed(1)}</span>
+                        <small className="tabular">-{nd.gap_to_doru.toFixed(1)}</small>
+                      </div>
+                      <ChevronRight size={15} strokeWidth={1.75} className="near-doru-chevron" />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* 5. Editorial Recharts Grid */}
+          <div className="charts-grid">{config.order.map((chartId) => renderChartCard(chartId))}</div>
+        </>
       )}
+
+      {/* Interactive 3D Flip Card Lightbox when tapping a Map Pin or Near-Doru row */}
+      <PhotoLightbox
+        experience={lightboxExp}
+        allExperiences={experiences}
+        onEdit={
+          onEditExperience
+            ? (exp) => {
+                setLightboxExp(null);
+                onEditExperience(exp);
+              }
+            : undefined
+        }
+        onClose={() => setLightboxExp(null)}
+      />
 
       {/* Configurador "Personalizar mapa" Bottom Sheet */}
       {configOpen && (

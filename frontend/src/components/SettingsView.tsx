@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, savePin } from '../api';
-import type { Category, CurrencyCode, HealthInfo } from '../types';
+import type { Category, CurrencyCode, HealthInfo, PushDeviceInfo } from '../types';
 import {
   disablePushNotifications,
   enablePushNotifications,
@@ -70,6 +70,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Web Push Notifications State
   const [pushCap, setPushCap] = useState<PushCapability | null>(null);
   const [pushDevicesCount, setPushDevicesCount] = useState<number>(0);
+  const [pushDevices, setPushDevices] = useState<PushDeviceInfo[]>([]);
   const [pushBusy, setPushBusy] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => soundEngine.isEnabled());
 
@@ -79,13 +80,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      getPushCapability(),
-      api.getPushPublicKey().catch(() => null),
-    ]).then(([cap, keyInfo]) => {
+    getPushCapability().then(async (cap) => {
       if (!active) return;
       setPushCap(cap);
-      if (keyInfo) setPushDevicesCount(keyInfo.subscribed_count);
+      const keyInfo = await api.getPushPublicKey().catch(() => null);
+      if (!active || !keyInfo) return;
+      setPushDevicesCount(keyInfo.subscribed_count);
+      setPushDevices(keyInfo.devices || []);
     });
     return () => {
       active = false;
@@ -99,18 +100,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         const res = await disablePushNotifications();
         soundEngine.playSwitch(false);
         setPushDevicesCount(res.subscribedCount);
+        setPushDevices(res.devices);
         setPushCap(await getPushCapability());
         onNotify('Notificaciones desactivadas en este dispositivo.');
       } else {
         const res = await enablePushNotifications();
         soundEngine.playSwitch(true);
         setPushDevicesCount(res.subscribedCount);
+        setPushDevices(res.devices);
         setPushCap(await getPushCapability());
         onNotify('¡Notificaciones activadas! Recibirás avisos de nuevos recuerdos y Dorus.');
       }
     } catch (err) {
       onNotify(
         err instanceof Error ? err.message : 'No se pudieron configurar las notificaciones.',
+        'error'
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleRemovePushDevice = async (dev: PushDeviceInfo) => {
+    setPushBusy(true);
+    try {
+      const res = await api.deletePushDevice(dev.id);
+      soundEngine.playChipTick();
+      setPushDevicesCount(res.subscribed_count);
+      setPushDevices(res.devices || []);
+      if (dev.is_current) {
+        setPushCap(await getPushCapability());
+      }
+      onNotify(`Dispositivo "${dev.label}" desconectado.`);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'No se pudo desconectar el dispositivo.',
         'error'
       );
     } finally {
@@ -369,6 +393,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           )}
         </div>
+
+        {pushDevices.length > 0 && (
+          <div className="push-devices-list mt-12">
+            {pushDevices.map((dev) => (
+              <div key={dev.id} className="push-device-chip">
+                <span className="push-device-name">
+                  {dev.label}
+                  {dev.is_current && <em> · Este</em>}
+                </span>
+                <button
+                  type="button"
+                  className="push-device-remove"
+                  disabled={pushBusy}
+                  onClick={() => handleRemovePushDevice(dev)}
+                  aria-label={`Quitar ${dev.label}`}
+                  title="Quitar dispositivo"
+                >
+                  <X size={12} strokeWidth={2} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Default Currency Preference */}

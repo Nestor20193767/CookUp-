@@ -5,6 +5,8 @@ import type {
   Experience,
   ExperiencePayload,
   HealthInfo,
+  InsightsData,
+  PushDeviceInfo,
   RecapData,
   SpaceSettings,
   ZoneOption,
@@ -160,25 +162,50 @@ export const api = {
     }),
 
   // Push Notifications (VAPID Web Push)
-  getPushPublicKey: () =>
-    request<{ public_key: string; subscribed_count: number; enabled: boolean }>(
-      '/api/push/public-key'
-    ),
+  getPushPublicKey: () => {
+    const pushEndpoint = getCachedPushEndpoint();
+    return request<{
+      public_key: string;
+      subscribed_count: number;
+      enabled: boolean;
+      devices?: PushDeviceInfo[];
+    }>('/api/push/public-key', {
+      headers: pushEndpoint ? { 'X-Push-Endpoint': pushEndpoint } : undefined,
+    });
+  },
   subscribePush: (payload: {
     endpoint: string;
     p256dh: string;
     auth: string;
     user_agent: string;
+    previous_endpoint?: string;
+    device_id?: string;
   }) =>
-    request<{ subscribed: boolean; subscribed_count: number }>('/api/push/subscribe', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    request<{ subscribed: boolean; subscribed_count: number; devices?: PushDeviceInfo[] }>(
+      '/api/push/subscribe',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
   unsubscribePush: (endpoint: string) =>
-    request<{ subscribed: boolean; subscribed_count: number }>('/api/push/unsubscribe', {
-      method: 'POST',
-      body: JSON.stringify({ endpoint }),
-    }),
+    request<{ subscribed: boolean; subscribed_count: number; devices?: PushDeviceInfo[] }>(
+      '/api/push/unsubscribe',
+      {
+        method: 'POST',
+        body: JSON.stringify({ endpoint }),
+      }
+    ),
+  deletePushDevice: (id: number) => {
+    const pushEndpoint = getCachedPushEndpoint();
+    return request<{ deleted: boolean; subscribed_count: number; devices?: PushDeviceInfo[] }>(
+      `/api/push/devices/${id}`,
+      {
+        method: 'DELETE',
+        headers: pushEndpoint ? { 'X-Push-Endpoint': pushEndpoint } : undefined,
+      }
+    );
+  },
   testPush: () => {
     const pushEndpoint = getCachedPushEndpoint();
     return request<{ sent: number; failed: number; reason?: string; error?: string }>(
@@ -190,8 +217,10 @@ export const api = {
     );
   },
 
-  // Analytics & Wrapped
+  // Analytics, Insights & Wrapped
   analytics: () => request<AnalyticsData>('/api/analytics'),
+  insights: (range: 'month' | 'quarter' | 'year' | 'all' = 'all') =>
+    request<InsightsData>(`/api/insights?range=${encodeURIComponent(range)}`),
   recap: (mode: 'monthly' | 'annual', period?: string) => {
     const qs = new URLSearchParams({ mode });
     if (period) qs.set('period', period);

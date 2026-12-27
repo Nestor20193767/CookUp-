@@ -3,19 +3,27 @@ CookUp REST API — FastAPI Backend for Azure Container Apps + Azure SQL Databas
 """
 
 import os
+import threading
+import time
 import uuid
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer, joinedload
 
 from backend.database import Base, DB_ENGINE_KIND, SessionLocal, engine, get_db, wait_for_database_ready
+from backend.insights import (
+    compute_insights_payload,
+    extract_zone_display,
+    pick_best_zone_display,
+)
 from backend.models import Category, Experience, PushSubscription, SpaceSetting, utc_now_iso
 from backend.push_service import (
     extract_cover_photo_bytes,
@@ -32,6 +40,7 @@ from backend.schemas import (
     ExperienceCreate,
     ExperienceOut,
     ExperienceUpdate,
+    PushDeviceOut,
     PushPublicKeyOut,
     PushSubscribeRequest,
     PushUnsubscribeRequest,
@@ -49,6 +58,36 @@ from backend.achievements import compute_achievements, compute_exigencia_profile
 from backend.constants import POPULAR_ZONES
 
 APP_ACCESS_CODE = os.getenv("APP_ACCESS_CODE", "").strip()
+
+# Lightweight per-space in-memory TTL cache for read-heavy analytics & insights endpoints.
+# Preserves Azure SQL Serverless Always Free vCore seconds and delivers ~2ms responses.
+_CACHE_TTL_SECONDS = 120.0
+_CACHE_LOCK = threading.Lock()
+_SPACE_CACHE: dict[tuple[str, str], tuple[float, Any]] = {}
+
+
+def _cache_get(space_id: str, key: str) -> Optional[Any]:
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        entry = _SPACE_CACHE.get((space_id, key))
+        if not entry:
+            return None
+        expires_at, data = entry
+        if now >= expires_at:
+            _SPACE_CACHE.pop((space_id, key), None)
+            return None
+        return data
+
+
+def _cache_set(space_id: str, key: str, data: Any, ttl: float = _CACHE_TTL_SECONDS) -> None:
+    with _CACHE_LOCK:
+        _SPACE_CACHE[(space_id, key)] = (time.monotonic() + ttl, data)
+
+
+def _invalidate_space_cache(space_id: str) -> None:
+    with _CACHE_LOCK:
+        for k in [k for k in _SPACE_CACHE if k[0] == space_id]:
+            _SPACE_CACHE.pop(k, None)
 
 
 @asynccontextmanager
@@ -86,6 +125,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 
 def verify_access(
@@ -256,6 +296,7 @@ def create_category(
     db.add(cat)
     db.commit()
     db.refresh(cat)
+    _invalidate_space_cache(space_id)
     return CategoryOut(id=cat.id, name=cat.name, icon=cat.icon, count=0, avg_score=0.0)
 
 
@@ -293,6 +334,7 @@ def update_category(
 
     db.commit()
     db.refresh(cat)
+    _invalidate_space_cache(space_id)
 
     cnt, avg_score = (
         db.query(func.count(Experience.id), func.avg(Experience.puntaje))
@@ -328,6 +370,7 @@ def delete_category(
 
     db.delete(cat)
     db.commit()
+    _invalidate_space_cache(space_id)
     return {"deleted": True, "id": category_id}
 
 
@@ -350,7 +393,7 @@ def list_experiences(
 ):
     q = (
         db.query(Experience)
-        .join(Category, Experience.category_id == Category.id)
+        .options(joinedload(Experience.category))
         .filter(Experience.space_id == space_id, Experience.puntaje >= min_score)
     )
 
@@ -435,6 +478,7 @@ def create_experience(
     db.add(exp)
     db.commit()
     db.refresh(exp)
+    _invalidate_space_cache(space_id)
 
     # Notify other subscribed devices (partner's phone) asynchronously with rich photo + deep-link
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
@@ -487,19 +531,74 @@ def get_experience_cover_photo(
 # ==============================================================================
 
 
+def _strip_device_tag(raw_ua: str) -> str:
+    text = (raw_ua or "").strip()
+    marker = " [dev:"
+    idx = text.find(marker)
+    return text[:idx].strip() if idx >= 0 else text
+
+
+def _extract_device_tag(raw_ua: str) -> str:
+    text = (raw_ua or "").strip()
+    marker = "[dev:"
+    idx = text.find(marker)
+    if idx < 0:
+        return ""
+    end = text.find("]", idx)
+    if end < 0:
+        return ""
+    return text[idx + len(marker) : end].strip()
+
+
+def _format_device_label(raw_ua: str, endpoint: str) -> str:
+    ua = _strip_device_tag(raw_ua).lower()
+    ep = (endpoint or "").lower()
+    if "iphone" in ua or "ipad" in ua or "web.push.apple.com" in ep:
+        return "iPhone / iPad"
+    if "android" in ua:
+        return "Android"
+    if "windows" in ua:
+        return "PC Windows"
+    if "macintosh" in ua or "mac os" in ua:
+        return "Mac"
+    return "Dispositivo web"
+
+
+def _list_space_push_devices(
+    db: Session, space_id: str, current_endpoint: Optional[str] = None
+) -> list[PushDeviceOut]:
+    rows = (
+        db.query(PushSubscription)
+        .filter(PushSubscription.space_id == space_id)
+        .order_by(PushSubscription.id.desc())
+        .all()
+    )
+    cur = (current_endpoint or "").strip()
+    return [
+        PushDeviceOut(
+            id=r.id,
+            label=_format_device_label(r.user_agent, r.endpoint),
+            created_at=r.created_at or "",
+            is_current=bool(cur and r.endpoint == cur),
+        )
+        for r in rows
+    ]
+
+
 @app.get("/api/push/public-key", response_model=PushPublicKeyOut)
 def get_push_public_key(
+    x_push_endpoint: Optional[str] = Header(default=None),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
     pub, _ = get_or_create_vapid_keys(db, space_id)
-    count = (
-        db.query(func.count(PushSubscription.id))
-        .filter(PushSubscription.space_id == space_id)
-        .scalar()
-        or 0
+    devices = _list_space_push_devices(db, space_id, current_endpoint=x_push_endpoint)
+    return PushPublicKeyOut(
+        public_key=pub,
+        subscribed_count=len(devices),
+        enabled=True,
+        devices=devices,
     )
-    return PushPublicKeyOut(public_key=pub, subscribed_count=int(count), enabled=True)
 
 
 @app.post("/api/push/subscribe")
@@ -508,37 +607,56 @@ def subscribe_push(
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
-    existing = (
+    clean_ep = payload.endpoint.strip()
+    prev_ep = (payload.previous_endpoint or "").strip()
+    dev_id = (payload.device_id or "").strip()[:36]
+    base_ua = _strip_device_tag(payload.user_agent)[:190]
+    tagged_ua = f"{base_ua} [dev:{dev_id}]"[:250] if dev_id else base_ua[:250]
+
+    # Remove stale rows belonging to the exact same physical device:
+    # 1) Previous endpoint reported by client
+    # 2) Same stable device_id tag
+    # 3) Legacy untagged duplicate with identical base user_agent (cleans pre-fix phantom clones)
+    all_subs = (
         db.query(PushSubscription)
-        .filter(
-            PushSubscription.space_id == space_id,
-            PushSubscription.endpoint == payload.endpoint.strip(),
-        )
-        .first()
+        .filter(PushSubscription.space_id == space_id)
+        .all()
     )
+    existing = None
+    for row in all_subs:
+        if row.endpoint == clean_ep:
+            existing = row
+            continue
+        row_dev = _extract_device_tag(row.user_agent)
+        row_base_ua = _strip_device_tag(row.user_agent)
+        is_same_prev = bool(prev_ep and row.endpoint == prev_ep)
+        is_same_dev = bool(dev_id and row_dev and row_dev == dev_id)
+        is_legacy_clone = bool(base_ua and not row_dev and row_base_ua == base_ua)
+        if is_same_prev or is_same_dev or is_legacy_clone:
+            db.delete(row)
+
     if existing:
         existing.p256dh = payload.p256dh.strip()
         existing.auth = payload.auth.strip()
-        existing.user_agent = payload.user_agent.strip()[:250]
+        existing.user_agent = tagged_ua
     else:
         db.add(
             PushSubscription(
                 space_id=space_id,
-                endpoint=payload.endpoint.strip(),
+                endpoint=clean_ep,
                 p256dh=payload.p256dh.strip(),
                 auth=payload.auth.strip(),
-                user_agent=payload.user_agent.strip()[:250],
+                user_agent=tagged_ua,
                 created_at=utc_now_iso(),
             )
         )
     db.commit()
-    count = (
-        db.query(func.count(PushSubscription.id))
-        .filter(PushSubscription.space_id == space_id)
-        .scalar()
-        or 0
-    )
-    return {"subscribed": True, "subscribed_count": int(count)}
+    devices = _list_space_push_devices(db, space_id, current_endpoint=clean_ep)
+    return {
+        "subscribed": True,
+        "subscribed_count": len(devices),
+        "devices": [d.model_dump() for d in devices],
+    }
 
 
 @app.post("/api/push/unsubscribe")
@@ -552,13 +670,36 @@ def unsubscribe_push(
         PushSubscription.endpoint == payload.endpoint.strip(),
     ).delete(synchronize_session=False)
     db.commit()
-    count = (
-        db.query(func.count(PushSubscription.id))
-        .filter(PushSubscription.space_id == space_id)
-        .scalar()
-        or 0
+    devices = _list_space_push_devices(db, space_id)
+    return {
+        "subscribed": False,
+        "subscribed_count": len(devices),
+        "devices": [d.model_dump() for d in devices],
+    }
+
+
+@app.delete("/api/push/devices/{sub_id}")
+def delete_push_device(
+    sub_id: int,
+    x_push_endpoint: Optional[str] = Header(default=None),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    row = (
+        db.query(PushSubscription)
+        .filter(PushSubscription.id == sub_id, PushSubscription.space_id == space_id)
+        .first()
     )
-    return {"subscribed": False, "subscribed_count": int(count)}
+    if not row:
+        raise HTTPException(status_code=404, detail="Dispositivo no encontrado.")
+    db.delete(row)
+    db.commit()
+    devices = _list_space_push_devices(db, space_id, current_endpoint=x_push_endpoint)
+    return {
+        "deleted": True,
+        "subscribed_count": len(devices),
+        "devices": [d.model_dump() for d in devices],
+    }
 
 
 @app.post("/api/push/test")
@@ -610,6 +751,7 @@ def update_experience(
 
     db.commit()
     db.refresh(exp)
+    _invalidate_space_cache(space_id)
     return _serialize_experience(exp)
 
 
@@ -629,6 +771,7 @@ def delete_experience(
 
     db.delete(exp)
     db.commit()
+    _invalidate_space_cache(space_id)
     return {"deleted": True, "id": exp_id}
 
 
@@ -638,29 +781,37 @@ def delete_experience(
 
 
 def _extract_zone_display(raw_address: str) -> tuple[str, str]:
-    """
-    Extracts zone/district from address and returns (normalized_key, display_label).
-    Consolidates case/whitespace duplicates like 'Real Plaza Primavera' & 'Real Plaza primavera'.
-    """
-    if not raw_address or not raw_address.strip():
-        return "", ""
-    parts = [p.strip() for p in raw_address.split(",") if p.strip()]
-    raw_zone = parts[-1] if len(parts) > 1 else parts[0]
-    cleaned = " ".join(raw_zone.split())
-    return cleaned.lower(), cleaned
+    return extract_zone_display(raw_address)
 
 
 def _pick_best_zone_display(variants: list[str]) -> str:
-    """Picks the nicest capitalized version among case-equivalent zone labels."""
-    if not variants:
-        return ""
-    # Prefer the variant with the most uppercase initials (e.g. 'Real Plaza Primavera' over 'Real Plaza primavera')
-    def score_label(lbl: str) -> tuple[int, int]:
-        words = lbl.split()
-        titled_words = sum(1 for w in words if w and w[0].isupper())
-        return (titled_words, len(lbl))
+    return pick_best_zone_display(variants)
 
-    return max(variants, key=score_label)
+
+@app.get("/api/insights")
+def get_insights(
+    range: str = Query(default="all", pattern="^(month|quarter|year|all)$"),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    cache_key = f"insights:{range}"
+    cached = _cache_get(space_id, cache_key)
+    if cached is not None:
+        return cached
+
+    experiences = (
+        db.query(Experience)
+        .options(joinedload(Experience.category), defer(Experience.foto))
+        .filter(Experience.space_id == space_id)
+        .all()
+    )
+    payload = compute_insights_payload(
+        experiences,
+        time_range=range,
+        exigencia_fn=compute_exigencia_profile,
+    )
+    _cache_set(space_id, cache_key, payload)
+    return payload
 
 
 @app.get("/api/analytics")
@@ -668,16 +819,20 @@ def get_analytics(
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
+    cached = _cache_get(space_id, "analytics")
+    if cached is not None:
+        return cached
+
     experiences = (
         db.query(Experience)
-        .join(Category, Experience.category_id == Category.id)
+        .options(joinedload(Experience.category), defer(Experience.foto))
         .filter(Experience.space_id == space_id)
         .all()
     )
     categories = db.query(Category).filter(Category.space_id == space_id).all()
 
     if not experiences:
-        return {
+        empty_res = {
             "summary": {
                 "total": 0,
                 "dorus_count": 0,
@@ -698,6 +853,8 @@ def get_analytics(
             "cost_stats": [],
             "cost_scatter": [],
         }
+        _cache_set(space_id, "analytics", empty_res)
+        return empty_res
 
     total = len(experiences)
     dorus_count = sum(1 for e in experiences if float(e.puntaje or 0) >= 9.0)
@@ -791,7 +948,7 @@ def get_analytics(
         if cost_scores.get(tier)
     ]
 
-    return {
+    result = {
         "summary": {
             "total": total,
             "dorus_count": dorus_count,
@@ -818,6 +975,8 @@ def get_analytics(
         "company_stats": company_series,
         "cost_stats": cost_series,
     }
+    _cache_set(space_id, "analytics", result)
+    return result
 
 
 @app.get("/api/recap")
@@ -829,7 +988,7 @@ def get_recap(
 ):
     experiences = (
         db.query(Experience)
-        .join(Category, Experience.category_id == Category.id)
+        .options(joinedload(Experience.category))
         .filter(Experience.space_id == space_id)
         .all()
     )
@@ -1101,6 +1260,7 @@ async def import_excel(
     content = await file.read()
     try:
         cat_count, exp_count = import_excel_into_db(db, content, space_id=space_id, replace_existing=True)
+        _invalidate_space_cache(space_id)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"No se pudo importar el Excel: {exc}")
     return {

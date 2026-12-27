@@ -937,6 +937,7 @@ export function App() {
                 <AnalyticsView
                   data={analytics}
                   experiences={allExperiences.filter((e) => !hiddenDeletedIds[e.id])}
+                  onEditExperience={(exp) => openExperienceModal(exp)}
                 />
               )}
 

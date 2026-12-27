@@ -1,4 +1,24 @@
 import { api, getCachedPushEndpoint, setCachedPushEndpoint } from '../api';
+import type { PushDeviceInfo } from '../types';
+
+const DEVICE_ID_STORAGE_KEY = 'dorulet_device_id';
+
+export function getOrCreateDeviceId(): string {
+  try {
+    let existing = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    if (!existing) {
+      const rand =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().slice(0, 12)
+          : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      existing = rand;
+      localStorage.setItem(DEVICE_ID_STORAGE_KEY, existing);
+    }
+    return existing;
+  } catch {
+    return 'web';
+  }
+}
 
 export interface PushCapability {
   supported: boolean;
@@ -43,7 +63,15 @@ export async function registerDoruletServiceWorker(): Promise<ServiceWorkerRegis
   }
   try {
     const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-    return reg;
+    // Wait briefly for the Service Worker to become ready so pushManager.getSubscription()
+    // never returns null during a fresh PWA deploy / SW update!
+    const ready = await Promise.race<ServiceWorkerRegistration | null>([
+      navigator.serviceWorker.ready,
+      new Promise<ServiceWorkerRegistration | null>((resolve) =>
+        window.setTimeout(() => resolve(reg), 2500)
+      ),
+    ]);
+    return ready || reg;
   } catch {
     return null;
   }
@@ -80,8 +108,25 @@ export async function getPushCapability(): Promise<PushCapability> {
     const reg = await registerDoruletServiceWorker();
     const sub = reg ? await reg.pushManager.getSubscription() : null;
     if (sub?.endpoint) {
+      const prevEndpoint = getCachedPushEndpoint();
       setCachedPushEndpoint(sub.endpoint);
-    } else if (getCachedPushEndpoint()) {
+      // Silently re-sync if endpoint rotated or device_id wasn't tagged yet
+      if (prevEndpoint && prevEndpoint !== sub.endpoint) {
+        const json = sub.toJSON();
+        if (json.keys?.p256dh && json.keys?.auth) {
+          api
+            .subscribePush({
+              endpoint: sub.endpoint,
+              p256dh: json.keys.p256dh,
+              auth: json.keys.auth,
+              user_agent: navigator.userAgent.slice(0, 190),
+              previous_endpoint: prevEndpoint,
+              device_id: getOrCreateDeviceId(),
+            })
+            .catch(() => {});
+        }
+      }
+    } else if (getCachedPushEndpoint() && Notification.permission !== 'granted') {
       setCachedPushEndpoint('');
     }
     return {
@@ -105,6 +150,7 @@ export async function getPushCapability(): Promise<PushCapability> {
 export async function enablePushNotifications(): Promise<{
   subscribed: boolean;
   subscribedCount: number;
+  devices: PushDeviceInfo[];
 }> {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     throw new Error(
@@ -129,6 +175,7 @@ export async function enablePushNotifications(): Promise<{
     throw new Error('El servidor aún no tiene lista la llave de notificaciones.');
   }
 
+  const prevEndpoint = getCachedPushEndpoint();
   let sub = await reg.pushManager.getSubscription();
   if (!sub) {
     sub = await reg.pushManager.subscribe({
@@ -148,19 +195,26 @@ export async function enablePushNotifications(): Promise<{
     endpoint: sub.endpoint,
     p256dh,
     auth,
-    user_agent: navigator.userAgent.slice(0, 240),
+    user_agent: navigator.userAgent.slice(0, 190),
+    previous_endpoint: prevEndpoint && prevEndpoint !== sub.endpoint ? prevEndpoint : undefined,
+    device_id: getOrCreateDeviceId(),
   });
   setCachedPushEndpoint(sub.endpoint);
-  return { subscribed: true, subscribedCount: res.subscribed_count };
+  return {
+    subscribed: true,
+    subscribedCount: res.subscribed_count,
+    devices: res.devices || [],
+  };
 }
 
 export async function disablePushNotifications(): Promise<{
   subscribed: boolean;
   subscribedCount: number;
+  devices: PushDeviceInfo[];
 }> {
   let endpoint = getCachedPushEndpoint();
   try {
-    const reg = await navigator.serviceWorker?.getRegistration();
+    const reg = await registerDoruletServiceWorker();
     const sub = await reg?.pushManager?.getSubscription();
     if (sub) {
       endpoint = sub.endpoint;
@@ -173,7 +227,11 @@ export async function disablePushNotifications(): Promise<{
   setCachedPushEndpoint('');
   if (endpoint) {
     const res = await api.unsubscribePush(endpoint);
-    return { subscribed: false, subscribedCount: res.subscribed_count };
+    return {
+      subscribed: false,
+      subscribedCount: res.subscribed_count,
+      devices: res.devices || [],
+    };
   }
-  return { subscribed: false, subscribedCount: 0 };
+  return { subscribed: false, subscribedCount: 0, devices: [] };
 }
