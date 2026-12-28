@@ -4,6 +4,8 @@ import {
   Briefcase,
   Camera,
   Check,
+  Eye,
+  EyeOff,
   Heart,
   Home,
   Orbit,
@@ -71,6 +73,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [orbitName, setOrbitName] = useState('Pareja');
   const [joinCode, setJoinCode] = useState(pendingJoinCode || '');
   const [legacyPin, setLegacyPin] = useState('');
+  const [showLegacyPin, setShowLegacyPin] = useState(false);
   const [legacyOrbitName, setLegacyOrbitName] = useState('Nuestra Órbita');
   const [stepError, setStepError] = useState('');
   const [shakeKey, setShakeKey] = useState(0);
@@ -392,13 +395,27 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 {legacyPinRequired && (
                   <div className="auth-field">
                     <label>PIN anterior de Dorulet</label>
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      value={legacyPin}
-                      onChange={(e) => setLegacyPin(e.target.value)}
-                      placeholder="Ej: 2026"
-                    />
+                    <div className="auth-input-wrap">
+                      <input
+                        type={showLegacyPin ? 'text' : 'password'}
+                        inputMode="numeric"
+                        value={legacyPin}
+                        onChange={(e) => setLegacyPin(e.target.value)}
+                        placeholder="Ej: 2026"
+                        style={{ paddingLeft: 14 }}
+                      />
+                      <button
+                        type="button"
+                        className="auth-eye-btn"
+                        onClick={() => {
+                          soundEngine.playChipTick();
+                          setShowLegacyPin((s) => !s);
+                        }}
+                        aria-label={showLegacyPin ? 'Ocultar PIN' : 'Ver PIN'}
+                      >
+                        {showLegacyPin ? <EyeOff size={16} strokeWidth={1.75} /> : <Eye size={16} strokeWidth={1.75} />}
+                      </button>
+                    </div>
                   </div>
                 )}
                 {stepError && (

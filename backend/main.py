@@ -502,12 +502,11 @@ def auth_status(db: Session = Depends(get_db)):
 
 
 @app.post("/api/auth/verify")
-def auth_verify(payload: AuthVerifyRequest):
-    if not APP_ACCESS_CODE:
-        return {"valid": True}
-    if payload.code.strip() != APP_ACCESS_CODE:
-        raise HTTPException(status_code=401, detail="PIN incorrecto. Inténtalo de nuevo.")
-    return {"valid": True}
+def auth_verify(_payload: AuthVerifyRequest):
+    raise HTTPException(
+        status_code=401,
+        detail="¡Dorulet se actualizó con cuentas y Órbitas! Recarga o cierra y vuelve a abrir la app para iniciar sesión con tu correo.",
+    )
 
 
 @app.post("/api/auth/register", status_code=201)

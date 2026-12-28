@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   Eye,
   EyeOff,
@@ -132,10 +133,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         onAuthenticated(session, mode === 'register');
       }, 420);
     } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : 'No pudimos conectar con Dorulet. Inténtalo nuevamente.';
+      let msg = 'No pudimos conectar con Dorulet. Revisa tu conexión e inténtalo en unos segundos.';
+      if (err instanceof ApiError) {
+        msg = err.message;
+      } else if (err instanceof TypeError) {
+        msg = 'El servidor está despertando o sin conexión. Inténtalo de nuevo en 5 segundos.';
+      }
       triggerError(msg);
     } finally {
       setLoading(false);
@@ -310,7 +313,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </label>
           )}
 
-          {error && <p className="auth-error-msg">{error}</p>}
+          {error && (
+            <div className="auth-error-msg auth-error-with-icon" role="alert">
+              <AlertCircle size={16} strokeWidth={2} />
+              <span>{error}</span>
+            </div>
+          )}
 
           <button
             type="submit"

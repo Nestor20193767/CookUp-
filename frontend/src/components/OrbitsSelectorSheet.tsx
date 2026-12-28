@@ -5,6 +5,8 @@ import {
   Check,
   Copy,
   Crown,
+  Eye,
+  EyeOff,
   Heart,
   Home,
   LogOut,
@@ -120,6 +122,7 @@ export const OrbitsSelectorSheet: React.FC<OrbitsSelectorSheetProps> = ({
   // Legacy import state
   const [legacyName, setLegacyName] = useState('Nuestra Órbita');
   const [legacyPin, setLegacyPin] = useState('');
+  const [showLegacyPin, setShowLegacyPin] = useState(false);
 
   // Shared UI states
   const [busy, setBusy] = useState(false);
@@ -1052,13 +1055,26 @@ export const OrbitsSelectorSheet: React.FC<OrbitsSelectorSheetProps> = ({
             {legacyPinRequired && (
               <div className="form-group">
                 <label>PIN anterior de Dorulet</label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  value={legacyPin}
-                  onChange={(e) => setLegacyPin(e.target.value)}
-                  placeholder="Ej: 2026"
-                />
+                <div className="pw-inline-wrap">
+                  <input
+                    type={showLegacyPin ? 'text' : 'password'}
+                    inputMode="numeric"
+                    value={legacyPin}
+                    onChange={(e) => setLegacyPin(e.target.value)}
+                    placeholder="Ej: 2026"
+                  />
+                  <button
+                    type="button"
+                    className="pw-inline-eye"
+                    onClick={() => {
+                      soundEngine.playChipTick();
+                      setShowLegacyPin((s) => !s);
+                    }}
+                    aria-label={showLegacyPin ? 'Ocultar PIN' : 'Ver PIN'}
+                  >
+                    {showLegacyPin ? <EyeOff size={15} strokeWidth={1.85} /> : <Eye size={15} strokeWidth={1.85} />}
+                  </button>
+                </div>
               </div>
             )}
             {error && (

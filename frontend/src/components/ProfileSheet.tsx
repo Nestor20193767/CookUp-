@@ -5,6 +5,8 @@ import {
   Check,
   ChevronRight,
   Download,
+  Eye,
+  EyeOff,
   KeyRound,
   LogOut,
   Orbit,
@@ -69,9 +71,11 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
   const [showChangePw, setShowChangePw] = useState(false);
   const [curPw, setCurPw] = useState('');
   const [newPw, setNewPw] = useState('');
+  const [showPwFields, setShowPwFields] = useState(false);
 
   const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
   const [deletePw, setDeletePw] = useState('');
+  const [showDeletePw, setShowDeletePw] = useState(false);
   const [deleteConfirmWord, setDeleteConfirmWord] = useState('');
 
   const [busy, setBusy] = useState(false);
@@ -433,14 +437,24 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
 
               {showChangePw && (
                 <form className="profile-inline-form" onSubmit={handleChangePassword}>
+                  <div className="pw-inline-wrap">
+                    <input
+                      type={showPwFields ? 'text' : 'password'}
+                      placeholder="Contraseña actual"
+                      value={curPw}
+                      onChange={(e) => setCurPw(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="pw-inline-eye"
+                      onClick={() => setShowPwFields((s) => !s)}
+                      aria-label={showPwFields ? 'Ocultar contraseñas' : 'Ver contraseñas'}
+                    >
+                      {showPwFields ? <EyeOff size={15} strokeWidth={1.85} /> : <Eye size={15} strokeWidth={1.85} />}
+                    </button>
+                  </div>
                   <input
-                    type="password"
-                    placeholder="Contraseña actual"
-                    value={curPw}
-                    onChange={(e) => setCurPw(e.target.value)}
-                  />
-                  <input
-                    type="password"
+                    type={showPwFields ? 'text' : 'password'}
                     placeholder="Nueva contraseña (mín. 6 caracteres)"
                     value={newPw}
                     onChange={(e) => setNewPw(e.target.value)}
@@ -535,12 +549,22 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
                     value={deleteConfirmWord}
                     onChange={(e) => setDeleteConfirmWord(e.target.value)}
                   />
-                  <input
-                    type="password"
-                    placeholder="Tu contraseña actual"
-                    value={deletePw}
-                    onChange={(e) => setDeletePw(e.target.value)}
-                  />
+                  <div className="pw-inline-wrap">
+                    <input
+                      type={showDeletePw ? 'text' : 'password'}
+                      placeholder="Tu contraseña actual"
+                      value={deletePw}
+                      onChange={(e) => setDeletePw(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="pw-inline-eye"
+                      onClick={() => setShowDeletePw((s) => !s)}
+                      aria-label={showDeletePw ? 'Ocultar contraseña' : 'Ver contraseña'}
+                    >
+                      {showDeletePw ? <EyeOff size={15} strokeWidth={1.85} /> : <Eye size={15} strokeWidth={1.85} />}
+                    </button>
+                  </div>
                   <div className="orbits-footer-grid">
                     <button
                       type="button"

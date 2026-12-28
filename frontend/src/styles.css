@@ -14194,3 +14194,45 @@ a,
     animation-duration: 0.36s !important;
   }
 }
+
+
+.auth-error-with-icon {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.4;
+}
+
+.auth-error-with-icon svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.pw-inline-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.pw-inline-wrap input {
+  width: 100%;
+  padding-right: 40px !important;
+}
+
+.pw-inline-eye {
+  position: absolute;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+}
+
+.auth-screen .btn-ghost,
+:root[data-theme='light'] .auth-screen .btn-ghost {
+  background: rgba(248, 250, 252, 0.1);
+  border-color: rgba(248, 250, 252, 0.16);
+  color: #f8fafc;
+}
