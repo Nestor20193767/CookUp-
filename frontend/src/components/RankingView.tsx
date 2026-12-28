@@ -3,6 +3,7 @@ import {
   Award,
   Bookmark,
   Calendar,
+  ChevronRight,
   Coins,
   Crown,
   Edit3,
@@ -21,12 +22,13 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { AnalyticsSummary, Category, Experience } from '../types';
+import type { AnalyticsSummary, Category, Experience, OrbitInfo } from '../types';
 import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
 import { PhotoLightbox } from './PhotoLightbox';
+import { UserAvatar } from './UserAvatar';
 
 interface RankingViewProps {
   categories: Category[];
@@ -52,6 +54,8 @@ interface RankingViewProps {
   restoredExpId?: string | null;
   activeSpaceName?: string;
   isSharedOrbit?: boolean;
+  activeOrbit?: OrbitInfo | null;
+  onOpenOrbitMembers?: () => void;
 }
 
 export const RankingView: React.FC<RankingViewProps> = ({
@@ -78,6 +82,8 @@ export const RankingView: React.FC<RankingViewProps> = ({
   restoredExpId = null,
   activeSpaceName = 'Mi Álbum',
   isSharedOrbit = false,
+  activeOrbit = null,
+  onOpenOrbitMembers,
 }) => {
   const [showFilters, setShowFilters] = useState(false);
   const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
@@ -228,14 +234,45 @@ export const RankingView: React.FC<RankingViewProps> = ({
         </div>
       )}
 
-      {/* Compact Active Space Summary Strip */}
+      {/* Compact Active Space Summary Strip (+ Tappable Members Stack in Shared Órbitas) */}
       {summary && (
         <div className="space-context-strip">
-          <strong className="space-context-name">{activeSpaceName}</strong>
-          <span className="space-context-counts tabular">
-            {summary.total} {summary.total === 1 ? 'recuerdo' : 'recuerdos'} · {summary.dorus_count}{' '}
-            {summary.dorus_count === 1 ? 'Doru' : 'Dorus'}
-          </span>
+          <div className="space-context-left">
+            <strong className="space-context-name">{activeSpaceName}</strong>
+            <span className="space-context-counts tabular">
+              {summary.total} {summary.total === 1 ? 'recuerdo' : 'recuerdos'} · {summary.dorus_count}{' '}
+              {summary.dorus_count === 1 ? 'Doru' : 'Dorus'}
+            </span>
+          </div>
+
+          {activeOrbit && onOpenOrbitMembers && (
+            <button
+              type="button"
+              className="space-members-pill"
+              onClick={() => {
+                soundEngine.playTap();
+                onOpenOrbitMembers();
+              }}
+              aria-label={`Ver integrantes de ${activeOrbit.name}`}
+            >
+              <span className="space-members-stack">
+                {activeOrbit.members.slice(0, 3).map((m) => (
+                  <UserAvatar
+                    key={m.user_id}
+                    name={m.display_name}
+                    avatar={m.avatar}
+                    color={m.avatar_color}
+                    size={22}
+                  />
+                ))}
+              </span>
+              <span className="tabular">
+                {activeOrbit.member_count}{' '}
+                {activeOrbit.member_count === 1 ? 'integrante' : 'integrantes'}
+              </span>
+              <ChevronRight size={13} strokeWidth={2.2} />
+            </button>
+          )}
         </div>
       )}
 

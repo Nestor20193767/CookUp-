@@ -31,7 +31,7 @@ interface ProfileSheetProps {
   stats: ProfileStats;
   onClose: () => void;
   onProfileUpdated: (user: UserProfile) => void;
-  onOpenOrbits: () => void;
+  onOpenOrbits: (manageOrbitId?: string) => void;
   onGoToMedals: () => void;
   onLogout: () => void;
   onAccountDeleted: () => void;
@@ -82,6 +82,12 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  // Interactive Swipe-Down-to-Dismiss (handle/header OR scroll top) while keeping X button
+  const [dragY, setDragY] = useState(0);
+  const [dismissingOut, setDismissingOut] = useState(false);
+  const dragRef = useRef<{ x: number; y: number; time: number; active: boolean } | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     setNameInput(user.display_name);
@@ -93,9 +99,13 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
     setDeletePw('');
     setDeleteConfirmWord('');
     setError('');
+    setDragY(0);
+    setDismissingOut(false);
 
     const prevBody = document.body.style.overflow;
+    const prevOverscroll = document.documentElement.style.overscrollBehavior;
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -103,10 +113,69 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
     return () => {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prevBody;
+      document.documentElement.style.overscrollBehavior = prevOverscroll;
     };
   }, [isOpen, user.display_name, onClose]);
 
   if (!isOpen) return null;
+
+  const backdropAlpha = dismissingOut
+    ? 0
+    : Math.max(0.18, 0.7 - Math.min(0.5, dragY / 420));
+
+  const startProfileDrag = (e: React.PointerEvent, fromScroll = false) => {
+    if (fromScroll) {
+      if ((e.target as HTMLElement)?.closest?.('input, button, textarea, select')) return;
+      if ((scrollRef.current?.scrollTop ?? 0) > 1) return;
+    } else {
+      if ((e.target as HTMLElement)?.closest?.('button')) return;
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+    dragRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      time: performance.now(),
+      active: !fromScroll,
+    };
+  };
+
+  const moveProfileDrag = (e: React.PointerEvent) => {
+    const st = dragRef.current;
+    if (!st) return;
+    const dx = e.clientX - st.x;
+    const dy = e.clientY - st.y;
+    if (!st.active) {
+      if (dy > 10 && Math.abs(dy) > Math.abs(dx) * 1.15 && (scrollRef.current?.scrollTop ?? 0) <= 1) {
+        st.active = true;
+      } else if (Math.abs(dx) > 10 || dy < -6) {
+        dragRef.current = null;
+        return;
+      } else {
+        return;
+      }
+    }
+    setDragY(Math.max(0, dy));
+  };
+
+  const endProfileDrag = (e?: React.PointerEvent) => {
+    const st = dragRef.current;
+    if (!st) return;
+    const dy = e ? Math.max(0, e.clientY - st.y) : dragY;
+    const vy = dy / Math.max(1, performance.now() - st.time);
+    const wasActive = st.active;
+    dragRef.current = null;
+    if (wasActive && (dy > 95 || (dy > 42 && vy > 0.5))) {
+      soundEngine.playTap();
+      setDismissingOut(true);
+      window.setTimeout(() => onClose(), 210);
+    } else {
+      setDragY(0);
+    }
+  };
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -215,34 +284,75 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
   return (
     <div
       className="modal-backdrop profile-backdrop"
+      style={{
+        backgroundColor: `rgba(2, 6, 23, ${backdropAlpha.toFixed(2)})`,
+        transition: dragY > 0 ? 'none' : 'background-color 0.22s ease',
+      }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Mi Perfil"
     >
-      <div className="modal-sheet profile-sheet" onClick={(e) => e.stopPropagation()}>
-        <header className="modal-header">
-          <div>
-            <h2 className="heading-with-icon">
-              <User size={18} strokeWidth={1.85} className="accent-icon" />
-              Mi Perfil
-            </h2>
-            <p>Tu cuenta, tus Órbitas y tu privacidad</p>
-          </div>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => {
-              soundEngine.playTap();
-              onClose();
-            }}
-            aria-label="Cerrar perfil"
-          >
-            <X size={20} strokeWidth={1.75} />
-          </button>
-        </header>
+      <div
+        className={`modal-sheet profile-sheet ${dismissingOut ? 'gesture-dismiss-out' : ''}`}
+        style={
+          dismissingOut
+            ? ({
+                '--dismiss-start-y': `${dragY}px`,
+                '--dismiss-start-scale': Math.max(0.94, 1 - dragY / 1800).toFixed(3),
+              } as React.CSSProperties)
+            : dragY > 0
+            ? {
+                animation: 'none',
+                transition: 'none',
+                transform: `translate3d(0, ${dragY}px, 0) scale(${Math.max(
+                  0.94,
+                  1 - dragY / 1800
+                ).toFixed(3)})`,
+              }
+            : { transition: 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)' }
+        }
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className="modal-drag-zone"
+          onPointerDown={(e) => startProfileDrag(e, false)}
+          onPointerMove={moveProfileDrag}
+          onPointerUp={endProfileDrag}
+          onPointerCancel={() => endProfileDrag()}
+        >
+          <div className="modal-handle" />
+          <header className="modal-header">
+            <div>
+              <h2 className="heading-with-icon">
+                <User size={18} strokeWidth={1.85} className="accent-icon" />
+                Mi Perfil
+              </h2>
+              <p>Tu cuenta, tus Órbitas y tu privacidad</p>
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => {
+                soundEngine.playTap();
+                onClose();
+              }}
+              aria-label="Cerrar perfil"
+            >
+              <X size={20} strokeWidth={1.75} />
+            </button>
+          </header>
+        </div>
 
-        <div className="profile-scroll">
+        <div
+          ref={scrollRef}
+          className="profile-scroll"
+          onPointerDown={(e) => startProfileDrag(e, true)}
+          onPointerMove={moveProfileDrag}
+          onPointerUp={endProfileDrag}
+          onPointerCancel={() => endProfileDrag()}
+        >
           {/* 1. Profile Hero */}
           <section className="profile-hero-block">
             <div
@@ -381,7 +491,7 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
                     onClick={() => {
                       soundEngine.playTap();
                       onClose();
-                      onOpenOrbits();
+                      onOpenOrbits(o.id);
                     }}
                   >
                     <div>

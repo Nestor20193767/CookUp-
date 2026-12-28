@@ -198,9 +198,14 @@ export function App() {
 
   const [orbitsSheetOpen, setOrbitsSheetOpen] = useState(false);
   const [orbitsSheetView, setOrbitsSheetView] = useState<OrbitsSubView>('list');
+  const [orbitsManageId, setOrbitsManageId] = useState<string | null>(null);
   const [orbitPillPulseKey, setOrbitPillPulseKey] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
   const [ritualEvent, setRitualEvent] = useState<CircleRitualEvent | null>(null);
+
+  const handleRitualComplete = useCallback(() => {
+    setRitualEvent(null);
+  }, []);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [experiences, setExperiences] = useState<Experience[]>([]);
@@ -514,6 +519,7 @@ export function App() {
           inAppPushTimerRef.current = null;
         }, 6200);
 
+        refreshMe().catch(() => {});
         refreshAll().catch(() => {});
       }
     };
@@ -521,7 +527,7 @@ export function App() {
     return () => {
       navigator.serviceWorker?.removeEventListener?.('message', onSwMessage);
     };
-  }, [parseDeepLinkUrl, refreshAll]);
+  }, [parseDeepLinkUrl, refreshAll, refreshMe]);
 
   // Execute queued Deep-Link cleanly ONLY once splash finished, authenticated & active Orbit matches!
   useEffect(() => {
@@ -947,6 +953,16 @@ export function App() {
     }
   }, []);
 
+  const openOrbitsSheet = useCallback(
+    (view: OrbitsSubView = 'list', manageOrbitId: string | null = null) => {
+      setOrbitsSheetView(view);
+      setOrbitsManageId(manageOrbitId);
+      setOrbitsSheetOpen(true);
+      refreshMe().catch(() => {});
+    },
+    [refreshMe]
+  );
+
   const handleSelectSpace = useCallback(
     async (nextSpaceId: string, silentSound = false) => {
       if (!nextSpaceId || nextSpaceId === activeSpaceId) return;
@@ -1276,7 +1292,7 @@ export function App() {
           />
           <CircleRitualOverlay
             event={ritualEvent}
-            onComplete={() => setRitualEvent(null)}
+            onComplete={handleRitualComplete}
           />
         </>
       ) : (
@@ -1304,8 +1320,7 @@ export function App() {
               className={`sidebar-orbit-pill ${orbitsSheetOpen ? 'is-open' : ''}`}
               onClick={() => {
                 soundEngine.playTap();
-                setOrbitsSheetView('list');
-                setOrbitsSheetOpen(true);
+                openOrbitsSheet('list');
               }}
             >
               {renderOrbitTypeIcon(activeOrbit)}
@@ -1437,8 +1452,7 @@ export function App() {
                 }`}
                 onClick={() => {
                   soundEngine.playTap();
-                  setOrbitsSheetView('list');
-                  setOrbitsSheetOpen(true);
+                  openOrbitsSheet('list');
                 }}
                 aria-label={`Cambiar Órbita, actual: ${activeSpaceName}`}
               >
@@ -1537,6 +1551,10 @@ export function App() {
                   restoredExpId={restoredExpId}
                   activeSpaceName={activeSpaceName}
                   isSharedOrbit={isSharedOrbit}
+                  activeOrbit={activeOrbit}
+                  onOpenOrbitMembers={
+                    activeOrbit ? () => openOrbitsSheet('manage', activeOrbit.id) : undefined
+                  }
                 />
               )}
 
@@ -1580,10 +1598,7 @@ export function App() {
                     refreshMe().catch(() => {});
                     setProfileOpen(true);
                   }}
-                  onOpenOrbits={() => {
-                    setOrbitsSheetView('list');
-                    setOrbitsSheetOpen(true);
-                  }}
+                  onOpenOrbits={() => openOrbitsSheet('list')}
                 />
               )}
             </div>
@@ -1690,6 +1705,7 @@ export function App() {
           <OrbitsSelectorSheet
             isOpen={orbitsSheetOpen}
             initialView={orbitsSheetView}
+            initialManageOrbitId={orbitsManageId}
             prefillJoinCode={pendingJoinCode}
             user={currentUser}
             orbits={orbits}
@@ -1699,6 +1715,7 @@ export function App() {
             legacyPinRequired={legacyInfo.pinRequired}
             onClose={() => {
               setOrbitsSheetOpen(false);
+              setOrbitsManageId(null);
               if (pendingJoinCode && orbitsSheetView === 'join') {
                 clearPendingJoinCode();
                 setPendingJoinCode(null);
@@ -1720,10 +1737,9 @@ export function App() {
             stats={profileStats}
             onClose={() => setProfileOpen(false)}
             onProfileUpdated={(u) => setCurrentUser(u)}
-            onOpenOrbits={() => {
-              setOrbitsSheetView('list');
-              setOrbitsSheetOpen(true);
-            }}
+            onOpenOrbits={(manageId) =>
+              openOrbitsSheet(manageId ? 'manage' : 'list', manageId ?? null)
+            }
             onGoToMedals={() => {
               setActiveTab('wrapped');
               window.setTimeout(() => {
@@ -1741,7 +1757,7 @@ export function App() {
           {/* Orbital Star Ritual Overlay (Create / Join & Leave / Dissolve) */}
           <CircleRitualOverlay
             event={ritualEvent}
-            onComplete={() => setRitualEvent(null)}
+            onComplete={handleRitualComplete}
           />
 
           {/* Compact Bottom Sheet Confirmation for Deleting a Doru (9.0 - 10.0) */}

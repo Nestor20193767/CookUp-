@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { soundEngine } from '../utils/soundEngine';
 
 export interface CircleRitualEvent {
@@ -63,11 +63,28 @@ export const CircleRitualOverlay: React.FC<CircleRitualOverlayProps> = ({
     []
   );
 
-  useEffect(() => {
-    if (!event) return;
+  // Keep latest onComplete in a ref and guard by event.id so parent re-renders
+  // (e.g., refreshMe/refreshAll) NEVER cancel the timer or replay audio/animation!
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const playedIdRef = useRef<number | null>(null);
+  const startedAtRef = useRef<number>(0);
 
-    if (event.mode === 'create') {
-      soundEngine.playCircleCreate(event.variant);
+  const eventId = event?.id ?? null;
+  const eventMode = event?.mode ?? null;
+  const eventVariant = event?.variant ?? null;
+
+  useEffect(() => {
+    if (eventId === null || !eventMode || !eventVariant) {
+      playedIdRef.current = null;
+      return;
+    }
+    if (playedIdRef.current === eventId) return;
+    playedIdRef.current = eventId;
+    startedAtRef.current = performance.now();
+
+    if (eventMode === 'create') {
+      soundEngine.playCircleCreate(eventVariant);
       try {
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
           navigator.vibrate([12, 70, 20]);
@@ -86,13 +103,14 @@ export const CircleRitualOverlay: React.FC<CircleRitualOverlayProps> = ({
       }
     }
 
-    const totalMs = reducedMotion ? 420 : event.mode === 'create' ? 1280 : 940;
+    // Generous readable window: ~2.35s for Create, ~2.05s for Dissolve (tappable after 750ms)
+    const totalMs = reducedMotion ? 1100 : eventMode === 'create' ? 2350 : 2050;
     const timer = window.setTimeout(() => {
-      onComplete();
+      onCompleteRef.current();
     }, totalMs);
 
     return () => window.clearTimeout(timer);
-  }, [event, onComplete, reducedMotion]);
+  }, [eventId, eventMode, eventVariant, reducedMotion]);
 
   if (!event) return null;
 
@@ -125,6 +143,11 @@ export const CircleRitualOverlay: React.FC<CircleRitualOverlayProps> = ({
       }`}
       role="status"
       aria-live="polite"
+      onClick={() => {
+        if (performance.now() - startedAtRef.current >= 750) {
+          onCompleteRef.current();
+        }
+      }}
     >
       <div className="orbit-ritual-stage">
         {/* Golden Radial Aura behind emblem on creation lock-in */}

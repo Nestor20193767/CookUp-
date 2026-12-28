@@ -13976,35 +13976,36 @@ a,
   position: fixed;
   inset: 0;
   z-index: 220;
-  background: rgba(14, 19, 32, 0.84);
+  background: rgba(14, 19, 32, 0.86);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .orbit-ritual-overlay.ritual-create {
-  animation: ritualOverlayCreate 1.28s ease forwards;
+  animation: ritualOverlayCreate 2.35s ease forwards;
 }
 
 .orbit-ritual-overlay.ritual-dissolve {
-  animation: ritualOverlayDissolve 0.94s ease forwards;
+  animation: ritualOverlayDissolve 2.05s ease forwards;
 }
 
 @keyframes ritualOverlayCreate {
   0% { opacity: 0; }
-  12% { opacity: 1; }
-  78% { opacity: 1; }
+  8% { opacity: 1; }
+  86% { opacity: 1; }
   100% { opacity: 0; }
 }
 
 @keyframes ritualOverlayDissolve {
   0% { opacity: 0; }
-  14% { opacity: 1; }
-  76% { opacity: 1; }
+  9% { opacity: 1; }
+  84% { opacity: 1; }
   100% { opacity: 0; }
 }
 
@@ -14235,4 +14236,57 @@ a,
   background: rgba(248, 250, 252, 0.1);
   border-color: rgba(248, 250, 252, 0.16);
   color: #f8fafc;
+}
+
+.space-context-left {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.space-members-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 5px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, border-color 0.2s ease;
+}
+
+.space-members-pill:active {
+  transform: scale(0.95);
+}
+
+.space-members-pill:hover {
+  border-color: rgba(242, 184, 75, 0.45);
+  color: var(--text-primary);
+}
+
+.space-members-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.space-members-stack .doru-avatar + .doru-avatar {
+  margin-left: -7px;
+}
+
+.manage-member-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(139, 133, 245, 0.14);
+  color: var(--accent-indigo);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+:root[data-theme='light'] .manage-member-pill {
+  color: #4f46e5;
 }

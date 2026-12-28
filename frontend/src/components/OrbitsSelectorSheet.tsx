@@ -31,6 +31,7 @@ export type OrbitsSubView = 'list' | 'create' | 'invite-ready' | 'join' | 'manag
 interface OrbitsSelectorSheetProps {
   isOpen: boolean;
   initialView?: OrbitsSubView;
+  initialManageOrbitId?: string | null;
   prefillJoinCode?: string | null;
   user: UserProfile;
   orbits: OrbitInfo[];
@@ -81,6 +82,7 @@ function buildOrbitInviteLink(code: string): string {
 export const OrbitsSelectorSheet: React.FC<OrbitsSelectorSheetProps> = ({
   isOpen,
   initialView = 'list',
+  initialManageOrbitId = null,
   prefillJoinCode = null,
   user,
   orbits,
@@ -99,7 +101,8 @@ export const OrbitsSelectorSheet: React.FC<OrbitsSelectorSheetProps> = ({
   const [subView, setSubView] = useState<OrbitsSubView>('list');
   const [dragY, setDragY] = useState(0);
   const [dismissingOut, setDismissingOut] = useState(false);
-  const dragRef = useRef<{ y: number; time: number } | null>(null);
+  const dragRef = useRef<{ x: number; y: number; time: number; active: boolean } | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
 
   // Create Orbit state
   const [createType, setCreateType] = useState<OrbitType>('pareja');
@@ -156,6 +159,15 @@ export const OrbitsSelectorSheet: React.FC<OrbitsSelectorSheetProps> = ({
     setJustJoinedFlash(false);
     setSubView(initialView);
 
+    if (initialView === 'manage' && initialManageOrbitId) {
+      const target = orbits.find((o) => o.id === initialManageOrbitId);
+      if (target) {
+        setManagingOrbitId(target.id);
+        setEditName(target.name);
+        setEditType(target.orbit_type);
+      }
+    }
+
     if (initialView === 'join' && prefillJoinCode) {
       const clean = normalizeOrbitCode(prefillJoinCode);
       const arr = Array.from({ length: 6 }, (_, i) => clean[i] || '');
@@ -181,7 +193,7 @@ export const OrbitsSelectorSheet: React.FC<OrbitsSelectorSheetProps> = ({
       document.body.style.overflow = prevBody;
       document.documentElement.style.overscrollBehavior = prevHtml;
     };
-  }, [isOpen, initialView, prefillJoinCode, onClose]);
+  }, [isOpen, initialView, initialManageOrbitId, prefillJoinCode, onClose]);
 
   const fetchPreview = async (cleanCode: string) => {
     setLoadingPreview(true);
@@ -426,6 +438,63 @@ export const OrbitsSelectorSheet: React.FC<OrbitsSelectorSheetProps> = ({
     ? 0
     : Math.max(0.18, 0.72 - Math.min(0.5, dragY / 420));
 
+  const startSheetDrag = (e: React.PointerEvent, fromBody = false) => {
+    if (dismissingOut) return;
+    const bodyEl = cardRef.current?.querySelector<HTMLElement>('.orbits-body');
+    if (fromBody) {
+      if ((e.target as HTMLElement)?.closest?.('input, button, textarea, select')) return;
+      if ((bodyEl?.scrollTop ?? 0) > 1) return;
+    } else {
+      if ((e.target as HTMLElement)?.closest?.('button')) return;
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+    dragRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      time: performance.now(),
+      active: !fromBody,
+    };
+  };
+
+  const moveSheetDrag = (e: React.PointerEvent) => {
+    const st = dragRef.current;
+    if (!st) return;
+    const dx = e.clientX - st.x;
+    const dy = e.clientY - st.y;
+    const bodyEl = cardRef.current?.querySelector<HTMLElement>('.orbits-body');
+    if (!st.active) {
+      if (dy > 10 && Math.abs(dy) > Math.abs(dx) * 1.15 && (bodyEl?.scrollTop ?? 0) <= 1) {
+        st.active = true;
+      } else if (Math.abs(dx) > 10 || dy < -6) {
+        dragRef.current = null;
+        return;
+      } else {
+        return;
+      }
+    }
+    setDragY(Math.max(0, dy));
+  };
+
+  const endSheetDrag = (e?: React.PointerEvent) => {
+    const st = dragRef.current;
+    if (!st) return;
+    const dy = e ? Math.max(0, e.clientY - st.y) : dragY;
+    const vy = dy / Math.max(1, performance.now() - st.time);
+    const wasActive = st.active;
+    dragRef.current = null;
+    if (wasActive && (dy > 90 || (dy > 40 && vy > 0.5))) {
+      soundEngine.playTap();
+      setDismissingOut(true);
+      window.setTimeout(() => onClose(), 210);
+    } else {
+      setDragY(0);
+    }
+  };
+
   return (
     <div
       className="orbits-sheet-backdrop"
@@ -439,6 +508,7 @@ export const OrbitsSelectorSheet: React.FC<OrbitsSelectorSheetProps> = ({
       aria-label="Mis Órbitas"
     >
       <div
+        ref={cardRef}
         className={`orbits-floating-card ${dismissingOut ? 'gesture-dismiss-out' : ''}`}
         style={
           dismissingOut
@@ -458,40 +528,21 @@ export const OrbitsSelectorSheet: React.FC<OrbitsSelectorSheetProps> = ({
             : { transition: 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)' }
         }
         onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => startSheetDrag(e, true)}
+        onPointerMove={moveSheetDrag}
+        onPointerUp={endSheetDrag}
+        onPointerCancel={() => endSheetDrag()}
       >
         {/* Drag Handle + Header */}
         <div
           className="orbits-drag-zone"
           onPointerDown={(e) => {
-            if ((e.target as HTMLElement)?.closest?.('button')) return;
-            dragRef.current = { y: e.clientY, time: performance.now() };
-            try {
-              e.currentTarget.setPointerCapture(e.pointerId);
-            } catch {
-              // ignore
-            }
+            e.stopPropagation();
+            startSheetDrag(e, false);
           }}
-          onPointerMove={(e) => {
-            if (!dragRef.current) return;
-            setDragY(Math.max(0, e.clientY - dragRef.current.y));
-          }}
-          onPointerUp={(e) => {
-            if (!dragRef.current) return;
-            const dy = Math.max(0, e.clientY - dragRef.current.y);
-            const vy = dy / Math.max(1, performance.now() - dragRef.current.time);
-            dragRef.current = null;
-            if (dy > 90 || (dy > 40 && vy > 0.5)) {
-              soundEngine.playTap();
-              setDismissingOut(true);
-              window.setTimeout(() => onClose(), 210);
-            } else {
-              setDragY(0);
-            }
-          }}
-          onPointerCancel={() => {
-            dragRef.current = null;
-            setDragY(0);
-          }}
+          onPointerMove={moveSheetDrag}
+          onPointerUp={endSheetDrag}
+          onPointerCancel={() => endSheetDrag()}
         >
           <div className="modal-handle" />
           <header className="orbits-head">
@@ -916,10 +967,12 @@ export const OrbitsSelectorSheet: React.FC<OrbitsSelectorSheetProps> = ({
                     <span className="manage-member-name">
                       {m.display_name} {m.user_id === user.id ? '(tú)' : ''}
                     </span>
-                    {m.role === 'admin' && (
+                    {m.role === 'admin' ? (
                       <span className="manage-admin-pill">
                         <Crown size={11} strokeWidth={2} /> Admin
                       </span>
+                    ) : (
+                      <span className="manage-member-pill">Miembro</span>
                     )}
                   </div>
                 ))}
