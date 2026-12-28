@@ -4336,7 +4336,9 @@ button {
 .constellation-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 18px;
+  padding: 8px 6px 14px;
+  overflow: visible;
 }
 
 .flip-card {
@@ -4349,6 +4351,7 @@ button {
   height: 256px;
   cursor: pointer;
   user-select: none;
+  overflow: visible;
 }
 
 .flip-card-inner {
@@ -4357,7 +4360,7 @@ button {
   height: 100%;
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
-  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transform: translateZ(-10px) rotateX(var(--rx)) rotateY(var(--ry));
   transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
@@ -4373,13 +4376,13 @@ button {
 
 .flip-card.is-flipped .flip-card-inner {
   animation: none;
-  transform: rotateY(180deg);
+  transform: translateZ(-10px) rotateY(180deg);
   transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes card3DBreathe {
-  0%, 100% { transform: rotateX(2deg) rotateY(-4deg); }
-  50% { transform: rotateX(-2deg) rotateY(4deg); }
+  0%, 100% { transform: translateZ(-10px) rotateX(1.6deg) rotateY(-3.4deg); }
+  50% { transform: translateZ(-10px) rotateX(-1.6deg) rotateY(3.4deg); }
 }
 
 .flip-face {
@@ -4725,14 +4728,20 @@ body {
 
 .app-shell,
 .main-content,
-.content-container,
+.content-container {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+/* Keep inner stacks unclipped so 3D-tilted / gyroscope cards & shadows never shave at the edges */
 .view-stack,
 .cards-section,
 .podium-section,
 .constellation-section {
   max-width: 100%;
   min-width: 0;
-  overflow-x: clip;
+  overflow: visible;
 }
 
 .search-bar-row {
@@ -11738,13 +11747,17 @@ a,
    4. WRAPPED 3D HERO TILT + HOLOGRAPHIC FOIL & TOP 5 3D COVERFLOW CAROUSEL
    ============================================================================ */
 .wrapped-hero-perspective {
-  perspective: 1000px;
-  -webkit-perspective: 1000px;
+  perspective: 1050px;
+  -webkit-perspective: 1050px;
+  padding: 6px 4px 10px;
+  margin: -6px -4px -10px;
+  overflow: visible;
 }
 
 .wrapped-hero {
-  transform: rotateX(calc(var(--gyro-y, 0) * -6deg))
-    rotateY(calc(var(--gyro-x, 0) * 6deg));
+  transform: translateZ(-14px)
+    rotateX(calc(var(--gyro-y, 0) * -5deg))
+    rotateY(calc(var(--gyro-x, 0) * 5deg));
   transform-style: preserve-3d;
   will-change: transform;
 }
@@ -11793,7 +11806,7 @@ a,
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
-  padding: 10px 14% 16px;
+  padding: 14px 14% 22px;
   perspective: 1000px;
   scrollbar-width: none;
 }
@@ -15410,7 +15423,354 @@ a,
   .cal-grid-slide-next,
   .cal-grid-slide-prev,
   .select-pill.active,
-  .doru-map-detail-card {
+  .doru-map-detail-card,
+  .album-view-switch-in {
     animation: none !important;
   }
+}
+
+/* ============================================================================
+   ÁLBUM VIEW SWITCHER (LISTA <-> GRILLA DE ÁLBUM)
+   ============================================================================ */
+.album-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.album-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.album-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.album-view-btn:active {
+  transform: scale(0.95);
+}
+
+.album-view-btn.active {
+  background: linear-gradient(135deg, #f2b84b 0%, #e87a5d 100%);
+  color: #0e1320;
+  box-shadow: 0 3px 10px rgba(242, 184, 75, 0.28);
+}
+
+.album-view-switch-in {
+  animation: albumViewFade 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes albumViewFade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.exp-grid-album {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+
+@media (min-width: 640px) {
+  .exp-grid-album {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .exp-grid-album {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.album-tile-slot {
+  min-width: 0;
+}
+
+.album-tile {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 20px;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.26);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.album-tile:active {
+  transform: scale(0.965);
+}
+
+@media (hover: hover) {
+  .album-tile:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.34);
+  }
+}
+
+.album-tile-doru {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#0e1320, #0e1320) padding-box,
+    linear-gradient(135deg, #f2b84b 0%, #e87a5d 100%) border-box;
+  box-shadow: 0 10px 26px rgba(242, 184, 75, 0.2), 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme='light'] .album-tile {
+  box-shadow: 0 8px 20px rgba(14, 19, 32, 0.1);
+}
+
+:root[data-theme='light'] .album-tile-doru {
+  box-shadow: 0 10px 24px rgba(232, 122, 93, 0.22), 0 4px 12px rgba(14, 19, 32, 0.08);
+}
+
+.album-tile-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.album-tile-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 78% 18%, rgba(139, 133, 245, 0.26), transparent 55%),
+    linear-gradient(155deg, #1b243c 0%, #0e1320 100%);
+}
+
+.album-tile-placeholder.is-doru {
+  background:
+    radial-gradient(circle at 75% 18%, rgba(242, 184, 75, 0.28), transparent 55%),
+    radial-gradient(circle at 18% 82%, rgba(232, 122, 93, 0.22), transparent 55%),
+    linear-gradient(155deg, #211f34 0%, #0e1320 100%);
+}
+
+.album-tile-placeholder-bg {
+  position: absolute;
+  opacity: 0.14;
+  transform: translateY(-10px);
+  pointer-events: none;
+}
+
+.album-tile-placeholder-icon {
+  position: relative;
+  z-index: 1;
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(248, 250, 252, 0.09);
+  border: 1px solid rgba(248, 250, 252, 0.16);
+  color: #f8fafc;
+  transform: translateY(-12px);
+}
+
+.album-tile-placeholder.is-doru .album-tile-placeholder-icon {
+  background: rgba(242, 184, 75, 0.16);
+  border-color: rgba(242, 184, 75, 0.4);
+  color: #f2b84b;
+}
+
+.album-tile-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      to bottom,
+      rgba(14, 19, 32, 0.46) 0%,
+      rgba(14, 19, 32, 0.04) 28%,
+      rgba(14, 19, 32, 0.14) 52%,
+      rgba(14, 19, 32, 0.9) 100%
+    );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.album-tile-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 9px 0;
+}
+
+.album-tile-top-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.album-tile-doru-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.78);
+  border: 1px solid rgba(242, 184, 75, 0.55);
+  color: #f2b84b;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.album-tile-rank {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(248, 250, 252, 0.88);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.album-tile-photos {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
+.album-tile-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.album-tile-score.is-doru {
+  background: linear-gradient(135deg, #f2b84b 0%, #e87a5d 100%);
+  border-color: transparent;
+  color: #0e1320;
+  box-shadow: 0 3px 10px rgba(242, 184, 75, 0.35);
+}
+
+.album-tile-bottom {
+  position: relative;
+  z-index: 2;
+  padding: 10px 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.album-tile-title {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.22;
+  color: #f8fafc;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.album-tile-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.68rem;
+  color: rgba(248, 250, 252, 0.78);
+}
+
+.album-tile-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.album-tile-date {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: rgba(248, 250, 252, 0.68);
+}
+
+.album-tile-author {
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: #f2b84b;
+  opacity: 0.9;
+}
+
+.lb-action-danger {
+  flex: 0 0 auto !important;
+  padding-inline: 11px !important;
+  color: #f59a82 !important;
+  border-color: rgba(232, 122, 93, 0.28) !important;
+}
+
+.lb-action-danger:hover {
+  background: rgba(232, 122, 93, 0.16) !important;
+  color: #ffd3c7 !important;
 }

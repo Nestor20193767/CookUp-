@@ -14,6 +14,7 @@ import {
   Sparkles,
   Star,
   Tag,
+  Trash2,
   Users,
   X,
   ZoomIn,
@@ -31,6 +32,7 @@ interface PhotoLightboxProps {
   navigationList?: Experience[];
   onSelectExperience?: (exp: Experience) => void;
   onEdit?: (exp: Experience) => void;
+  onDelete?: (exp: Experience) => void;
   onClose: () => void;
 }
 
@@ -67,6 +69,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
   navigationList,
   onSelectExperience,
   onEdit,
+  onDelete,
   onClose,
 }) => {
   const photos = parsePhotos(experience?.foto);
@@ -1002,6 +1005,22 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
                     >
                       <Edit3 size={14} strokeWidth={1.75} />
                       <span>Editar</span>
+                    </button>
+                  )}
+
+                  {onDelete && experience.can_edit !== false && (
+                    <button
+                      type="button"
+                      className="lb-action-btn lb-action-danger"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onClose();
+                        onDelete(experience);
+                      }}
+                      aria-label="Eliminar recuerdo"
+                      title="Eliminar"
+                    >
+                      <Trash2 size={14} strokeWidth={1.75} />
                     </button>
                   )}
 

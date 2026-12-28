@@ -9,6 +9,8 @@ import {
   Edit3,
   Expand,
   Images,
+  LayoutGrid,
+  LayoutList,
   MapPin,
   Medal,
   Plus,
@@ -87,6 +89,25 @@ export const RankingView: React.FC<RankingViewProps> = ({
 }) => {
   const [showFilters, setShowFilters] = useState(false);
   const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
+  const [albumView, setAlbumView] = useState<'list' | 'grid'>(() => {
+    try {
+      const saved = localStorage.getItem('dorulet_album_view_mode');
+      return saved === 'grid' ? 'grid' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+
+  const handleSelectAlbumView = (next: 'list' | 'grid') => {
+    if (next === albumView) return;
+    soundEngine.playChipTick();
+    setAlbumView(next);
+    try {
+      localStorage.setItem('dorulet_album_view_mode', next);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   // Pull-to-Refresh with rotating Dorulet 8-point compass star (only from scrollTop === 0)
   const [ptrPull, setPtrPull] = useState(0);
@@ -555,13 +576,38 @@ export const RankingView: React.FC<RankingViewProps> = ({
         </section>
       )}
 
-      {/* Experience Cards List */}
+      {/* Experience Cards List / Album Grid */}
       <section className="cards-section">
-        <div className="section-heading">
+        <div className="section-heading album-section-heading">
           <h2 className="heading-with-icon tabular">
             <Bookmark size={18} strokeWidth={1.75} className="accent-icon" />
             Álbum de Recuerdos ({experiences.length})
           </h2>
+
+          {experiences.length > 0 && (
+            <div className="album-view-toggle" role="group" aria-label="Modo de vista del álbum">
+              <button
+                type="button"
+                className={`album-view-btn ${albumView === 'list' ? 'active' : ''}`}
+                aria-pressed={albumView === 'list'}
+                aria-label="Vista en lista"
+                onClick={() => handleSelectAlbumView('list')}
+              >
+                <LayoutList size={14} strokeWidth={2} />
+                <span>Lista</span>
+              </button>
+              <button
+                type="button"
+                className={`album-view-btn ${albumView === 'grid' ? 'active' : ''}`}
+                aria-pressed={albumView === 'grid'}
+                aria-label="Vista en grilla de álbum"
+                onClick={() => handleSelectAlbumView('grid')}
+              >
+                <LayoutGrid size={14} strokeWidth={2} />
+                <span>Grilla</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {experiences.length === 0 ? (
@@ -588,8 +634,123 @@ export const RankingView: React.FC<RankingViewProps> = ({
               {summary && summary.total === 0 ? 'Guardar primer recuerdo' : 'Nuevo recuerdo'}
             </button>
           </div>
+        ) : albumView === 'grid' ? (
+          <div key="album-grid" className="exp-grid-album album-view-switch-in">
+            {experiences.map((exp, idx) => {
+              const isHigh = exp.puntaje >= 9.0;
+              const exitingKind = exitingMap[exp.id];
+              const isJustSaved = highlightedExpId === exp.id;
+              const isRestored = restoredExpId === exp.id;
+              const expPhotos = parsePhotos(exp.foto);
+              const coverPhoto = expPhotos[0] || '';
+
+              return (
+                <div
+                  key={exp.id}
+                  data-exp-id={exp.id}
+                  className={`exp-card-slot album-tile-slot ${
+                    exitingKind === 'recuerdo'
+                      ? 'slot-exit-recuerdo'
+                      : exitingKind === 'doru'
+                      ? 'slot-exit-doru'
+                      : ''
+                  } ${isRestored ? 'slot-restored' : ''}`}
+                >
+                  <div className="exp-card-slot-inner">
+                    <article
+                      className={`album-tile ${!exitingKind && !isRestored ? 'stagger-in' : ''} ${
+                        isHigh ? 'album-tile-doru' : ''
+                      } ${isJustSaved ? 'exp-card-just-saved' : ''} ${
+                        exitingKind === 'recuerdo'
+                          ? 'card-exit-recuerdo'
+                          : exitingKind === 'doru'
+                          ? 'card-exit-doru'
+                          : ''
+                      } ${isRestored ? 'card-restored' : ''}`}
+                      style={
+                        !exitingKind && !isRestored
+                          ? ({ '--stagger-i': Math.min(idx, 12) } as React.CSSProperties)
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (exitingKind) return;
+                        soundEngine.playTap();
+                        setLightboxExp(exp);
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if ((e.key === 'Enter' || e.key === ' ') && !exitingKind) {
+                          e.preventDefault();
+                          soundEngine.playTap();
+                          setLightboxExp(exp);
+                        }
+                      }}
+                    >
+                      {coverPhoto ? (
+                        <img
+                          src={coverPhoto}
+                          alt={exp.nombre}
+                          loading="lazy"
+                          className="album-tile-img"
+                        />
+                      ) : (
+                        <div className={`album-tile-placeholder ${isHigh ? 'is-doru' : ''}`}>
+                          <div className="album-tile-placeholder-bg" aria-hidden="true">
+                            <DoruletLogo size={76} mode="static" />
+                          </div>
+                          <div className="album-tile-placeholder-icon">
+                            <AppIcon name={exp.category_icon} size={24} />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="album-tile-scrim" aria-hidden="true" />
+
+                      <div className="album-tile-top">
+                        <div className="album-tile-top-left">
+                          {isHigh ? (
+                            <span className="album-tile-doru-pill">
+                              <DoruletLogo size={12} mode="static" />
+                              <span>Doru</span>
+                            </span>
+                          ) : (
+                            <span className="album-tile-rank tabular">#{idx + 1}</span>
+                          )}
+                          {expPhotos.length > 1 && (
+                            <span className="album-tile-photos tabular" title={`${expPhotos.length} fotos`}>
+                              <Images size={11} strokeWidth={2} /> {expPhotos.length}
+                            </span>
+                          )}
+                        </div>
+
+                        <span className={`album-tile-score tabular ${isHigh ? 'is-doru' : ''}`}>
+                          <Star size={11} strokeWidth={2} fill={isHigh ? 'currentColor' : 'none'} />
+                          {exp.puntaje.toFixed(1)}
+                        </span>
+                      </div>
+
+                      <div className="album-tile-bottom">
+                        <h3 className="album-tile-title">{exp.nombre}</h3>
+                        <div className="album-tile-meta">
+                          <span className="album-tile-cat">
+                            <AppIcon name={exp.category_icon} size={11} />
+                            <span className="truncate">{exp.categoria}</span>
+                          </span>
+                          <span className="album-tile-date tabular">{exp.fecha.slice(5)}</span>
+                        </div>
+                        {isSharedOrbit && exp.author_name && (
+                          <span className="album-tile-author truncate">Por {exp.author_name}</span>
+                        )}
+                      </div>
+                    </article>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         ) : (
-          <div className="exp-grid">
+          <div key="album-list" className="exp-grid album-view-switch-in">
             {experiences.map((exp, idx) => {
               const isHigh = exp.puntaje >= 9.0;
               const tags = exp.etiquetas
@@ -822,6 +983,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
         navigationList={experiences}
         onSelectExperience={(exp) => setLightboxExp(exp)}
         onEdit={onEdit}
+        onDelete={onDelete}
         onClose={() => setLightboxExp(null)}
       />
     </div>
