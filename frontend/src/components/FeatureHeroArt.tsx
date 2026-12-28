@@ -15,28 +15,36 @@ const TELE_DUST = [
   { top: '54%', left: '62%', delay: '470ms', size: 2.5, color: '#F8FAFC' },
 ];
 
+// 6 crisp short impact sparks bursting from the center sword intersection at 440ms
 const CLASH_SPARKS = [
-  { dx: '-46px', dy: '-34px', size: 4.5, color: '#F2B84B', delay: '440ms' },
-  { dx: '48px', dy: '-32px', size: 4.5, color: '#F8FAFC', delay: '445ms' },
-  { dx: '-56px', dy: '4px', size: 4, color: '#F8FAFC', delay: '450ms' },
-  { dx: '56px', dy: '6px', size: 4, color: '#F2B84B', delay: '455ms' },
-  { dx: '-40px', dy: '38px', size: 3.5, color: '#E87A5D', delay: '460ms' },
-  { dx: '42px', dy: '36px', size: 3.5, color: '#8B85F5', delay: '465ms' },
-  { dx: '0px', dy: '-52px', size: 5, color: '#F2B84B', delay: '440ms' },
-  { dx: '0px', dy: '48px', size: 3.5, color: '#F8FAFC', delay: '470ms' },
+  { dx: '-44px', dy: '-30px', size: 4.5, color: '#FFFFFF', delay: '440ms' },
+  { dx: '46px', dy: '-28px', size: 4.5, color: '#F2B84B', delay: '445ms' },
+  { dx: '-52px', dy: '6px', size: 4, color: '#F2B84B', delay: '450ms' },
+  { dx: '52px', dy: '8px', size: 4, color: '#FFFFFF', delay: '455ms' },
+  { dx: '-34px', dy: '38px', size: 3.5, color: '#E87A5D', delay: '460ms' },
+  { dx: '36px', dy: '36px', size: 3.5, color: '#8B85F5', delay: '465ms' },
 ];
 
 export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
   const [replayKey, setReplayKey] = useState(0);
 
-  // Sync sword clash sound + haptic right at 440ms impact for Sincronía (on mount & tap replay)
+  // Synchronized micro-sounds for all 3 hero emblems
   useEffect(() => {
-    if (variant !== 'sincronia') return;
-    const t = window.setTimeout(() => {
-      soundEngine.playSwordClash();
-      soundEngine.haptic([12, 30, 22]);
-    }, 430);
-    return () => window.clearTimeout(t);
+    if (variant === 'telescope') {
+      soundEngine.playTelescopeFocus();
+      return;
+    }
+    if (variant === 'compass') {
+      soundEngine.playCompassLock();
+      return;
+    }
+    if (variant === 'sincronia') {
+      const t = window.setTimeout(() => {
+        soundEngine.playSwordClash();
+        soundEngine.haptic([12, 30, 22]);
+      }, 435);
+      return () => window.clearTimeout(t);
+    }
   }, [variant, replayKey]);
 
   if (variant === 'telescope') {
@@ -45,7 +53,7 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
         <div className="frameless-hero-halo" />
 
         <div className="tele-scene-box">
-          {/* Volumetric golden light beam */}
+          {/* Volumetric golden light beam + solid beveled telescope (no glass sheen overlay) */}
           <svg className="tele-solid-svg" viewBox="0 0 240 128" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <linearGradient id="teleVolBeam" x1="104" y1="68" x2="226" y2="10" gradientUnits="userSpaceOnUse">
@@ -69,14 +77,12 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
               </linearGradient>
             </defs>
 
-            {/* Golden volumetric light cone */}
             <polygon
               className="tele-vol-beam"
               points="106,56 226,4 236,88 112,73"
               fill="url(#teleVolBeam)"
             />
 
-            {/* Solid geometric tripod */}
             <g className="tele-solid-tripod">
               <polygon points="75,78 79,78 63,118 57,118" fill="#334155" />
               <polygon points="75,78 79,78 96,118 90,118" fill="#1E293B" />
@@ -85,24 +91,17 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
               <circle cx="77" cy="77" r="2.5" fill="#0E1320" />
             </g>
 
-            {/* Solid beveled telescope tube */}
             <g className="tele-solid-tube">
-              {/* Eyepiece */}
               <path d="M 30 89 L 44 82 L 48 91 L 34 97 Z" fill="#475569" />
               <rect x="27" y="88" width="5" height="10" rx="2" transform="rotate(-24 29 93)" fill="url(#teleAccentGold)" />
-              {/* Lower bevel body */}
               <path d="M 42 81 L 106 52 L 114 73 L 49 95 Z" fill="url(#teleBodyDark)" />
-              {/* Upper lit bevel plane */}
               <path d="M 42 81 L 106 52 L 109 60 L 45 87 Z" fill="url(#teleBodyBevel)" opacity="0.85" />
-              {/* Gold collar rings */}
               <path d="M 69 68 L 75 65 L 82 84 L 76 86 Z" fill="url(#teleAccentGold)" />
-              {/* Front objective lens bezel */}
               <path d="M 102 50 L 112 46 L 121 75 L 111 77 Z" fill="url(#teleAccentGold)" />
               <ellipse cx="115" cy="61" rx="3.2" ry="13" transform="rotate(-18 115 61)" fill="#FEF3C7" opacity="0.85" />
             </g>
           </svg>
 
-          {/* 3 Real <DoruletLogo /> stars igniting with 2-layer offset inside the light cone */}
           <div className="tele-doru-star tele-doru-1">
             <DoruletLogo size={32} mode="static" className="hero-birth-logo" />
           </div>
@@ -113,7 +112,6 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
             <DoruletLogo size={18} mode="static" className="hero-birth-logo" />
           </div>
 
-          {/* Stardust specks */}
           {TELE_DUST.map((d, i) => (
             <span
               key={i}
@@ -130,8 +128,6 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
               }
             />
           ))}
-
-          <span className="hero-sheen-overlay tele-sheen" />
         </div>
       </div>
     );
@@ -157,7 +153,6 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
               </radialGradient>
             </defs>
 
-            {/* Outer subtle orbital dotted track */}
             <circle
               cx="66"
               cy="66"
@@ -167,15 +162,11 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
               strokeWidth="1.4"
               strokeDasharray="3 6"
             />
-            {/* Solid metallic outer bezel */}
             <circle cx="66" cy="66" r="52" fill="url(#compDialFace)" stroke="url(#compMetalGold)" strokeWidth="3.5" />
-            {/* Inner precision dial ring */}
             <circle cx="66" cy="66" r="44" stroke="#F2B84B" strokeOpacity="0.24" strokeWidth="1" />
 
-            {/* North pointer wedge */}
             <polygon points="66,15 70,22 62,22" fill="#F2B84B" />
 
-            {/* Cardinal letters N E S O */}
             <g fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="9.5" fontWeight="800" textAnchor="middle">
               <text x="66" y="33" fill="#F2B84B">N</text>
               <text x="102" y="69.5" fill="#94A3B8">E</text>
@@ -184,7 +175,6 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
             </g>
           </svg>
 
-          {/* Real <DoruletLogo /> acting as the magnetic compass rose */}
           <div className="comp-logo-needle">
             <DoruletLogo size={62} mode="static" className="comp-doru-star" />
           </div>
@@ -195,7 +185,7 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
     );
   }
 
-  // variant === 'sincronia' — Solid Beveled Geometric Swords with <DoruletLogo /> Pommels + Clash Impact!
+  // variant === 'sincronia' — Clean Geometric Swords + Clipped Blade Sheen + Pure White Flash + Single Central <DoruletLogo />
   return (
     <div
       key={replayKey}
@@ -212,10 +202,10 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
         }
       }}
     >
-      <div className="frameless-hero-halo" />
+      <div className="frameless-hero-halo sync-halo-breathing" />
       <span className="hero-impact-ring sync-impact-ring" />
 
-      {/* 8 short clash sparks radiating from the intersection at 440ms */}
+      {/* 6 crisp clash sparks radiating from the center intersection at 440ms */}
       <div className="sync-clash-sparks" aria-hidden="true">
         {CLASH_SPARKS.map((sp, i) => (
           <span
@@ -234,8 +224,9 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
         ))}
       </div>
 
-      <div className="sync-swords-stage">
-        {/* LEFT SWORD: Beveled Gold Blade (#F2B84B -> #F6CE7C) + <DoruletLogo /> Pommel */}
+      {/* Subtle idle floating wrapper for the crossed blades */}
+      <div className="sync-swords-stage sync-swords-float">
+        {/* LEFT SWORD: Beveled Gold Blade + Clipped Blade Sheen + Clean Geometric Pommel */}
         <div className="sync-blade-actor sync-blade-left">
           <svg className="sync-blade-svg" viewBox="0 0 132 132" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
@@ -248,25 +239,31 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
                 <stop offset="0%" stopColor="#D99335" />
                 <stop offset="100%" stopColor="#B84B39" />
               </linearGradient>
+              <linearGradient id="bladeGleamGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+                <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.82" />
+                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              </linearGradient>
+              <clipPath id="goldBladeClip">
+                <polygon points="108,22 95,28 38,85 46,92 103,35" />
+              </clipPath>
             </defs>
-            {/* Pointed beveled blade (top-right pointing down-left OR top-left down-right) */}
-            {/* Upper lit bevel */}
-            <polygon points="108,22 95,28 38,85 45,91 108,22" fill="url(#goldBladeLit)" />
-            {/* Lower shaded bevel */}
-            <polygon points="108,22 103,35 46,92 38,85 108,22" fill="url(#goldBladeShade)" />
+            <polygon points="108,22 95,28 38,85 45,91" fill="url(#goldBladeLit)" />
+            <polygon points="108,22 103,35 46,92 38,85" fill="url(#goldBladeShade)" />
+            {/* Sheen strictly clipped to the blade silhouette — zero corner leakage! */}
+            <g clipPath="url(#goldBladeClip)">
+              <rect className="svg-blade-gleam" x="-30" y="-30" width="26" height="190" fill="url(#bladeGleamGrad)" />
+            </g>
             {/* Sculpted geometric crossguard */}
             <path d="M 32 76 L 56 100 L 50 105 L 27 82 Z" fill="#F2B84B" />
             <path d="M 32 76 L 44 88 L 39 93 L 27 82 Z" fill="#FEF3C7" opacity="0.65" />
-            {/* Grip */}
+            {/* Grip + Clean geometric diamond pommel */}
             <polygon points="36,90 42,96 29,109 23,103" fill="#1E293B" stroke="#F2B84B" strokeWidth="1.2" />
+            <polygon points="22,102 28,108 22,115 16,109" fill="#F2B84B" />
           </svg>
-          {/* Official <DoruletLogo /> integrated at the pommel tip */}
-          <span className="sword-pommel-star sword-pommel-left">
-            <DoruletLogo size={22} mode="static" />
-          </span>
         </div>
 
-        {/* RIGHT SWORD: Beveled Lavender-Silver Blade (#8B85F5 -> #E2E8F0) + <DoruletLogo /> Pommel */}
+        {/* RIGHT SWORD: Beveled Lavender-Silver Blade + Clipped Blade Sheen + Clean Geometric Pommel */}
         <div className="sync-blade-actor sync-blade-right">
           <svg className="sync-blade-svg" viewBox="0 0 132 132" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
@@ -279,28 +276,43 @@ export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
                 <stop offset="0%" stopColor="#8B85F5" />
                 <stop offset="100%" stopColor="#5B54C6" />
               </linearGradient>
+              <clipPath id="silverBladeClip">
+                <polygon points="24,22 37,28 94,85 86,92 29,35" />
+              </clipPath>
             </defs>
-            {/* Upper lit bevel */}
-            <polygon points="24,22 37,28 94,85 87,91 24,22" fill="url(#silverBladeLit)" />
-            {/* Lower shaded bevel */}
-            <polygon points="24,22 29,35 86,92 94,85 24,22" fill="url(#silverBladeShade)" />
+            <polygon points="24,22 37,28 94,85 87,91" fill="url(#silverBladeLit)" />
+            <polygon points="24,22 29,35 86,92 94,85" fill="url(#silverBladeShade)" />
+            {/* Sheen strictly clipped to the blade silhouette — zero corner leakage! */}
+            <g clipPath="url(#silverBladeClip)">
+              <rect className="svg-blade-gleam" x="-30" y="-30" width="26" height="190" fill="url(#bladeGleamGrad)" />
+            </g>
             {/* Sculpted geometric crossguard */}
             <path d="M 100 76 L 76 100 L 82 105 L 105 82 Z" fill="#E2E8F0" />
             <path d="M 100 76 L 88 88 L 93 93 L 105 82 Z" fill="#8B85F5" opacity="0.8" />
-            {/* Grip */}
+            {/* Grip + Clean geometric diamond pommel */}
             <polygon points="96,90 90,96 103,109 109,103" fill="#1E293B" stroke="#8B85F5" strokeWidth="1.2" />
+            <polygon points="110,102 104,108 110,115 116,109" fill="#8B85F5" />
           </svg>
-          {/* Official <DoruletLogo /> integrated at the pommel tip */}
-          <span className="sword-pommel-star sword-pommel-right">
-            <DoruletLogo size={22} mode="static" />
-          </span>
         </div>
 
-        {/* Center Crown Star pulsing right above the crossed blades + Diagonal Sheen */}
-        <div className="sync-center-crown">
-          <DoruletLogo size={28} mode="static" className="hero-birth-logo" />
+        {/* Pure White Metallic Impact Flash (#FFFFFF) at the exact cross point (440ms, 180ms fast flash) */}
+        <svg
+          className="sync-metallic-flash"
+          viewBox="0 0 80 80"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          {/* Bright pure-white core */}
+          <circle cx="40" cy="40" r="9" fill="#FFFFFF" />
+          {/* 2 sharp crossed metallic flare rays */}
+          <path d="M 40 4 L 43 37 L 76 40 L 43 43 L 40 76 L 37 43 L 4 40 L 37 37 Z" fill="#FFFFFF" />
+        </svg>
+
+        {/* Single Official <DoruletLogo /> blooming right at the center intersection (480ms) + living heartbeat */}
+        <div className="sync-intersection-star">
+          <DoruletLogo size={38} mode="static" className="sync-center-doru-logo" />
         </div>
-        <span className="hero-sheen-overlay sync-sheen" />
       </div>
     </div>
   );

@@ -187,6 +187,39 @@ class DoruletSoundEngine {
     }
   }
 
+  /** Enfoque óptico suave (160ms) + 3 destellos celesta ascendentes al aparecer las estrellas del Telescopio */
+  public playTelescopeFocus(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Soft precision lens turn glide at 160ms
+    this.playTone(260, now + 0.16, 0.09, 'sine', 0.045, 340);
+    // 3 tiny ascending celesta twinkles (A5, C6, E6) synced with the 3 stars (420ms, 510ms, 600ms)
+    const stars = [
+      { freq: 880.0, delay: 0.42 },
+      { freq: 1046.5, delay: 0.51 },
+      { freq: 1318.51, delay: 0.6 },
+    ];
+    stars.forEach((st) => {
+      this.playTone(st.freq, now + st.delay, 0.095, 'sine', 0.05);
+      this.playTone(st.freq * 2, now + st.delay, 0.06, 'triangle', 0.014);
+    });
+  }
+
+  /** Micro-tics de pivote magnético (340ms, 490ms) + timbre cristalino al fijar el Norte en Brújula (650ms) */
+  public playCompassLock(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Subtle magnetic bearing ticks while oscillating
+    this.playTone(540, now + 0.34, 0.018, 'sine', 0.04, 460);
+    this.playTone(480, now + 0.49, 0.018, 'sine', 0.038, 410);
+    // Crystalline North-lock chime (G5 + D6) at 650ms
+    this.playTone(783.99, now + 0.65, 0.14, 'sine', 0.065);
+    this.playTone(1174.66, now + 0.67, 0.13, 'triangle', 0.032);
+    window.setTimeout(() => this.haptic(8), 650);
+  }
+
   /** Sonido orgánico de interruptor (45ms) para toggles de Ajustes, tema y filtros */
   public playSwitch(isOn: boolean): void {
     const ctx = this.getContext();

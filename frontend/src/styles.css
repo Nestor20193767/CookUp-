@@ -17176,12 +17176,34 @@ a,
   animation: doruDiagonalSheen 0.45s ease-out 0.68s forwards;
 }
 
-/* ---- C. SINCRONÍA: SOLID BEVELED SWORDS + <DoruletLogo /> POMMELS + CLASH ---- */
+/* ---- C. SINCRONÍA: SOLID BEVELED SWORDS + CLIPPED SHEEN + WHITE FLASH + CENTRAL STAR ---- */
+.sync-halo-breathing {
+  animation:
+    doruHaloIgnite 0.55s ease 0.16s forwards,
+    syncHaloBreath 3.2s ease-in-out 0.9s infinite;
+}
+
+@keyframes syncHaloBreath {
+  0%, 100% { opacity: 0.45; transform: scale(0.96); }
+  50% { opacity: 0.78; transform: scale(1.06); }
+}
+
 .sync-swords-stage {
   position: relative;
   width: 132px;
   height: 132px;
+  display: grid;
+  place-items: center;
   overflow: visible;
+}
+
+.sync-swords-float {
+  animation: syncSwordsLevitate 3.2s ease-in-out 0.95s infinite;
+}
+
+@keyframes syncSwordsLevitate {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -2.5px, 0); }
 }
 
 .sync-blade-actor {
@@ -17220,46 +17242,80 @@ a,
   100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
 }
 
-/* Mini <DoruletLogo /> integrated at each pommel tip, pulsing right at 440ms clash */
-.sword-pommel-star {
+/* Clipped SVG blade gleam (never leaks outside the sword silhouettes!) */
+.svg-blade-gleam {
+  transform: translate3d(-20px, 0, 0) rotate(24deg);
+  animation: svgBladeSweep 0.48s ease-out 0.54s forwards;
+}
+
+@keyframes svgBladeSweep {
+  from { transform: translate3d(-20px, 0, 0) rotate(24deg); }
+  to { transform: translate3d(175px, 0, 0) rotate(24deg); }
+}
+
+/* Pure white metallic impact flash (#FFFFFF) at the exact cross point (440ms, 180ms fast flash) */
+.sync-metallic-flash {
   position: absolute;
+  width: 78px;
+  height: 78px;
+  top: 50%;
+  left: 50%;
+  margin-top: -45px;
+  margin-left: -39px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 4;
+  animation: syncWhiteFlash 0.18s cubic-bezier(0.22, 1, 0.36, 1) 0.44s forwards;
+}
+
+@keyframes syncWhiteFlash {
+  0% { opacity: 0; transform: scale(0.2); }
+  35% { opacity: 1; transform: scale(1.45); }
+  100% { opacity: 0; transform: scale(0.95); }
+}
+
+/* Single Official <DoruletLogo /> blooming right at the sword intersection (480ms) + living heartbeat */
+.sync-intersection-star {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin-top: -25px;
+  margin-left: -19px;
+  width: 38px;
+  height: 38px;
   display: grid;
   place-items: center;
-  animation: pommelPulse 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.44s both;
-}
-
-.sword-pommel-left {
-  left: 11px;
-  bottom: 10px;
-}
-
-.sword-pommel-right {
-  right: 11px;
-  bottom: 10px;
-}
-
-@keyframes pommelPulse {
-  0% { transform: scale(0.8); }
-  55% { transform: scale(1.28); }
-  100% { transform: scale(1); }
-}
-
-.sync-center-crown {
-  position: absolute;
-  top: 4px;
-  left: 50%;
-  transform: translateX(-50%);
-  --star-delay: 0.44s;
+  z-index: 3;
+  opacity: 0;
   pointer-events: none;
+  animation:
+    syncCenterStarPop 0.44s cubic-bezier(0.34, 1.56, 0.64, 1) 0.48s forwards,
+    syncStarHeartbeat 3.2s ease-in-out 0.95s infinite;
+}
+
+@keyframes syncCenterStarPop {
+  0% { opacity: 0; transform: scale(0); }
+  66% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes syncStarHeartbeat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+.sync-center-doru-logo .dorulet-back-rays {
+  transform-origin: 100px 100px;
+  animation: syncBackRaysIdle 3.2s ease-in-out 0.95s infinite;
+}
+
+@keyframes syncBackRaysIdle {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
 }
 
 .sync-impact-ring {
   animation: doruWaveExpand 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.44s forwards;
-}
-
-.sync-sheen {
-  border-radius: 26px;
-  animation: doruDiagonalSheen 0.45s ease-out 0.56s forwards;
 }
 
 .sync-clash-sparks {
@@ -17291,6 +17347,7 @@ a,
   .doru-frameless-overlay,
   .doru-frameless-shell,
   .frameless-hero-halo,
+  .sync-halo-breathing,
   .hero-impact-ring,
   .hero-sheen-overlay,
   .hero-birth-logo .dorulet-front-star,
@@ -17303,9 +17360,13 @@ a,
   .comp-emblem-shell,
   .comp-logo-needle,
   .comp-doru-star .dorulet-back-rays,
+  .sync-swords-float,
   .sync-blade-left,
   .sync-blade-right,
-  .sword-pommel-star,
+  .svg-blade-gleam,
+  .sync-metallic-flash,
+  .sync-intersection-star,
+  .sync-center-doru-logo .dorulet-back-rays,
   .sync-clash-spark {
     animation: none !important;
     opacity: 1 !important;
@@ -17313,6 +17374,8 @@ a,
   }
   .hero-impact-ring,
   .hero-sheen-overlay,
+  .svg-blade-gleam,
+  .sync-metallic-flash,
   .sync-clash-spark {
     opacity: 0 !important;
   }
