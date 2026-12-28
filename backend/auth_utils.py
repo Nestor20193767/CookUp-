@@ -12,9 +12,11 @@ import hmac
 import json
 import os
 import secrets
+import threading
 import time
 from typing import Optional
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.models import SpaceSetting, utc_now_iso
@@ -23,6 +25,7 @@ _TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30  # 30 days
 _SYSTEM_AUTH_SPACE = "__system_auth__"
 _INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 _CACHED_JWT_SECRET: Optional[str] = None
+_JWT_SECRET_LOCK = threading.Lock()
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -63,32 +66,48 @@ def get_jwt_secret(db: Session) -> str:
     if _CACHED_JWT_SECRET:
         return _CACHED_JWT_SECRET
 
-    row = (
-        db.query(SpaceSetting)
-        .filter(SpaceSetting.space_id == _SYSTEM_AUTH_SPACE)
-        .first()
-    )
-    if row and row.vapid_private_key and len(row.vapid_private_key.strip()) >= 32:
-        _CACHED_JWT_SECRET = row.vapid_private_key.strip()
-        return _CACHED_JWT_SECRET
+    with _JWT_SECRET_LOCK:
+        if _CACHED_JWT_SECRET:
+            return _CACHED_JWT_SECRET
 
-    generated = secrets.token_urlsafe(48)
-    if row:
-        row.vapid_private_key = generated
-        row.updated_at = utc_now_iso()
-    else:
-        db.add(
-            SpaceSetting(
-                space_id=_SYSTEM_AUTH_SPACE,
-                currency="PEN",
-                vapid_public_key="",
-                vapid_private_key=generated,
-                updated_at=utc_now_iso(),
-            )
+        row = (
+            db.query(SpaceSetting)
+            .filter(SpaceSetting.space_id == _SYSTEM_AUTH_SPACE)
+            .first()
         )
-    db.commit()
-    _CACHED_JWT_SECRET = generated
-    return generated
+        if row and row.vapid_private_key and len(row.vapid_private_key.strip()) >= 32:
+            _CACHED_JWT_SECRET = row.vapid_private_key.strip()
+            return _CACHED_JWT_SECRET
+
+        generated = secrets.token_urlsafe(48)
+        try:
+            if row:
+                row.vapid_private_key = generated
+                row.updated_at = utc_now_iso()
+            else:
+                db.add(
+                    SpaceSetting(
+                        space_id=_SYSTEM_AUTH_SPACE,
+                        currency="PEN",
+                        vapid_public_key="",
+                        vapid_private_key=generated,
+                        updated_at=utc_now_iso(),
+                    )
+                )
+            db.commit()
+            _CACHED_JWT_SECRET = generated
+            return generated
+        except IntegrityError:
+            db.rollback()
+            existing = (
+                db.query(SpaceSetting)
+                .filter(SpaceSetting.space_id == _SYSTEM_AUTH_SPACE)
+                .first()
+            )
+            if existing and existing.vapid_private_key:
+                _CACHED_JWT_SECRET = existing.vapid_private_key.strip()
+                return _CACHED_JWT_SECRET
+            raise
 
 
 def create_access_token(user_id: str, email: str, secret: str) -> str:
