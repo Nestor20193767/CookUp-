@@ -13635,16 +13635,22 @@ a,
 
 .code-6-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  width: 100%;
+  max-width: 100%;
   gap: 8px;
 }
 
 .code-char-box {
-  height: 54px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  height: 52px;
   border-radius: 14px;
   text-align: center;
   font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 800;
   text-transform: uppercase;
   background: var(--bg-surface-elevated);
