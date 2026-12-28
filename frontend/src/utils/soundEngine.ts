@@ -31,6 +31,17 @@ class DoruletSoundEngine {
     this.getContext();
   }
 
+  /** Subtle Android/Capacitor haptic feedback synchronized with UI micro-interactions. */
+  public haptic(pattern: number | number[] = 8): void {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+    } catch {
+      // ignore unsupported browsers (e.g. iOS Safari)
+    }
+  }
+
   private getContext(): AudioContext | null {
     if (typeof window === 'undefined' || !this.isEnabled()) return null;
 
@@ -90,9 +101,53 @@ class DoruletSoundEngine {
 
   /** Clic ultra corto y suave (22ms) para chips de filtros, categorías y barras de gráficos */
   public playChipTick(): void {
+    this.haptic(8);
     const ctx = this.getContext();
     if (!ctx) return;
     this.playTone(520, ctx.currentTime, 0.022, 'sine', 0.085, 380);
+  }
+
+  /** Clic orgánico de ruleta para la Brújula (440Hz–560Hz, 15ms) */
+  public playRouletteTick(step = 0): void {
+    this.haptic(6);
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const freq = 440 + ((step * 24) % 120);
+    this.playTone(freq, ctx.currentTime, 0.016, 'triangle', 0.075, freq * 0.85);
+  }
+
+  private lastScratchAt = 0;
+
+  /** Grano sutil de Polvo Estelar (ruido blanco filtrado, throttle 70ms, vol 0.03) */
+  public playScratchGrain(): void {
+    const nowMs = performance.now();
+    if (nowMs - this.lastScratchAt < 70) return;
+    this.lastScratchAt = nowMs;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    try {
+      const len = Math.floor(ctx.sampleRate * 0.035);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2400, ctx.currentTime);
+      filter.Q.setValueAtTime(1.8, ctx.currentTime);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.032, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.035);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(ctx.currentTime);
+    } catch {
+      // ignore
+    }
   }
 
   /** Sonido orgánico de interruptor (45ms) para toggles de Ajustes, tema y filtros */
@@ -118,6 +173,7 @@ class DoruletSoundEngine {
 
   /** Destello cristalino al cruzar el umbral de 9.0 (Doru desbloqueado) */
   public playDoruThreshold(): void {
+    this.haptic([15, 40, 25]);
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;

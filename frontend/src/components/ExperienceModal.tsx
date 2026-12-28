@@ -41,6 +41,16 @@ interface ExperienceModalProps {
   defaultCurrency: CurrencyCode;
   editing: Experience | null;
   initialDate?: string | null;
+  initialDraft?: {
+    nombre?: string;
+    categoriaName?: string;
+    direccion?: string;
+    lat?: number | null;
+    lon?: number | null;
+    rango_costo?: string;
+    puntaje?: number;
+    comentarios?: string;
+  } | null;
   personalSpaceId?: string;
   activeSpaceId?: string;
   orbits?: OrbitInfo[];
@@ -113,6 +123,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   defaultCurrency,
   editing,
   initialDate = null,
+  initialDraft = null,
   personalSpaceId = '',
   activeSpaceId = '',
   orbits = [],
@@ -240,14 +251,20 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             : []
         );
       } else {
-        setCategoryId(categories[0]?.id ?? 0);
-        setNombre('');
-        setPuntaje(9.0);
-        prevScoreRef.current = 9.0;
+        const matchedCat = initialDraft?.categoriaName
+          ? categories.find(
+              (c) => c.name.toLowerCase() === initialDraft.categoriaName!.toLowerCase()
+            )
+          : undefined;
+        setCategoryId(matchedCat?.id ?? categories[0]?.id ?? 0);
+        setNombre(initialDraft?.nombre || '');
+        const initScore = initialDraft?.puntaje ?? 9.0;
+        setPuntaje(initScore);
+        prevScoreRef.current = initScore;
         setFecha(initialDate || today);
-        setDireccion('');
-        setLat(null);
-        setLon(null);
+        setDireccion(initialDraft?.direccion || '');
+        setLat(initialDraft?.lat ?? null);
+        setLon(initialDraft?.lon ?? null);
         setRazonChoice('Cita Romántica');
         setRazonCustom('');
         // In private Mi Álbum default to 'Solo' (no redundant name prompt!); in Pareja Orbit default to 'En Pareja'
@@ -263,6 +280,8 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             : 'Solo'
         );
         setQuienFue('');
+        if (initialDraft?.rango_costo) setRangoCosto(initialDraft.rango_costo);
+        if (initialDraft?.comentarios) setComentarios(initialDraft.comentarios);
         setRangoCosto('$$');
         setMontoText('');
         setMoneda(defaultCurrency);
@@ -781,8 +800,16 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             </div>
           </div>
 
-          {/* Puntaje Dorulet Slider (se ilumina con el sello Doru + destello al cruzar 9.0+) */}
-          <div className={`form-group score-box ${puntaje >= 9.0 ? 'score-box-doru' : ''}`}>
+          {/* Puntaje Dorulet Slider (espectro vivo: lavanda <6.0 -> coral 6.0-8.9 -> oro 9.0+) */}
+          <div
+            className={`form-group score-box ${
+              puntaje >= 9.0
+                ? 'score-box-doru'
+                : puntaje < 6.0
+                ? 'score-box-low'
+                : 'score-box-mid'
+            }`}
+          >
             {puntaje >= 9.0 && doruCrossKey > 0 && (
               <span key={doruCrossKey} className="score-box-sheen" aria-hidden="true" />
             )}

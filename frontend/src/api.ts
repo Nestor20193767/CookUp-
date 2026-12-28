@@ -3,12 +3,14 @@ import type {
   AuthSessionResponse,
   Category,
   CurrencyCode,
+  DuelCreatePayload,
   Experience,
   ExperiencePayload,
   HealthInfo,
   InsightsData,
   MeResponse,
   NotificationItem,
+  OrbitDuel,
   OrbitInfo,
   OrbitPreviewResponse,
   OrbitType,
@@ -17,6 +19,8 @@ import type {
   RecapData,
   SpaceSettings,
   UserProfile,
+  WishlistItem,
+  WishlistPayload,
   ZoneOption,
 } from './types';
 
@@ -448,6 +452,35 @@ export const api = {
     if (period) qs.set('period', period);
     return request<RecapData>(`/api/recap?${qs.toString()}`);
   },
+
+  // Wishlist ("Por Vivir")
+  listWishlist: () => request<WishlistItem[]>('/api/wishlist'),
+  createWishlist: (payload: WishlistPayload) =>
+    request<WishlistItem>('/api/wishlist', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteWishlist: (id: string) =>
+    request<{ deleted: boolean; id: string }>(`/api/wishlist/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  // Blind Orbit Duels ("Duelo de Puntajes")
+  listDuels: () => request<OrbitDuel[]>('/api/duels'),
+  createDuel: (payload: DuelCreatePayload) =>
+    request<OrbitDuel>('/api/duels', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  voteDuel: (id: string, puntaje: number, comentario = '') =>
+    request<OrbitDuel>(`/api/duels/${encodeURIComponent(id)}/vote`, {
+      method: 'POST',
+      body: JSON.stringify({ puntaje, comentario }),
+    }),
+  deleteDuel: (id: string) =>
+    request<{ deleted: boolean; id: string }>(`/api/duels/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 
   // Excel Backup
   exportExcel: async () => {

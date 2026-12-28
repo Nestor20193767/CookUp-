@@ -2,13 +2,16 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Award,
   Bookmark,
+  BookmarkPlus,
   Calendar,
   CalendarDays,
   ChevronRight,
   Coins,
   Crown,
+  Dices,
   Edit3,
   Expand,
+  History,
   Images,
   LayoutGrid,
   LayoutList,
@@ -21,6 +24,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  Swords,
   Trash2,
   Users,
   X,
@@ -61,6 +65,8 @@ interface RankingViewProps {
   isSharedOrbit?: boolean;
   activeOrbit?: OrbitInfo | null;
   onOpenOrbitMembers?: () => void;
+  onOpenWishlist?: (tab: 'wishlist' | 'indeciso') => void;
+  onOpenDuels?: () => void;
 }
 
 export const RankingView: React.FC<RankingViewProps> = ({
@@ -90,6 +96,8 @@ export const RankingView: React.FC<RankingViewProps> = ({
   isSharedOrbit = false,
   activeOrbit = null,
   onOpenOrbitMembers,
+  onOpenWishlist,
+  onOpenDuels,
 }) => {
   const [showFilters, setShowFilters] = useState(false);
   const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
@@ -209,6 +217,40 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
   const onlyDorusActive = minScore >= 9.0;
 
+  // Cápsula "Hace un año hoy" (or 6 months ago) for any Doru or memory on today's calendar day
+  const nostalgiaCapsule = useMemo(() => {
+    const pool = allExperiences && allExperiences.length > 0 ? allExperiences : experiences;
+    if (!pool.length) return null;
+    const now = new Date();
+    const curY = now.getFullYear();
+    const curM = now.getMonth() + 1;
+    const curD = now.getDate();
+    let sixM = curM - 6;
+    let sixY = curY;
+    if (sixM <= 0) {
+      sixM += 12;
+      sixY -= 1;
+    }
+
+    const matches: Array<{ exp: Experience; label: string }> = [];
+    for (const e of pool) {
+      if (!e.fecha || e.fecha.length < 10) continue;
+      const y = parseInt(e.fecha.slice(0, 4), 10);
+      const m = parseInt(e.fecha.slice(5, 7), 10);
+      const d = parseInt(e.fecha.slice(8, 10), 10);
+      if (d !== curD) continue;
+      if (m === curM && y < curY) {
+        const diff = curY - y;
+        matches.push({ exp: e, label: diff === 1 ? 'Hace 1 año hoy' : `Hace ${diff} años hoy` });
+      } else if (m === sixM && y === sixY) {
+        matches.push({ exp: e, label: 'Hace 6 meses hoy' });
+      }
+    }
+    if (!matches.length) return null;
+    matches.sort((a, b) => b.exp.puntaje - a.exp.puntaje);
+    return matches[0];
+  }, [allExperiences, experiences]);
+
   const ptrReady = ptrPull >= 70;
   const ptrVisible = ptrPull > 2 || ptrRefreshing;
 
@@ -300,6 +342,75 @@ export const RankingView: React.FC<RankingViewProps> = ({
             </button>
           )}
         </div>
+      )}
+
+      {/* Quick Action Bar: Por Vivir · ¿Qué hacemos hoy? · Duelo de Puntajes */}
+      {(onOpenWishlist || (isSharedOrbit && onOpenDuels)) && (
+        <div className="quick-tools-rail" role="group" aria-label="Herramientas rápidas">
+          {onOpenWishlist && (
+            <>
+              <button
+                type="button"
+                className="quick-tool-pill"
+                onClick={() => {
+                  soundEngine.playTap();
+                  onOpenWishlist('wishlist');
+                }}
+              >
+                <BookmarkPlus size={14} strokeWidth={2} className="accent-icon" />
+                <span>Próximos Destinos</span>
+              </button>
+              <button
+                type="button"
+                className="quick-tool-pill"
+                onClick={() => {
+                  soundEngine.playTap();
+                  onOpenWishlist('indeciso');
+                }}
+              >
+                <Dices size={14} strokeWidth={2} className="indigo-icon" />
+                <span>Brújula</span>
+              </button>
+            </>
+          )}
+          {isSharedOrbit && onOpenDuels && (
+            <button
+              type="button"
+              className="quick-tool-pill quick-tool-duel"
+              onClick={() => {
+                soundEngine.playTap();
+                onOpenDuels();
+              }}
+            >
+              <Swords size={14} strokeWidth={2} className="coral-icon" />
+              <span>Sincronía</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Cápsula "Hace un año hoy" */}
+      {nostalgiaCapsule && (
+        <button
+          type="button"
+          className="nostalgia-capsule-banner"
+          onClick={() => {
+            soundEngine.playTap();
+            setLightboxExp(nostalgiaCapsule.exp);
+          }}
+        >
+          <div className="nostalgia-capsule-icon">
+            <History size={18} strokeWidth={1.9} />
+          </div>
+          <div className="nostalgia-capsule-copy">
+            <span className="nostalgia-capsule-kicker">✦ {nostalgiaCapsule.label}</span>
+            <strong>{nostalgiaCapsule.exp.nombre}</strong>
+            <span>
+              Calificado {nostalgiaCapsule.exp.puntaje.toFixed(1)}/10 · Toca para revivir la carta 3D
+            </span>
+          </div>
+          <ChevronRight size={16} strokeWidth={2} />
+        </button>
       )}
 
       {/* Compact KPI Strip */}

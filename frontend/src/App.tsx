@@ -52,12 +52,14 @@ import { DoruletLogo } from './components/DoruletLogo';
 import { ExperienceModal, hasSavedMemoryDraft } from './components/ExperienceModal';
 import { NotificationCenterSheet } from './components/NotificationCenterSheet';
 import { OnboardingFlow } from './components/OnboardingFlow';
+import { OrbitDuelSheet } from './components/OrbitDuelSheet';
 import { OrbitsSelectorSheet, type OrbitsSubView } from './components/OrbitsSelectorSheet';
 import { PhotoLightbox } from './components/PhotoLightbox';
 import { ProfileSheet } from './components/ProfileSheet';
 import { RankingView } from './components/RankingView';
 import { SettingsView, type NotifyPrefs } from './components/SettingsView';
 import { UserAvatar } from './components/UserAvatar';
+import { WishlistIndecisoSheet } from './components/WishlistIndecisoSheet';
 import { WrappedView } from './components/WrappedView';
 import {
   clearPendingJoinCode,
@@ -258,18 +260,51 @@ export function App() {
   const [modalClosing, setModalClosing] = useState(false);
   const [editingExp, setEditingExp] = useState<Experience | null>(null);
   const [modalInitialDate, setModalInitialDate] = useState<string | null>(null);
+  const [modalInitialDraft, setModalInitialDraft] = useState<{
+    nombre?: string;
+    categoriaName?: string;
+    direccion?: string;
+    lat?: number | null;
+    lon?: number | null;
+    rango_costo?: string;
+    puntaje?: number;
+    comentarios?: string;
+  } | null>(null);
+  const [wishlistSheet, setWishlistSheet] = useState<{
+    open: boolean;
+    tab: 'wishlist' | 'indeciso';
+  }>({ open: false, tab: 'wishlist' });
+  const [duelsSheetOpen, setDuelsSheetOpen] = useState(false);
+  const [pendingWishlistDeleteId, setPendingWishlistDeleteId] = useState<string | null>(null);
   const modalCloseTimerRef = React.useRef<number | null>(null);
 
-  const openExperienceModal = useCallback((exp: Experience | null, presetDate?: string | null) => {
-    if (modalCloseTimerRef.current !== null) {
-      window.clearTimeout(modalCloseTimerRef.current);
-      modalCloseTimerRef.current = null;
-    }
-    setEditingExp(exp);
-    setModalInitialDate(exp ? null : presetDate ?? null);
-    setModalClosing(false);
-    setModalOpen(true);
-  }, []);
+  const openExperienceModal = useCallback(
+    (
+      exp: Experience | null,
+      presetDate?: string | null,
+      draft?: {
+        nombre?: string;
+        categoriaName?: string;
+        direccion?: string;
+        lat?: number | null;
+        lon?: number | null;
+        rango_costo?: string;
+        puntaje?: number;
+        comentarios?: string;
+      } | null
+    ) => {
+      if (modalCloseTimerRef.current !== null) {
+        window.clearTimeout(modalCloseTimerRef.current);
+        modalCloseTimerRef.current = null;
+      }
+      setEditingExp(exp);
+      setModalInitialDate(exp ? null : presetDate ?? null);
+      setModalInitialDraft(exp ? null : draft ?? null);
+      setModalClosing(false);
+      setModalOpen(true);
+    },
+    []
+  );
 
   const closeExperienceModal = useCallback(() => {
     if (!modalOpen || modalClosing) return;
@@ -804,6 +839,10 @@ export function App() {
       await refreshAll();
     } else {
       const created = await api.createExperience(payload);
+      if (pendingWishlistDeleteId) {
+        api.deleteWishlist(pendingWishlistDeleteId).catch(() => {});
+        setPendingWishlistDeleteId(null);
+      }
       await refreshAll();
       setCreationEvent({
         id: Date.now(),
@@ -1733,6 +1772,8 @@ export function App() {
                   onOpenOrbitMembers={
                     activeOrbit ? () => openOrbitsSheet('manage', activeOrbit.id) : undefined
                   }
+                  onOpenWishlist={(tab) => setWishlistSheet({ open: true, tab })}
+                  onOpenDuels={isSharedOrbit ? () => setDuelsSheetOpen(true) : undefined}
                 />
               )}
 
@@ -1871,6 +1912,7 @@ export function App() {
             defaultCurrency={currency}
             editing={editingExp}
             initialDate={modalInitialDate}
+            initialDraft={modalInitialDraft}
             personalSpaceId={currentUser.personal_space_id}
             activeSpaceId={activeSpaceId}
             orbits={orbits}
@@ -2087,6 +2129,46 @@ export function App() {
           )}
 
           {/* Global 3D Flip Card opened directly from Push Notifications / Notification Center */}
+          <OrbitDuelSheet
+            open={duelsSheetOpen}
+            categories={categories}
+            activeSpaceName={activeSpaceName}
+            onClose={() => setDuelsSheetOpen(false)}
+            onSaveDuelAsMemory={(duel) => {
+              setDuelsSheetOpen(false);
+              openExperienceModal(null, null, {
+                nombre: duel.nombre,
+                categoriaName: duel.categoria,
+                direccion: duel.direccion,
+                puntaje: duel.avg_score ?? 9.0,
+                comentarios: `Duelo en ${activeSpaceName} (${duel.sync_pct ?? 100}% sincronía)`,
+              });
+            }}
+          />
+
+          <WishlistIndecisoSheet
+            open={wishlistSheet.open}
+            initialTab={wishlistSheet.tab}
+            categories={categories}
+            experiences={allExperiences.filter((e) => !hiddenDeletedIds[e.id])}
+            activeSpaceName={activeSpaceName}
+            onClose={() => setWishlistSheet((prev) => ({ ...prev, open: false }))}
+            onConvertToMemory={(item) => {
+              setWishlistSheet((prev) => ({ ...prev, open: false }));
+              setPendingWishlistDeleteId(item.id);
+              openExperienceModal(null, null, {
+                nombre: item.nombre,
+                categoriaName: item.categoria,
+                direccion: item.direccion,
+                lat: item.lat,
+                lon: item.lon,
+                rango_costo: item.rango_costo,
+                comentarios: item.nota,
+              });
+            }}
+            onOpenExperience={(exp) => setDeepLinkLightboxExp(exp)}
+          />
+
           <PhotoLightbox
             experience={deepLinkLightboxExp}
             allExperiences={allExperiences.filter((e) => !hiddenDeletedIds[e.id])}

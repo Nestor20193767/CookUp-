@@ -5,6 +5,7 @@ import {
   Crosshair,
   ExternalLink,
   Eye,
+  Flame,
   Map as MapIcon,
   MapPin,
   Play,
@@ -95,7 +96,7 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
   rangeLabel = 'Todo',
   onOpenCard,
 }) => {
-  const [viewMode, setViewMode] = useState<'map' | 'constellation'>('map');
+  const [viewMode, setViewMode] = useState<'map' | 'constellation' | 'heat'>('map');
   const [filterMode, setFilterMode] = useState<'all' | 'dorus'>('all');
   const [constellationMode, setConstellationMode] = useState<ConstellationMode>('astronomical');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -222,15 +223,15 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
     };
   }, []);
 
-  // Re-measure Leaflet cleanly when switching back from Constellation -> Map
+  // Re-measure Leaflet cleanly when switching back from Constellation -> Map/Brillo
   useEffect(() => {
-    if (viewMode === 'map' && mapRef.current) {
+    if ((viewMode === 'map' || viewMode === 'heat') && mapRef.current) {
       const t = window.setTimeout(() => mapRef.current?.invalidateSize(), 200);
       return () => window.clearTimeout(t);
     }
   }, [viewMode]);
 
-  // Render custom L.divIcon markers & refit bounds when dataset/filter changes
+  // Render custom L.divIcon markers OR Zonas de Brillo radial heat halos
   const prevPinKeyRef = useRef<string>('');
   useEffect(() => {
     const group = markersLayerRef.current;
@@ -239,30 +240,59 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
 
     group.clearLayers();
 
-    for (const item of mappedItems) {
-      const isSelected = item.exp.id === selectedId;
-      const icon = L.divIcon({
-        className: 'doru-leaflet-div-icon',
-        html: item.isDoru
-          ? buildDoruPinHtml(isSelected)
-          : buildRecuerdoPinHtml(isSelected),
-        iconSize: item.isDoru ? [36, 36] : [24, 24],
-        iconAnchor: item.isDoru ? [18, 18] : [12, 12],
-      });
+    if (viewMode === 'heat') {
+      for (const item of mappedItems) {
+        const score = Number(item.exp.puntaje || 7.5);
+        const intensity = Math.max(0.25, Math.min(1, (score - 4.5) / 5.5));
+        const baseRadius = item.isDoru ? 620 : 380;
+        // Outer soft aura
+        L.circle([item.coord.lat, item.coord.lon], {
+          radius: baseRadius * 1.45,
+          stroke: false,
+          fillColor: item.isDoru ? '#F2B84B' : '#8B85F5',
+          fillOpacity: item.isDoru ? 0.16 * intensity : 0.11 * intensity,
+          interactive: false,
+        }).addTo(group);
+        // Inner warm core
+        const core = L.circle([item.coord.lat, item.coord.lon], {
+          radius: baseRadius * 0.65,
+          stroke: false,
+          fillColor: item.isDoru ? '#E87A5D' : '#F2B84B',
+          fillOpacity: item.isDoru ? 0.36 * intensity : 0.22 * intensity,
+        });
+        core.on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          soundEngine.playChipTick();
+          setSelectedId(item.exp.id);
+        });
+        core.addTo(group);
+      }
+    } else {
+      for (const item of mappedItems) {
+        const isSelected = item.exp.id === selectedId;
+        const icon = L.divIcon({
+          className: 'doru-leaflet-div-icon',
+          html: item.isDoru
+            ? buildDoruPinHtml(isSelected)
+            : buildRecuerdoPinHtml(isSelected),
+          iconSize: item.isDoru ? [36, 36] : [24, 24],
+          iconAnchor: item.isDoru ? [18, 18] : [12, 12],
+        });
 
-      const marker = L.marker([item.coord.lat, item.coord.lon], {
-        icon,
-        zIndexOffset: item.isDoru ? (isSelected ? 900 : 650) : isSelected ? 500 : 100,
-      });
+        const marker = L.marker([item.coord.lat, item.coord.lon], {
+          icon,
+          zIndexOffset: item.isDoru ? (isSelected ? 900 : 650) : isSelected ? 500 : 100,
+        });
 
-      marker.on('click', (ev) => {
-        L.DomEvent.stopPropagation(ev);
-        soundEngine.playChipTick();
-        setSelectedId(item.exp.id);
-        map.panTo([item.coord.lat, item.coord.lon], { animate: true, duration: 0.35 });
-      });
+        marker.on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          soundEngine.playChipTick();
+          setSelectedId(item.exp.id);
+          map.panTo([item.coord.lat, item.coord.lon], { animate: true, duration: 0.35 });
+        });
 
-      marker.addTo(group);
+        marker.addTo(group);
+      }
     }
 
     const pinKey = `${filterMode}:${mappedItems.map((m) => m.exp.id).join(',')}`;
@@ -271,13 +301,13 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
       fitMapToPins(prevPinKeyRef.current !== '');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mappedItems, selectedId, filterMode]);
+  }, [mappedItems, selectedId, filterMode, viewMode]);
 
   const selectedThumb = selectedEntry ? parsePhotos(selectedEntry.exp.foto)[0] || '' : '';
 
-  const handleToggleViewMode = (next: 'map' | 'constellation') => {
+  const handleToggleViewMode = (next: 'map' | 'constellation' | 'heat') => {
     if (next === viewMode) return;
-    soundEngine.playSwitch(next === 'constellation');
+    soundEngine.playSwitch(next !== 'map');
     setSelectedId(null);
     setViewMode(next);
     if (next === 'constellation') {
@@ -288,10 +318,16 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
 
   return (
     <div className="doru-map-widget-shell">
-      {/* Compact Sliding Switch: Mapa <-> Constelación */}
-      <div className="map-mode-switch-bar" role="tablist" aria-label="Vista del mapa">
+      {/* Compact 3-way Switch: Mapa · Constelación · Brillo */}
+      <div className="map-mode-switch-bar map-mode-3way" role="tablist" aria-label="Vista del mapa">
         <span
-          className={`map-mode-slider ${viewMode === 'constellation' ? 'is-right' : ''}`}
+          className={`map-mode-slider ${
+            viewMode === 'constellation'
+              ? 'is-mid'
+              : viewMode === 'heat'
+              ? 'is-end'
+              : ''
+          }`}
           aria-hidden="true"
         />
         <button
@@ -314,12 +350,28 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
           <Sparkles size={14} strokeWidth={1.85} />
           <span>Constelación</span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'heat'}
+          className={viewMode === 'heat' ? 'active' : ''}
+          onClick={() => handleToggleViewMode('heat')}
+        >
+          <Flame size={14} strokeWidth={1.85} />
+          <span>Brillo</span>
+        </button>
       </div>
 
-      {/* Shared Editorial Frame (Smooth 350ms crossfade between Leaflet Map & Deep-Sky Constellation) */}
+      {/* Shared Editorial Frame (Smooth 350ms crossfade between Leaflet Map/Brillo & Deep-Sky Constellation) */}
       <section
         className={`doru-map-frame ${viewMode === 'constellation' ? 'is-constellation-mode' : ''}`}
-        aria-label={viewMode === 'map' ? 'Mapa interactivo de recuerdos' : 'Constelación de recuerdos'}
+        aria-label={
+          viewMode === 'constellation'
+            ? 'Constelación de recuerdos'
+            : viewMode === 'heat'
+            ? 'Zonas de Brillo'
+            : 'Mapa interactivo de recuerdos'
+        }
       >
         {/* LAYER A: Interactive OpenStreetMap Canvas */}
         <div

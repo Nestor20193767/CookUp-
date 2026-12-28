@@ -98,7 +98,7 @@ const CHART_META: Record<ChartId, { title: string; subtitle: string }> = {
     subtitle: 'Tendencia mensual frente al Umbral Doru (9.0)',
   },
   radar: {
-    title: 'Radar de categorías',
+    title: 'Firma Estelar',
     subtitle: 'Equilibrio entre los tipos de momentos que coleccionan',
   },
   monthly: {
@@ -439,16 +439,51 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     });
 
     const catNames = Array.from(catCountMap.keys());
+    // Detect top 2 distinct authors for Orbit Firma Estelar overlay
+    const authorCounts = new Map<string, number>();
+    filteredExps.forEach((e) => {
+      const a = (e.author_name || '').trim().split(' ')[0];
+      if (a) authorCounts.set(a, (authorCounts.get(a) || 0) + 1);
+    });
+    const radarAuthors = Array.from(authorCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([name]) => name);
+
     const radarData = catNames.map((cat) => {
       const entry = catCountMap.get(cat)!;
       const shortName = cat.split('&')[0].trim().slice(0, 14);
-      return {
+      const row: Record<string, string | number> = {
         category: shortName,
         fullName: cat,
         count: entry.count,
         avg: Number((entry.totalScore / entry.count).toFixed(2)),
       };
+      if (radarAuthors.length >= 2) {
+        row.authorA = filteredExps.filter(
+          (e) =>
+            (e.categoria || 'Otros') === cat &&
+            (e.author_name || '').trim().split(' ')[0] === radarAuthors[0]
+        ).length;
+        row.authorB = filteredExps.filter(
+          (e) =>
+            (e.categoria || 'Otros') === cat &&
+            (e.author_name || '').trim().split(' ')[0] === radarAuthors[1]
+        ).length;
+      }
+      return row;
     });
+
+    // Ritmo del Mes (current month count vs historical monthly average)
+    const nowYm = new Date().toISOString().slice(0, 7);
+    const curMonthCount = monthBuckets.get(nowYm)?.total ?? 0;
+    const prevMonths = Array.from(monthBuckets.entries()).filter(([ym]) => ym !== nowYm);
+    const histMonthlyAvg =
+      prevMonths.length > 0
+        ? prevMonths.reduce((acc, [, mb]) => acc + mb.total, 0) / prevMonths.length
+        : 0;
+    const ritmoDeltaPct =
+      histMonthlyAvg > 0 ? Math.round(((curMonthCount - histMonthlyAvg) / histMonthlyAvg) * 100) : null;
 
     const sortedMonths = Array.from(monthBuckets.keys()).sort();
     const monthlyVolume = sortedMonths.map((ym) => {
@@ -514,6 +549,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       heatmapDays,
       catNames,
       radarData,
+      radarAuthors,
+      curMonthCount,
+      histMonthlyAvg,
+      ritmoDeltaPct,
       monthlyVolume,
       avgTrend,
       zones,
@@ -711,12 +750,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           <ChartRevealCard key={id}>
             <h3 className="heading-with-icon">
               <Compass size={16} strokeWidth={1.75} className="accent-icon" />
-              {meta.title}
+              {computed.radarAuthors.length >= 2 ? 'Firma Estelar de la Órbita' : meta.title}
             </h3>
-            <p className="chart-sub">{meta.subtitle}</p>
+            <p className="chart-sub">
+              {computed.radarAuthors.length >= 2
+                ? `${computed.radarAuthors[0]} vs. ${computed.radarAuthors[1]} por categoría`
+                : meta.subtitle}
+            </p>
             {computed.radarData.length < 3 ? (
               <p className="muted-sub">
-                Registra recuerdos en al menos 3 categorías para desplegar tu radar completo.
+                Registra recuerdos en al menos 3 categorías para desplegar tu Firma Estelar completa.
               </p>
             ) : (
               <div className="chart-box">
@@ -735,16 +778,38 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     />
                     <Tooltip
                       contentStyle={editorialTooltipStyle}
-                      formatter={(val: number) => [`${val} recuerdos`, 'Volumen']}
+                      formatter={(val: number, name: string) => [`${val} recuerdos`, name]}
                     />
-                    <Radar
-                      name="Recuerdos"
-                      dataKey="count"
-                      stroke="#F2B84B"
-                      strokeWidth={2.5}
-                      fill="#F2B84B"
-                      fillOpacity={0.28}
-                    />
+                    {computed.radarAuthors.length >= 2 ? (
+                      <>
+                        <Radar
+                          name={computed.radarAuthors[0]}
+                          dataKey="authorA"
+                          stroke="#F2B84B"
+                          strokeWidth={2.5}
+                          fill="#F2B84B"
+                          fillOpacity={0.28}
+                        />
+                        <Radar
+                          name={computed.radarAuthors[1]}
+                          dataKey="authorB"
+                          stroke="#8B85F5"
+                          strokeWidth={2.5}
+                          fill="#8B85F5"
+                          fillOpacity={0.24}
+                        />
+                        <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
+                      </>
+                    ) : (
+                      <Radar
+                        name="Recuerdos"
+                        dataKey="count"
+                        stroke="#F2B84B"
+                        strokeWidth={2.5}
+                        fill="#F2B84B"
+                        fillOpacity={0.28}
+                      />
+                    )}
                   </RadarChart>
                 </ResponsiveContainer>
               </div>
@@ -1164,13 +1229,39 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
       ) : (
         <>
-          {/* 1. Interactive Editorial Leaflet Map + Constellation Switch Widget */}
+          {/* 1. Interactive Editorial Leaflet Map + Constellation + Zonas de Brillo Switch */}
           <MomentsMapWidget
             experiences={filteredExps}
             resolvedCoords={activeResolvedCoords}
             rangeLabel={activeRangeLabel}
             onOpenCard={(exp) => setLightboxExp(exp)}
           />
+
+          {/* 1.5 Ritmo del Mes */}
+          <section className="ritmo-mes-card" aria-label="Ritmo del Mes">
+            <div className="ritmo-mes-left">
+              <span className="ritmo-mes-kicker">
+                <Activity size={13} strokeWidth={2} className="accent-icon" /> RITMO DEL MES
+              </span>
+              <strong className="tabular">
+                {computed.curMonthCount}{' '}
+                {computed.curMonthCount === 1 ? 'recuerdo este mes' : 'recuerdos este mes'}
+              </strong>
+            </div>
+            <div className="ritmo-mes-right">
+              {computed.ritmoDeltaPct !== null ? (
+                <span
+                  className={`ritmo-delta-pill tabular ${
+                    computed.ritmoDeltaPct >= 0 ? 'is-up' : 'is-calm'
+                  }`}
+                >
+                  {computed.ritmoDeltaPct >= 0 ? `+${computed.ritmoDeltaPct}%` : `${computed.ritmoDeltaPct}%`} vs. promedio
+                </span>
+              ) : (
+                <span className="ritmo-delta-pill is-up">Primer mes activo</span>
+              )}
+            </div>
+          </section>
 
           {/* 2. Bento Grid 2x2 KPIs */}
           <section className="map-bento-grid" aria-label="Indicadores clave del mapa">

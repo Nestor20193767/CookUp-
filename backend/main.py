@@ -41,10 +41,13 @@ from backend.models import (
     Experience,
     NotificationEvent,
     Orbit,
+    OrbitDuel,
+    OrbitDuelVote,
     OrbitMember,
     PushSubscription,
     SpaceSetting,
     User,
+    WishlistItem,
     utc_now_iso,
 )
 from backend.push_service import (
@@ -66,6 +69,10 @@ from backend.schemas import (
     ChangePasswordRequest,
     ClaimLegacyRequest,
     DeleteAccountRequest,
+    DuelCreate,
+    DuelOut,
+    DuelVoteOut,
+    DuelVoteRequest,
     ExperienceCreate,
     ExperienceOut,
     ExperienceUpdate,
@@ -83,6 +90,8 @@ from backend.schemas import (
     SpaceSettingsUpdate,
     UserProfileOut,
     UserProfileUpdate,
+    WishlistCreate,
+    WishlistOut,
 )
 from backend.seed import (
     export_db_to_excel_bytes,
@@ -2870,3 +2879,303 @@ async def import_excel(
         "experiences": exp_count,
         "message": f"Importación exitosa: {cat_count} categorías y {exp_count} experiencias guardadas.",
     }
+
+
+# ==============================================================================
+# WISHLIST ("POR VIVIR")
+# ==============================================================================
+
+
+def _serialize_wishlist(item: WishlistItem) -> WishlistOut:
+    return WishlistOut(
+        id=item.id,
+        nombre=item.nombre,
+        categoria=item.categoria or "Restaurantes & Gastronomía",
+        category_icon=item.category_icon or pick_category_icon(item.categoria or ""),
+        direccion=item.direccion or "",
+        lat=item.lat,
+        lon=item.lon,
+        rango_costo=item.rango_costo or "$$",
+        nota=item.nota or "",
+        url_ref=item.url_ref or "",
+        added_by_user_id=item.added_by_user_id,
+        added_by_name=item.added_by_name or "",
+        created_at=item.created_at or "",
+    )
+
+
+@app.get("/api/wishlist", response_model=list[WishlistOut])
+def list_wishlist(
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(WishlistItem)
+        .filter(WishlistItem.space_id == space_id)
+        .order_by(WishlistItem.created_at.desc())
+        .all()
+    )
+    return [_serialize_wishlist(r) for r in rows]
+
+
+@app.post("/api/wishlist", response_model=WishlistOut, status_code=201)
+def create_wishlist_item(
+    payload: WishlistCreate,
+    user: User = Depends(get_current_user),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    item = WishlistItem(
+        id=f"wish-{uuid.uuid4().hex[:8]}",
+        space_id=space_id,
+        nombre=payload.nombre.strip(),
+        categoria=payload.categoria.strip() or "Restaurantes & Gastronomía",
+        category_icon=(payload.category_icon or pick_category_icon(payload.categoria))[:24],
+        direccion=payload.direccion.strip(),
+        lat=payload.lat,
+        lon=payload.lon,
+        rango_costo=payload.rango_costo.strip() or "$$",
+        nota=payload.nota.strip(),
+        url_ref=payload.url_ref.strip(),
+        added_by_user_id=user.id,
+        added_by_name=user.display_name,
+        created_at=utc_now_iso(),
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return _serialize_wishlist(item)
+
+
+@app.delete("/api/wishlist/{item_id}")
+def delete_wishlist_item(
+    item_id: str,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    row = (
+        db.query(WishlistItem)
+        .filter(WishlistItem.id == item_id, WishlistItem.space_id == space_id)
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Elemento no encontrado en Por Vivir.")
+    db.delete(row)
+    db.commit()
+    return {"deleted": True, "id": item_id}
+
+
+# ==============================================================================
+# BLIND ORBIT DUELS ("CALIFICACIÓN CIEGA / DUELO DE PUNTAJES")
+# ==============================================================================
+
+
+def _serialize_duel(db: Session, duel: OrbitDuel, viewer_user_id: str) -> DuelOut:
+    votes = (
+        db.query(OrbitDuelVote)
+        .filter(OrbitDuelVote.duel_id == duel.id)
+        .order_by(OrbitDuelVote.voted_at.asc(), OrbitDuelVote.id.asc())
+        .all()
+    )
+    member_count = (
+        db.query(func.count(OrbitMember.id))
+        .filter(OrbitMember.orbit_id == duel.space_id)
+        .scalar()
+        or 2
+    )
+    is_revealed = duel.status == "revealed"
+    my_voted = any(v.user_id == viewer_user_id for v in votes)
+
+    votes_out: list[DuelVoteOut] = []
+    for v in votes:
+        is_me = v.user_id == viewer_user_id
+        # True blind scoring: hide other members' score & comment until revealed!
+        can_see = is_revealed or is_me
+        votes_out.append(
+            DuelVoteOut(
+                user_id=v.user_id,
+                display_name=v.display_name or "Integrante",
+                avatar=v.avatar or "",
+                avatar_color=v.avatar_color or "#F2B84B",
+                puntaje=round(float(v.puntaje), 1) if can_see else None,
+                comentario=(v.comentario or "") if can_see else "",
+                has_voted=True,
+                is_me=is_me,
+            )
+        )
+
+    avg_score: Optional[float] = None
+    sync_pct: Optional[int] = None
+    if is_revealed and votes:
+        scores = [float(v.puntaje) for v in votes]
+        avg_score = round(sum(scores) / len(scores), 1)
+        if len(scores) >= 2:
+            spread = max(scores) - min(scores)
+            sync_pct = int(max(0, min(100, round(100 - spread * 14))))
+        else:
+            sync_pct = 100
+
+    return DuelOut(
+        id=duel.id,
+        nombre=duel.nombre,
+        categoria=duel.categoria or "Restaurantes & Gastronomía",
+        category_icon=duel.category_icon or pick_category_icon(duel.categoria or ""),
+        direccion=duel.direccion or "",
+        status="revealed" if is_revealed else "open",
+        created_by_name=duel.created_by_name or "",
+        created_at=duel.created_at or "",
+        revealed_at=duel.revealed_at or "",
+        my_voted=my_voted,
+        votes_count=len(votes),
+        expected_voters=max(2, int(member_count)),
+        avg_score=avg_score,
+        sync_pct=sync_pct,
+        votes=votes_out,
+    )
+
+
+@app.get("/api/duels", response_model=list[DuelOut])
+def list_duels(
+    user: User = Depends(get_current_user),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    if not space_id.startswith("orbit_"):
+        return []
+    rows = (
+        db.query(OrbitDuel)
+        .filter(OrbitDuel.space_id == space_id)
+        .order_by(OrbitDuel.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    return [_serialize_duel(db, d, user.id) for d in rows]
+
+
+@app.post("/api/duels", response_model=DuelOut, status_code=201)
+def create_duel(
+    payload: DuelCreate,
+    user: User = Depends(get_current_user),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    if not space_id.startswith("orbit_"):
+        raise HTTPException(
+            status_code=400,
+            detail="Los Duelos de Puntajes solo están disponibles dentro de una Órbita compartida.",
+        )
+
+    duel_id = f"duel-{uuid.uuid4().hex[:8]}"
+    now_iso = utc_now_iso()
+    duel = OrbitDuel(
+        id=duel_id,
+        space_id=space_id,
+        nombre=payload.nombre.strip(),
+        categoria=payload.categoria.strip() or "Restaurantes & Gastronomía",
+        category_icon=(payload.category_icon or pick_category_icon(payload.categoria))[:24],
+        direccion=payload.direccion.strip(),
+        status="open",
+        created_by_user_id=user.id,
+        created_by_name=user.display_name,
+        created_at=now_iso,
+        revealed_at="",
+    )
+    db.add(duel)
+    db.flush()
+    db.add(
+        OrbitDuelVote(
+            duel_id=duel_id,
+            user_id=user.id,
+            display_name=user.display_name,
+            avatar=user.avatar or "",
+            avatar_color=user.avatar_color or "#F2B84B",
+            puntaje=round(float(payload.my_puntaje), 1),
+            comentario=payload.my_comentario.strip(),
+            voted_at=now_iso,
+        )
+    )
+    db.commit()
+    db.refresh(duel)
+    return _serialize_duel(db, duel, user.id)
+
+
+@app.post("/api/duels/{duel_id}/vote", response_model=DuelOut)
+def vote_duel(
+    duel_id: str,
+    payload: DuelVoteRequest,
+    user: User = Depends(get_current_user),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    duel = (
+        db.query(OrbitDuel)
+        .filter(OrbitDuel.id == duel_id, OrbitDuel.space_id == space_id)
+        .first()
+    )
+    if not duel:
+        raise HTTPException(status_code=404, detail="Duelo no encontrado.")
+
+    existing = (
+        db.query(OrbitDuelVote)
+        .filter(OrbitDuelVote.duel_id == duel.id, OrbitDuelVote.user_id == user.id)
+        .first()
+    )
+    now_iso = utc_now_iso()
+    if existing:
+        if duel.status == "revealed":
+            raise HTTPException(status_code=400, detail="Este duelo ya fue revelado.")
+        existing.puntaje = round(float(payload.puntaje), 1)
+        existing.comentario = payload.comentario.strip()
+        existing.voted_at = now_iso
+    else:
+        db.add(
+            OrbitDuelVote(
+                duel_id=duel.id,
+                user_id=user.id,
+                display_name=user.display_name,
+                avatar=user.avatar or "",
+                avatar_color=user.avatar_color or "#F2B84B",
+                puntaje=round(float(payload.puntaje), 1),
+                comentario=payload.comentario.strip(),
+                voted_at=now_iso,
+            )
+        )
+    db.flush()
+
+    total_votes = (
+        db.query(func.count(OrbitDuelVote.id))
+        .filter(OrbitDuelVote.duel_id == duel.id)
+        .scalar()
+        or 0
+    )
+    member_count = (
+        db.query(func.count(OrbitMember.id))
+        .filter(OrbitMember.orbit_id == space_id)
+        .scalar()
+        or 2
+    )
+    if total_votes >= max(2, int(member_count)):
+        duel.status = "revealed"
+        duel.revealed_at = now_iso
+
+    db.commit()
+    db.refresh(duel)
+    return _serialize_duel(db, duel, user.id)
+
+
+@app.delete("/api/duels/{duel_id}")
+def delete_duel(
+    duel_id: str,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    duel = (
+        db.query(OrbitDuel)
+        .filter(OrbitDuel.id == duel_id, OrbitDuel.space_id == space_id)
+        .first()
+    )
+    if not duel:
+        raise HTTPException(status_code=404, detail="Duelo no encontrado.")
+    db.delete(duel)
+    db.commit()
+    return {"deleted": True, "id": duel_id}

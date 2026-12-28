@@ -377,3 +377,69 @@ export interface InsightsData {
   near_dorus: NearDoruItem[];
   resolved_coords: Record<string, { lat: number; lon: number; approximate: boolean }>;
 }
+
+export interface WishlistItem {
+  id: string;
+  nombre: string;
+  categoria: string;
+  category_icon: string;
+  direccion: string;
+  lat: number | null;
+  lon: number | null;
+  rango_costo: string;
+  nota: string;
+  url_ref: string;
+  added_by_user_id?: string | null;
+  added_by_name?: string;
+  created_at: string;
+}
+
+export interface WishlistPayload {
+  nombre: string;
+  categoria?: string;
+  category_icon?: string;
+  direccion?: string;
+  lat?: number | null;
+  lon?: number | null;
+  rango_costo?: string;
+  nota?: string;
+  url_ref?: string;
+}
+
+export interface OrbitDuelVote {
+  user_id: string;
+  display_name: string;
+  avatar: string;
+  avatar_color: string;
+  puntaje: number | null;
+  comentario: string;
+  has_voted: boolean;
+  is_me: boolean;
+}
+
+export interface OrbitDuel {
+  id: string;
+  nombre: string;
+  categoria: string;
+  category_icon: string;
+  direccion: string;
+  status: 'open' | 'revealed';
+  created_by_name: string;
+  created_at: string;
+  revealed_at: string;
+  my_voted: boolean;
+  votes_count: number;
+  expected_voters: number;
+  avg_score: number | null;
+  sync_pct: number | null;
+  votes: OrbitDuelVote[];
+}
+
+export interface DuelCreatePayload {
+  nombre: string;
+  categoria?: string;
+  category_icon?: string;
+  direccion?: string;
+  my_puntaje: number;
+  my_comentario?: string;
+}

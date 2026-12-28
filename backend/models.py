@@ -185,3 +185,70 @@ class Experience(Base):
         Index("ix_experiences_space_score", "space_id", "puntaje"),
         Index("ix_experiences_space_fecha", "space_id", "fecha"),
     )
+
+
+class WishlistItem(Base):
+    __tablename__ = "wishlist_items"
+
+    id = Column(Unicode(36), primary_key=True)
+    space_id = Column(Unicode(64), nullable=False, index=True)
+    nombre = Column(Unicode(180), nullable=False)
+    categoria = Column(Unicode(80), nullable=False, default="Restaurantes & Gastronomía")
+    category_icon = Column(Unicode(24), nullable=False, default="utensils")
+    direccion = Column(Unicode(250), nullable=False, default="")
+    lat = Column(Float, nullable=True)
+    lon = Column(Float, nullable=True)
+    rango_costo = Column(Unicode(16), nullable=False, default="$$")
+    nota = Column(UnicodeText, nullable=False, default="")
+    url_ref = Column(Unicode(400), nullable=False, default="")
+    added_by_user_id = Column(Unicode(36), nullable=True)
+    added_by_name = Column(Unicode(80), nullable=False, default="")
+    created_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+
+class OrbitDuel(Base):
+    __tablename__ = "orbit_duels"
+
+    id = Column(Unicode(36), primary_key=True)
+    space_id = Column(Unicode(64), nullable=False, index=True)
+    nombre = Column(Unicode(180), nullable=False)
+    categoria = Column(Unicode(80), nullable=False, default="Restaurantes & Gastronomía")
+    category_icon = Column(Unicode(24), nullable=False, default="utensils")
+    direccion = Column(Unicode(250), nullable=False, default="")
+    status = Column(Unicode(16), nullable=False, default="open")  # open | revealed
+    created_by_user_id = Column(Unicode(36), nullable=True)
+    created_by_name = Column(Unicode(80), nullable=False, default="")
+    created_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+    revealed_at = Column(Unicode(32), nullable=False, default="")
+
+    votes = relationship(
+        "OrbitDuelVote",
+        back_populates="duel",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class OrbitDuelVote(Base):
+    __tablename__ = "orbit_duel_votes"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    duel_id = Column(
+        Unicode(36),
+        ForeignKey("orbit_duels.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id = Column(Unicode(36), nullable=False, index=True)
+    display_name = Column(Unicode(80), nullable=False, default="")
+    avatar = Column(UnicodeText, nullable=False, default="")
+    avatar_color = Column(Unicode(16), nullable=False, default="#F2B84B")
+    puntaje = Column(Float, nullable=False)
+    comentario = Column(UnicodeText, nullable=False, default="")
+    voted_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+    duel = relationship("OrbitDuel", back_populates="votes")
+
+    __table_args__ = (
+        Index("ix_duel_vote_unique", "duel_id", "user_id", unique=True),
+    )

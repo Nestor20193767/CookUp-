@@ -339,3 +339,95 @@ class PushPublicKeyOut(BaseModel):
     subscribed_count: int = 0
     enabled: bool = True
     devices: list[PushDeviceOut] = Field(default_factory=list)
+
+
+# ==============================================================================
+# WISHLIST ("POR VIVIR") & BLIND ORBIT DUELS ("DUELO DE PUNTAJES")
+# ==============================================================================
+
+
+class WishlistCreate(BaseModel):
+    nombre: str = Field(..., min_length=1, max_length=180)
+    categoria: str = Field(default="Restaurantes & Gastronomía", max_length=80)
+    category_icon: str = Field(default="utensils", max_length=24)
+    direccion: str = Field(default="", max_length=250)
+    lat: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
+    lon: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
+    rango_costo: str = Field(default="$$", max_length=16)
+    nota: str = Field(default="", max_length=600)
+    url_ref: str = Field(default="", max_length=400)
+
+    @field_validator("nombre")
+    @classmethod
+    def clean_wish_nombre(cls, v: str) -> str:
+        clean = v.strip()
+        if not clean:
+            raise ValueError("Escribe el nombre del lugar o plan.")
+        return clean
+
+
+class WishlistOut(BaseModel):
+    id: str
+    nombre: str
+    categoria: str
+    category_icon: str
+    direccion: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    rango_costo: str
+    nota: str
+    url_ref: str
+    added_by_user_id: Optional[str] = None
+    added_by_name: str = ""
+    created_at: str
+
+
+class DuelCreate(BaseModel):
+    nombre: str = Field(..., min_length=1, max_length=180)
+    categoria: str = Field(default="Restaurantes & Gastronomía", max_length=80)
+    category_icon: str = Field(default="utensils", max_length=24)
+    direccion: str = Field(default="", max_length=250)
+    my_puntaje: float = Field(..., ge=1.0, le=10.0)
+    my_comentario: str = Field(default="", max_length=600)
+
+    @field_validator("nombre")
+    @classmethod
+    def clean_duel_nombre(cls, v: str) -> str:
+        clean = v.strip()
+        if not clean:
+            raise ValueError("Escribe el nombre del lugar para el duelo.")
+        return clean
+
+
+class DuelVoteRequest(BaseModel):
+    puntaje: float = Field(..., ge=1.0, le=10.0)
+    comentario: str = Field(default="", max_length=600)
+
+
+class DuelVoteOut(BaseModel):
+    user_id: str
+    display_name: str
+    avatar: str
+    avatar_color: str
+    puntaje: Optional[float] = None
+    comentario: str = ""
+    has_voted: bool = True
+    is_me: bool = False
+
+
+class DuelOut(BaseModel):
+    id: str
+    nombre: str
+    categoria: str
+    category_icon: str
+    direccion: str
+    status: Literal["open", "revealed"]
+    created_by_name: str
+    created_at: str
+    revealed_at: str = ""
+    my_voted: bool = False
+    votes_count: int = 0
+    expected_voters: int = 2
+    avg_score: Optional[float] = None
+    sync_pct: Optional[int] = None
+    votes: list[DuelVoteOut] = Field(default_factory=list)
