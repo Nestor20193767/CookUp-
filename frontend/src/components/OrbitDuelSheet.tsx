@@ -60,16 +60,11 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
     setDragY(0);
     setHeroKey((k) => k + 1);
     setLoading(true);
-    // Sync sword clash sound right with the 300ms center impact of the SVG animation
-    const clashTimer = window.setTimeout(() => {
-      soundEngine.playSwordClash();
-    }, 290);
     api
       .listDuels()
       .then((res) => setDuels(res))
       .catch(() => {})
       .finally(() => setLoading(false));
-    return () => window.clearTimeout(clashTimer);
   }, [open]);
 
   if (!open) return null;
@@ -131,9 +126,9 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
   };
 
   return (
-    <div className="modal-backdrop doru-feature-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="doru-frameless-overlay" onClick={onClose} role="dialog" aria-modal="true">
       <div
-        className="doru-feature-sheet"
+        className="doru-frameless-shell"
         style={
           dragY > 0
             ? { transform: `translate3d(0, ${dragY}px, 0)`, transition: 'none' }
@@ -142,7 +137,7 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className="doru-sheet-drag-zone"
+          className="doru-frameless-top"
           onPointerDown={(e) => {
             dragStartRef.current = e.clientY;
           }}
@@ -164,13 +159,11 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
             setDragY(0);
           }}
         >
-          <div className="doru-sheet-handle" />
-
           <div className="doru-feature-header">
             <div className="doru-feature-title-block">
               <h2>Sincronía</h2>
               <p className="doru-feature-sub">
-                Calificación secreta en {activeSpaceName} — se revela cuando votan ambos
+                Calificación secreta en {activeSpaceName} — toca las espadas para chocar
               </p>
             </div>
             <button

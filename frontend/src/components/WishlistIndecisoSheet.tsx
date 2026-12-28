@@ -198,9 +198,9 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
   };
 
   return (
-    <div className="modal-backdrop doru-feature-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="doru-frameless-overlay" onClick={onClose} role="dialog" aria-modal="true">
       <div
-        className="doru-feature-sheet"
+        className="doru-frameless-shell"
         style={
           dragY > 0
             ? { transform: `translate3d(0, ${dragY}px, 0)`, transition: 'none' }
@@ -209,7 +209,7 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className="doru-sheet-drag-zone"
+          className="doru-frameless-top"
           onPointerDown={(e) => {
             dragStartRef.current = e.clientY;
           }}
@@ -231,8 +231,6 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
             setDragY(0);
           }}
         >
-          <div className="doru-sheet-handle" />
-
           <div className="doru-feature-header">
             <div className="doru-feature-title-block">
               <h2>{tab === 'wishlist' ? 'Próximos Destinos' : 'Brújula'}</h2>
@@ -254,7 +252,7 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
 
         <FeatureHeroArt key={tab} variant={tab === 'wishlist' ? 'telescope' : 'compass'} />
 
-        <div className="wishlist-tabs" role="tablist">
+        <div className="wishlist-tabs frameless-tabs" role="tablist">
           <button
             type="button"
             role="tab"
@@ -431,7 +429,7 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
                       setCatFilter(e.target.value);
                     }}
                   >
-                    <option value="Todas">Todas las categorías</option>
+                    <option value="Todas">Categorías</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.name}>
                         {c.name}
@@ -446,7 +444,7 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
                       setBudgetFilter(e.target.value);
                     }}
                   >
-                    <option value="Todos">Cualquier presupuesto</option>
+                    <option value="Todos">Presupuesto</option>
                     {BUDGETS.map((b) => (
                       <option key={b} value={b}>
                         {b}

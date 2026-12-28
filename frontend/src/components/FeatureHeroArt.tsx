@@ -1,251 +1,307 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { soundEngine } from '../utils/soundEngine';
+import { DoruletLogo } from './DoruletLogo';
 
 interface FeatureHeroArtProps {
   variant: 'telescope' | 'compass' | 'sincronia';
 }
 
-const DORU_FRONT_PATH =
-  'M 98.5 22 Q 100 18.5 101.5 22 C 107 73 127 93 178 98.5 Q 181.5 100 178 101.5 C 127 107 107 127 101.5 178 Q 100 181.5 98.5 178 C 93 127 73 107 22 101.5 Q 18.5 100 22 98.5 C 73 93 93 73 98.5 22 Z';
-const DORU_BACK_PATH =
-  'M 100 74 L 144 56 L 126 100 L 144 144 L 100 126 L 56 144 L 74 100 L 56 56 Z';
+const TELE_DUST = [
+  { top: '18%', left: '54%', delay: '440ms', size: 3.5, color: '#F2B84B' },
+  { top: '34%', left: '66%', delay: '500ms', size: 4, color: '#F8FAFC' },
+  { top: '12%', left: '72%', delay: '540ms', size: 3, color: '#E87A5D' },
+  { top: '46%', left: '78%', delay: '590ms', size: 3.5, color: '#F6CE7C' },
+  { top: '26%', left: '84%', delay: '630ms', size: 3, color: '#F2B84B' },
+  { top: '54%', left: '62%', delay: '470ms', size: 2.5, color: '#F8FAFC' },
+];
+
+const CLASH_SPARKS = [
+  { dx: '-46px', dy: '-34px', size: 4.5, color: '#F2B84B', delay: '440ms' },
+  { dx: '48px', dy: '-32px', size: 4.5, color: '#F8FAFC', delay: '445ms' },
+  { dx: '-56px', dy: '4px', size: 4, color: '#F8FAFC', delay: '450ms' },
+  { dx: '56px', dy: '6px', size: 4, color: '#F2B84B', delay: '455ms' },
+  { dx: '-40px', dy: '38px', size: 3.5, color: '#E87A5D', delay: '460ms' },
+  { dx: '42px', dy: '36px', size: 3.5, color: '#8B85F5', delay: '465ms' },
+  { dx: '0px', dy: '-52px', size: 5, color: '#F2B84B', delay: '440ms' },
+  { dx: '0px', dy: '48px', size: 3.5, color: '#F8FAFC', delay: '470ms' },
+];
 
 export const FeatureHeroArt: React.FC<FeatureHeroArtProps> = ({ variant }) => {
+  const [replayKey, setReplayKey] = useState(0);
+
+  // Sync sword clash sound + haptic right at 440ms impact for Sincronía (on mount & tap replay)
+  useEffect(() => {
+    if (variant !== 'sincronia') return;
+    const t = window.setTimeout(() => {
+      soundEngine.playSwordClash();
+      soundEngine.haptic([12, 30, 22]);
+    }, 430);
+    return () => window.clearTimeout(t);
+  }, [variant, replayKey]);
+
   if (variant === 'telescope') {
     return (
-      <div className="feature-hero-stage" aria-hidden="true">
-        <svg
-          className="feature-hero-svg hero-telescope-svg"
-          viewBox="0 0 220 96"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <defs>
-            <linearGradient id="teleBeam" x1="88" y1="54" x2="188" y2="12" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#F2B84B" stopOpacity="0.34" />
-              <stop offset="65%" stopColor="#E87A5D" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#F2B84B" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id="teleGold" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#F2B84B" />
-              <stop offset="100%" stopColor="#E87A5D" />
-            </linearGradient>
-          </defs>
+      <div className="frameless-hero-arena hero-arena-telescope" aria-hidden="true">
+        <div className="frameless-hero-halo" />
 
-          {/* Soft golden light beam projected from lens */}
-          <polygon
-            className="tele-beam"
-            points="100,45 192,4 202,60 104,54"
-            fill="url(#teleBeam)"
-          />
+        <div className="tele-scene-box">
+          {/* Volumetric golden light beam */}
+          <svg className="tele-solid-svg" viewBox="0 0 240 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="teleVolBeam" x1="104" y1="68" x2="226" y2="10" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#F2B84B" stopOpacity="0.42" />
+                <stop offset="55%" stopColor="#E87A5D" stopOpacity="0.16" />
+                <stop offset="100%" stopColor="#F2B84B" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="teleBodyDark" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#334155" />
+                <stop offset="52%" stopColor="#1E293B" />
+                <stop offset="100%" stopColor="#0F172A" />
+              </linearGradient>
+              <linearGradient id="teleBodyBevel" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#64748B" />
+                <stop offset="100%" stopColor="#334155" />
+              </linearGradient>
+              <linearGradient id="teleAccentGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#F6CE7C" />
+                <stop offset="55%" stopColor="#F2B84B" />
+                <stop offset="100%" stopColor="#E87A5D" />
+              </linearGradient>
+            </defs>
 
-          {/* 3 mini official 8-point Dorulet stars emerging inside/around the beam */}
-          <g className="tele-star tele-star-1" transform="translate(154 22) scale(0.14)">
-            <path d={DORU_BACK_PATH} fill="#DE6B4F" />
-            <path d={DORU_FRONT_PATH} fill="url(#teleGold)" />
-          </g>
-          <g className="tele-star tele-star-2" transform="translate(178 40) scale(0.10)">
-            <path d={DORU_BACK_PATH} fill="#DE6B4F" />
-            <path d={DORU_FRONT_PATH} fill="url(#teleGold)" />
-          </g>
-          <g className="tele-star tele-star-3" transform="translate(132 10) scale(0.085)">
-            <path d={DORU_BACK_PATH} fill="#8B85F5" />
-            <path d={DORU_FRONT_PATH} fill="url(#teleGold)" />
-          </g>
-
-          {/* Minimalist Tripod */}
-          <g className="tele-tripod" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <line x1="76" y1="62" x2="62" y2="88" opacity="0.65" />
-            <line x1="76" y1="62" x2="76" y2="89" opacity="0.5" />
-            <line x1="76" y1="62" x2="90" y2="88" opacity="0.65" />
-            <circle cx="76" cy="61" r="3" fill="#F2B84B" stroke="none" />
-          </g>
-
-          {/* Focusing Telescope Tube */}
-          <g className="tele-tube">
-            <path
-              d="M 48 68 L 96 42 L 103 55 L 54 76 Z"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-              fill="rgba(242, 184, 75, 0.1)"
+            {/* Golden volumetric light cone */}
+            <polygon
+              className="tele-vol-beam"
+              points="106,56 226,4 236,88 112,73"
+              fill="url(#teleVolBeam)"
             />
-            <line x1="42" y1="73" x2="50" y2="69" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-            <line x1="94" y1="40" x2="104" y2="57" stroke="url(#teleGold)" strokeWidth="2.6" strokeLinecap="round" />
-            <line x1="72" y1="54" x2="78" y2="65" stroke="#F2B84B" strokeWidth="1.4" opacity="0.7" />
-          </g>
-        </svg>
+
+            {/* Solid geometric tripod */}
+            <g className="tele-solid-tripod">
+              <polygon points="75,78 79,78 63,118 57,118" fill="#334155" />
+              <polygon points="75,78 79,78 96,118 90,118" fill="#1E293B" />
+              <rect x="74" y="79" width="5" height="39" rx="2.5" fill="#475569" opacity="0.7" />
+              <circle cx="77" cy="77" r="6" fill="url(#teleAccentGold)" />
+              <circle cx="77" cy="77" r="2.5" fill="#0E1320" />
+            </g>
+
+            {/* Solid beveled telescope tube */}
+            <g className="tele-solid-tube">
+              {/* Eyepiece */}
+              <path d="M 30 89 L 44 82 L 48 91 L 34 97 Z" fill="#475569" />
+              <rect x="27" y="88" width="5" height="10" rx="2" transform="rotate(-24 29 93)" fill="url(#teleAccentGold)" />
+              {/* Lower bevel body */}
+              <path d="M 42 81 L 106 52 L 114 73 L 49 95 Z" fill="url(#teleBodyDark)" />
+              {/* Upper lit bevel plane */}
+              <path d="M 42 81 L 106 52 L 109 60 L 45 87 Z" fill="url(#teleBodyBevel)" opacity="0.85" />
+              {/* Gold collar rings */}
+              <path d="M 69 68 L 75 65 L 82 84 L 76 86 Z" fill="url(#teleAccentGold)" />
+              {/* Front objective lens bezel */}
+              <path d="M 102 50 L 112 46 L 121 75 L 111 77 Z" fill="url(#teleAccentGold)" />
+              <ellipse cx="115" cy="61" rx="3.2" ry="13" transform="rotate(-18 115 61)" fill="#FEF3C7" opacity="0.85" />
+            </g>
+          </svg>
+
+          {/* 3 Real <DoruletLogo /> stars igniting with 2-layer offset inside the light cone */}
+          <div className="tele-doru-star tele-doru-1">
+            <DoruletLogo size={32} mode="static" className="hero-birth-logo" />
+          </div>
+          <div className="tele-doru-star tele-doru-2">
+            <DoruletLogo size={22} mode="static" className="hero-birth-logo" />
+          </div>
+          <div className="tele-doru-star tele-doru-3">
+            <DoruletLogo size={18} mode="static" className="hero-birth-logo" />
+          </div>
+
+          {/* Stardust specks */}
+          {TELE_DUST.map((d, i) => (
+            <span
+              key={i}
+              className="tele-dust-dot"
+              style={
+                {
+                  top: d.top,
+                  left: d.left,
+                  width: `${d.size}px`,
+                  height: `${d.size}px`,
+                  background: d.color,
+                  animationDelay: d.delay,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+
+          <span className="hero-sheen-overlay tele-sheen" />
+        </div>
       </div>
     );
   }
 
   if (variant === 'compass') {
     return (
-      <div className="feature-hero-stage" aria-hidden="true">
-        <svg
-          className="feature-hero-svg hero-compass-svg"
-          viewBox="0 0 220 96"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <defs>
-            <linearGradient id="compGold" x1="15%" y1="10%" x2="85%" y2="90%">
-              <stop offset="0%" stopColor="#F2B84B" />
-              <stop offset="100%" stopColor="#E87A5D" />
-            </linearGradient>
-          </defs>
+      <div className="frameless-hero-arena hero-arena-compass" aria-hidden="true">
+        <div className="frameless-hero-halo" />
+        <span className="hero-impact-ring comp-impact-ring" />
 
-          {/* Stylized folded map + dotted route in background */}
-          <g className="comp-map-bg">
-            <path
-              d="M 38 24 L 84 16 L 136 26 L 182 16 L 182 76 L 136 84 L 84 74 L 38 82 Z"
-              stroke="currentColor"
-              strokeOpacity="0.24"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-              fill="rgba(139, 133, 245, 0.06)"
-            />
-            <line x1="84" y1="16" x2="84" y2="74" stroke="currentColor" strokeOpacity="0.16" strokeWidth="1.2" />
-            <line x1="136" y1="26" x2="136" y2="84" stroke="currentColor" strokeOpacity="0.16" strokeWidth="1.2" />
-            <path
-              d="M 52 64 Q 78 36 110 48 T 168 34"
+        <div className="comp-emblem-shell">
+          <svg className="comp-bezel-svg" viewBox="0 0 132 132" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="compMetalGold" x1="12%" y1="8%" x2="88%" y2="92%">
+                <stop offset="0%" stopColor="#F6CE7C" />
+                <stop offset="50%" stopColor="#F2B84B" />
+                <stop offset="100%" stopColor="#E87A5D" />
+              </linearGradient>
+              <radialGradient id="compDialFace" cx="50%" cy="45%" r="55%">
+                <stop offset="0%" stopColor="#222D48" />
+                <stop offset="100%" stopColor="#0E1320" />
+              </radialGradient>
+            </defs>
+
+            {/* Outer subtle orbital dotted track */}
+            <circle
+              cx="66"
+              cy="66"
+              r="61"
               stroke="#8B85F5"
-              strokeOpacity="0.5"
-              strokeWidth="1.6"
-              strokeDasharray="3 4"
-              strokeLinecap="round"
+              strokeOpacity="0.34"
+              strokeWidth="1.4"
+              strokeDasharray="3 6"
             />
-            <circle cx="52" cy="64" r="2.6" fill="#8B85F5" opacity="0.7" />
-            <circle cx="168" cy="34" r="2.6" fill="#F2B84B" opacity="0.85" />
-          </g>
+            {/* Solid metallic outer bezel */}
+            <circle cx="66" cy="66" r="52" fill="url(#compDialFace)" stroke="url(#compMetalGold)" strokeWidth="3.5" />
+            {/* Inner precision dial ring */}
+            <circle cx="66" cy="66" r="44" stroke="#F2B84B" strokeOpacity="0.24" strokeWidth="1" />
 
-          {/* Outer compass ring drawn with stroke-dashoffset */}
-          <circle
-            className="comp-ring"
-            cx="110"
-            cy="48"
-            r="32"
-            stroke="url(#compGold)"
-            strokeWidth="2"
-            fill="rgba(14, 19, 32, 0.55)"
-          />
-          <circle
-            cx="110"
-            cy="48"
-            r="26"
-            stroke="currentColor"
-            strokeOpacity="0.18"
-            strokeWidth="1"
-            strokeDasharray="2 3"
-          />
+            {/* North pointer wedge */}
+            <polygon points="66,15 70,22 62,22" fill="#F2B84B" />
 
-          {/* Cardinal ticks N E S O */}
-          <g fill="currentColor" opacity="0.65" fontSize="6.5" fontWeight="700" textAnchor="middle">
-            <text x="110" y="23.5" fill="#F2B84B">N</text>
-            <text x="137" y="50">E</text>
-            <text x="110" y="77.5">S</text>
-            <text x="83" y="50">O</text>
-          </g>
-
-          {/* Official 8-point Dorulet star oscillating magnetically to North */}
-          <g className="comp-needle-pivot">
-            <g transform="translate(88 26) scale(0.22)">
-              <path d={DORU_BACK_PATH} fill="#DE6B4F" />
-              <path d={DORU_FRONT_PATH} fill="url(#compGold)" />
+            {/* Cardinal letters N E S O */}
+            <g fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="9.5" fontWeight="800" textAnchor="middle">
+              <text x="66" y="33" fill="#F2B84B">N</text>
+              <text x="102" y="69.5" fill="#94A3B8">E</text>
+              <text x="66" y="106" fill="#94A3B8">S</text>
+              <text x="30" y="69.5" fill="#94A3B8">O</text>
             </g>
-          </g>
-        </svg>
+          </svg>
+
+          {/* Real <DoruletLogo /> acting as the magnetic compass rose */}
+          <div className="comp-logo-needle">
+            <DoruletLogo size={62} mode="static" className="comp-doru-star" />
+          </div>
+
+          <span className="hero-sheen-overlay comp-sheen" />
+        </div>
       </div>
     );
   }
 
-  // variant === 'sincronia' — Crossed swords clashing below + Dorulet Star crowning above with 6 spark rays (matching user's sketch!)
+  // variant === 'sincronia' — Solid Beveled Geometric Swords with <DoruletLogo /> Pommels + Clash Impact!
   return (
-    <div className="feature-hero-stage" aria-hidden="true">
-      <svg
-        className="feature-hero-svg hero-sincronia-svg"
-        viewBox="0 0 220 104"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <defs>
-          <linearGradient id="swordGold" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#F2B84B" />
-            <stop offset="100%" stopColor="#E87A5D" />
-          </linearGradient>
-          <linearGradient id="swordIndigo" x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#F8FAFC" />
-            <stop offset="55%" stopColor="#8B85F5" />
-            <stop offset="100%" stopColor="#F2B84B" />
-          </linearGradient>
-        </defs>
+    <div
+      key={replayKey}
+      className="frameless-hero-arena hero-arena-sincronia"
+      role="button"
+      tabIndex={0}
+      aria-label="Repetir animación de choque de espadas"
+      title="Toca para repetir el choque"
+      onClick={() => setReplayKey((k) => k + 1)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          setReplayKey((k) => k + 1);
+        }
+      }}
+    >
+      <div className="frameless-hero-halo" />
+      <span className="hero-impact-ring sync-impact-ring" />
 
-        {/* Top Crown: Official 8-point Dorulet Star igniting right at the sword clash */}
-        <g className="sync-crown-star">
-          <g transform="translate(91 4) scale(0.19)">
-            <path d={DORU_BACK_PATH} fill="#DE6B4F" />
-            <path d={DORU_FRONT_PATH} fill="url(#swordGold)" />
-          </g>
-        </g>
-
-        {/* 6 Radiating Golden Spark Rays (3 left, 3 right — directly matching sketch) */}
-        <g className="sync-spark-rays" stroke="#F2B84B" strokeWidth="1.9" strokeLinecap="round">
-          {/* Left 3 rays */}
-          <line x1="70" y1="15" x2="82" y2="18" />
-          <line x1="67" y1="24" x2="79" y2="24" />
-          <line x1="71" y1="33" x2="82" y2="29" />
-          {/* Right 3 rays */}
-          <line x1="150" y1="15" x2="138" y2="18" />
-          <line x1="153" y1="24" x2="141" y2="24" />
-          <line x1="149" y1="33" x2="138" y2="29" />
-        </g>
-
-        {/* Left Sword (Hilt top-left, blade pointing bottom-right) */}
-        <g className="sync-sword-left">
-          {/* Pommel & Grip */}
-          <path
-            d="M 65 40 C 60 35 67 28 73 33 L 82 42 L 74 49 Z"
-            stroke="url(#swordGold)"
-            strokeWidth="2"
-            strokeLinejoin="round"
-            fill="rgba(242, 184, 75, 0.16)"
+      {/* 8 short clash sparks radiating from the intersection at 440ms */}
+      <div className="sync-clash-sparks" aria-hidden="true">
+        {CLASH_SPARKS.map((sp, i) => (
+          <span
+            key={i}
+            className="sync-clash-spark"
+            style={
+              {
+                '--sdx': sp.dx,
+                '--sdy': sp.dy,
+                '--ssize': `${sp.size}px`,
+                '--scolor': sp.color,
+                '--sdelay': sp.delay,
+              } as React.CSSProperties
+            }
           />
-          {/* Crossguard */}
-          <line x1="66" y1="56" x2="89" y2="38" stroke="#F2B84B" strokeWidth="2.6" strokeLinecap="round" />
-          {/* Tapered Blade crossing center */}
-          <path
-            d="M 80 46 L 143 92 L 136 96 L 75 51 Z"
-            stroke="url(#swordGold)"
-            strokeWidth="1.9"
-            strokeLinejoin="round"
-            fill="rgba(242, 184, 75, 0.18)"
-          />
-        </g>
+        ))}
+      </div>
 
-        {/* Right Sword (Hilt top-right, blade pointing bottom-left) */}
-        <g className="sync-sword-right">
-          {/* Pommel & Grip */}
-          <path
-            d="M 155 40 C 160 35 153 28 147 33 L 138 42 L 146 49 Z"
-            stroke="url(#swordIndigo)"
-            strokeWidth="2"
-            strokeLinejoin="round"
-            fill="rgba(139, 133, 245, 0.18)"
-          />
-          {/* Crossguard */}
-          <line x1="154" y1="56" x2="131" y2="38" stroke="#E87A5D" strokeWidth="2.6" strokeLinecap="round" />
-          {/* Tapered Blade crossing center */}
-          <path
-            d="M 140 46 L 77 92 L 84 96 L 145 51 Z"
-            stroke="url(#swordIndigo)"
-            strokeWidth="1.9"
-            strokeLinejoin="round"
-            fill="rgba(139, 133, 245, 0.2)"
-          />
-        </g>
+      <div className="sync-swords-stage">
+        {/* LEFT SWORD: Beveled Gold Blade (#F2B84B -> #F6CE7C) + <DoruletLogo /> Pommel */}
+        <div className="sync-blade-actor sync-blade-left">
+          <svg className="sync-blade-svg" viewBox="0 0 132 132" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="goldBladeLit" x1="20%" y1="15%" x2="90%" y2="85%">
+                <stop offset="0%" stopColor="#FEF3C7" />
+                <stop offset="45%" stopColor="#F2B84B" />
+                <stop offset="100%" stopColor="#E87A5D" />
+              </linearGradient>
+              <linearGradient id="goldBladeShade" x1="20%" y1="15%" x2="90%" y2="85%">
+                <stop offset="0%" stopColor="#D99335" />
+                <stop offset="100%" stopColor="#B84B39" />
+              </linearGradient>
+            </defs>
+            {/* Pointed beveled blade (top-right pointing down-left OR top-left down-right) */}
+            {/* Upper lit bevel */}
+            <polygon points="108,22 95,28 38,85 45,91 108,22" fill="url(#goldBladeLit)" />
+            {/* Lower shaded bevel */}
+            <polygon points="108,22 103,35 46,92 38,85 108,22" fill="url(#goldBladeShade)" />
+            {/* Sculpted geometric crossguard */}
+            <path d="M 32 76 L 56 100 L 50 105 L 27 82 Z" fill="#F2B84B" />
+            <path d="M 32 76 L 44 88 L 39 93 L 27 82 Z" fill="#FEF3C7" opacity="0.65" />
+            {/* Grip */}
+            <polygon points="36,90 42,96 29,109 23,103" fill="#1E293B" stroke="#F2B84B" strokeWidth="1.2" />
+          </svg>
+          {/* Official <DoruletLogo /> integrated at the pommel tip */}
+          <span className="sword-pommel-star sword-pommel-left">
+            <DoruletLogo size={22} mode="static" />
+          </span>
+        </div>
 
-        {/* Center Clash Flash at intersection */}
-        <circle className="sync-clash-flash" cx="110" cy="70" r="6" fill="#F2B84B" />
-      </svg>
+        {/* RIGHT SWORD: Beveled Lavender-Silver Blade (#8B85F5 -> #E2E8F0) + <DoruletLogo /> Pommel */}
+        <div className="sync-blade-actor sync-blade-right">
+          <svg className="sync-blade-svg" viewBox="0 0 132 132" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="silverBladeLit" x1="80%" y1="15%" x2="10%" y2="85%">
+                <stop offset="0%" stopColor="#F8FAFC" />
+                <stop offset="48%" stopColor="#CBD5E1" />
+                <stop offset="100%" stopColor="#8B85F5" />
+              </linearGradient>
+              <linearGradient id="silverBladeShade" x1="80%" y1="15%" x2="10%" y2="85%">
+                <stop offset="0%" stopColor="#8B85F5" />
+                <stop offset="100%" stopColor="#5B54C6" />
+              </linearGradient>
+            </defs>
+            {/* Upper lit bevel */}
+            <polygon points="24,22 37,28 94,85 87,91 24,22" fill="url(#silverBladeLit)" />
+            {/* Lower shaded bevel */}
+            <polygon points="24,22 29,35 86,92 94,85 24,22" fill="url(#silverBladeShade)" />
+            {/* Sculpted geometric crossguard */}
+            <path d="M 100 76 L 76 100 L 82 105 L 105 82 Z" fill="#E2E8F0" />
+            <path d="M 100 76 L 88 88 L 93 93 L 105 82 Z" fill="#8B85F5" opacity="0.8" />
+            {/* Grip */}
+            <polygon points="96,90 90,96 103,109 109,103" fill="#1E293B" stroke="#8B85F5" strokeWidth="1.2" />
+          </svg>
+          {/* Official <DoruletLogo /> integrated at the pommel tip */}
+          <span className="sword-pommel-star sword-pommel-right">
+            <DoruletLogo size={22} mode="static" />
+          </span>
+        </div>
+
+        {/* Center Crown Star pulsing right above the crossed blades + Diagonal Sheen */}
+        <div className="sync-center-crown">
+          <DoruletLogo size={28} mode="static" className="hero-birth-logo" />
+        </div>
+        <span className="hero-sheen-overlay sync-sheen" />
+      </div>
     </div>
   );
 };
