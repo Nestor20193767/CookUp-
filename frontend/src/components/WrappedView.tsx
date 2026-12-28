@@ -23,7 +23,9 @@ import {
   Trophy,
 } from 'lucide-react';
 import { api } from '../api';
+import { requestGyroPermission, useGyroParallax } from '../hooks/useGyroParallax';
 import type { Experience, RecapData } from '../types';
+import type { ResolvedCoordEntry } from '../utils/constellation';
 import { getCoverPhoto, parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
@@ -139,6 +141,26 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   } | null>(null);
 
   const heroCardRef = useRef<HTMLElement | null>(null);
+  const [resolvedCoords, setResolvedCoords] = useState<Record<string, ResolvedCoordEntry>>({});
+
+  // Subtle gyroscope / mouse parallax on Annual Constellation Hero starfield & aurora orbs
+  useGyroParallax<HTMLElement>(mode === 'annual' && !exportingHero && !storyOpen, heroCardRef);
+
+  // Fetch cached backend resolved coordinates so Annual Story matches Map Constellation 100%
+  useEffect(() => {
+    let active = true;
+    api
+      .insights('all')
+      .then((res) => {
+        if (active && res.resolved_coords) {
+          setResolvedCoords(res.resolved_coords);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [allExperiences.length]);
 
   useEffect(() => {
     setMode(initialMode);
@@ -621,6 +643,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                     type="button"
                     className="story-launch-btn"
                     onClick={() => {
+                      if (mode === 'annual') requestGyroPermission();
                       soundEngine.unlock();
                       soundEngine.playTap();
                       setStoryOpen(true);
@@ -1398,6 +1421,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
           yearExperiences={allExperiences.filter((e) =>
             recap.selected_period ? (e.fecha || '').startsWith(recap.selected_period) : true
           )}
+          resolvedCoords={resolvedCoords}
           photos={photos}
           spentSummary={spentSummary}
           onClose={() => setStoryOpen(false)}

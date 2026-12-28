@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { ConstellationGraph } from '../utils/constellation';
 import { formatKm } from '../utils/constellation';
+import { useGyroParallax } from '../hooks/useGyroParallax';
 import { getCoverPhoto } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { DoruletLogo } from './DoruletLogo';
@@ -43,6 +44,7 @@ export const ConstellationFlythroughModal: React.FC<ConstellationFlythroughModal
   const [dismissY, setDismissY] = useState(0);
   const [dismissingOut, setDismissingOut] = useState(false);
   const dragRef = useRef<{ y: number; time: number } | null>(null);
+  const flyGyroRef = useGyroParallax<HTMLDivElement>(isOpen && !dismissingOut);
 
   const reducedMotion = useMemo(
     () =>
@@ -192,6 +194,7 @@ export const ConstellationFlythroughModal: React.FC<ConstellationFlythroughModal
       aria-label="Recorrido 3D de constelación"
     >
       <div
+        ref={flyGyroRef}
         className={`flythrough-shell ${dismissingOut ? 'gesture-dismiss-out' : ''}`}
         style={
           dismissingOut
@@ -347,28 +350,30 @@ export const ConstellationFlythroughModal: React.FC<ConstellationFlythroughModal
                 </radialGradient>
               </defs>
 
-              {/* Subtle Astronomical Coordinate Ring */}
-              <circle
-                cx={cx}
-                cy={cy}
-                r={Math.min(graph.width, graph.height) * 0.44}
-                fill="none"
-                stroke="rgba(248, 250, 252, 0.1)"
-                strokeWidth="1"
-                strokeDasharray="3 5"
-              />
-              <text x={cx} y={16} textAnchor="middle" fill="rgba(248,250,252,0.34)" fontSize="9" fontWeight="700">
-                N
-              </text>
-              <text x={cx} y={graph.height - 8} textAnchor="middle" fill="rgba(248,250,252,0.34)" fontSize="9" fontWeight="700">
-                S
-              </text>
-              <text x={14} y={cy + 3} textAnchor="middle" fill="rgba(248,250,252,0.34)" fontSize="9" fontWeight="700">
-                O
-              </text>
-              <text x={graph.width - 14} y={cy + 3} textAnchor="middle" fill="rgba(248,250,252,0.34)" fontSize="9" fontWeight="700">
-                E
-              </text>
+              {/* Subtle Astronomical Coordinate Ring (4px gyro parallax) */}
+              <g className="gyro-ring-layer">
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={Math.min(graph.width, graph.height) * 0.44}
+                  fill="none"
+                  stroke="rgba(248, 250, 252, 0.1)"
+                  strokeWidth="1"
+                  strokeDasharray="3 5"
+                />
+                <text x={cx} y={16} textAnchor="middle" fill="rgba(248,250,252,0.34)" fontSize="9" fontWeight="700">
+                  N
+                </text>
+                <text x={cx} y={graph.height - 8} textAnchor="middle" fill="rgba(248,250,252,0.34)" fontSize="9" fontWeight="700">
+                  S
+                </text>
+                <text x={14} y={cy + 3} textAnchor="middle" fill="rgba(248,250,252,0.34)" fontSize="9" fontWeight="700">
+                  O
+                </text>
+                <text x={graph.width - 14} y={cy + 3} textAnchor="middle" fill="rgba(248,250,252,0.34)" fontSize="9" fontWeight="700">
+                  E
+                </text>
+              </g>
 
               {/* Edges drawn progressively with stroke-dashoffset */}
               {graph.edges.map((ed, idx) => {

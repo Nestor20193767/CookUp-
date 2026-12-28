@@ -11,6 +11,108 @@ import type { Experience } from '../types';
 
 export type ConstellationMode = 'astronomical' | 'chronological';
 
+export interface ResolvedCoordEntry {
+  lat: number;
+  lon: number;
+  approximate: boolean;
+}
+
+// Mirrors backend/insights.py district/zone fallback table so Map, 3D Flythrough & Annual Story
+// always resolve the exact same memories & coordinates even before async /api/insights returns.
+const FALLBACK_ZONE_COORDS: Array<[string, number, number]> = [
+  ['miraflores', -12.1215, -77.0298],
+  ['san isidro', -12.0968, -77.0353],
+  ['barranco', -12.1489, -77.0206],
+  ['santiago de surco', -12.1384, -76.9934],
+  ['surco', -12.1384, -76.9934],
+  ['san borja', -12.0931, -77.0019],
+  ['centro histórico', -12.0464, -77.0428],
+  ['centro de lima', -12.0464, -77.0428],
+  ['magdalena', -12.0906, -77.07],
+  ['la punta', -12.0722, -77.1644],
+  ['callao', -12.0566, -77.1181],
+  ['lomas de lúcumo', -12.2383, -76.8547],
+  ['lomas de lucumo', -12.2383, -76.8547],
+  ['lomas de lachay', -11.3586, -77.3686],
+  ['marcahuasi', -11.7775, -76.575],
+  ['autisha', -11.7458, -76.6056],
+  ['huaraz', -9.5261, -77.5288],
+  ['humantay', -13.3469, -72.57],
+  ['cusco', -13.5319, -71.9675],
+  ['arequipa', -16.409, -71.5375],
+  ['máncora', -4.1039, -81.0478],
+  ['mancora', -4.1039, -81.0478],
+  ['huacachina', -14.0875, -75.7626],
+  ['ica', -14.0875, -75.7626],
+  ['jesus maria', -12.0726, -77.0496],
+  ['jesús maría', -12.0726, -77.0496],
+  ['lince', -12.0837, -77.0347],
+  ['pueblo libre', -12.0778, -77.063],
+  ['san miguel', -12.0776, -77.093],
+  ['chorrillos', -12.1774, -77.0156],
+  ['la molina', -12.0793, -76.9426],
+  ['surquillo', -12.1128, -77.0119],
+  ['primavera', -12.1112, -77.0008],
+  ['jockey', -12.0859, -76.9762],
+  ['larcomar', -12.1319, -77.0306],
+  ['paracas', -13.835, -76.2508],
+  ['lima', -12.106, -77.0305],
+];
+
+function deterministicFallbackOffset(expId: string, radius = 0.0022): [number, number] {
+  let h1 = 2166136261;
+  for (let i = 0; i < expId.length; i += 1) {
+    h1 ^= expId.charCodeAt(i);
+    h1 = Math.imul(h1, 16777619);
+  }
+  const b0 = (h1 >>> 0) & 0xff;
+  const b1 = (h1 >>> 8) & 0xff;
+  const angle = (b0 / 255) * Math.PI * 2;
+  const dist = (0.35 + (b1 / 255) * 0.65) * radius;
+  return [Math.sin(angle) * dist, Math.cos(angle) * dist];
+}
+
+/**
+ * Unified coordinate resolver shared by Map Constellation, 3D Flythrough & Annual Wrapped Story.
+ * Priority: 1) exact saved lat/lon, 2) backend resolvedCoords map, 3) client district/zone fallback.
+ */
+export function resolveGeoExperiences(
+  experiences: Experience[],
+  resolvedCoords: Record<string, ResolvedCoordEntry> = {}
+): Array<{ exp: Experience; coord: ResolvedCoordEntry; isDoru: boolean }> {
+  const out: Array<{ exp: Experience; coord: ResolvedCoordEntry; isDoru: boolean }> = [];
+
+  for (const exp of experiences) {
+    let coord: ResolvedCoordEntry | null = null;
+    if (exp.lat != null && exp.lon != null && Number.isFinite(exp.lat) && Number.isFinite(exp.lon)) {
+      coord = { lat: exp.lat, lon: exp.lon, approximate: false };
+    } else if (resolvedCoords[exp.id]) {
+      coord = resolvedCoords[exp.id];
+    } else {
+      const hay = (exp.direccion || '').trim().toLowerCase();
+      if (hay && !hay.includes('online') && !hay.includes('digital')) {
+        for (const [needle, zLat, zLon] of FALLBACK_ZONE_COORDS) {
+          if (hay.includes(needle)) {
+            const [dLat, dLon] = deterministicFallbackOffset(exp.id);
+            coord = {
+              lat: Number((zLat + dLat).toFixed(6)),
+              lon: Number((zLon + dLon).toFixed(6)),
+              approximate: true,
+            };
+            break;
+          }
+        }
+      }
+    }
+
+    if (coord) {
+      out.push({ exp, coord, isDoru: exp.puntaje >= 9.0 });
+    }
+  }
+
+  return out;
+}
+
 export interface GeoExperienceInput {
   exp: Experience;
   lat: number;

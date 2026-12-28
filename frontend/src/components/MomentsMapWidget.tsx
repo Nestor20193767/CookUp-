@@ -15,11 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import type { Experience } from '../types';
+import { requestGyroPermission, useGyroParallax } from '../hooks/useGyroParallax';
 import {
   buildConstellation,
   formatKm,
+  resolveGeoExperiences,
   suggestConstellationTitle,
   type ConstellationMode,
+  type ResolvedCoordEntry,
 } from '../utils/constellation';
 import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
@@ -27,15 +30,9 @@ import { ConstellationFlythroughModal } from './ConstellationFlythroughModal';
 import { ConstellationPosterModal } from './ConstellationPosterModal';
 import { DoruletLogo } from './DoruletLogo';
 
-interface ResolvedCoord {
-  lat: number;
-  lon: number;
-  approximate: boolean;
-}
-
 interface MomentsMapWidgetProps {
   experiences: Experience[];
-  resolvedCoords: Record<string, ResolvedCoord>;
+  resolvedCoords: Record<string, ResolvedCoordEntry>;
   rangeLabel?: string;
   onOpenCard: (exp: Experience) => void;
 }
@@ -81,7 +78,7 @@ function buildRecuerdoPinHtml(isSelected: boolean): string {
   return `<div class="doru-map-pin-recuerdo ${isSelected ? 'is-selected' : ''}"><span class="doru-pin-dot"></span></div>`;
 }
 
-function buildGoogleMapsUrl(exp: Experience, coord?: ResolvedCoord): string {
+function buildGoogleMapsUrl(exp: Experience, coord?: ResolvedCoordEntry): string {
   if (exp.direccion && exp.direccion.trim()) {
     const query = `${exp.nombre} ${exp.direccion}`.trim();
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
@@ -111,23 +108,13 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const constLayerRef = useGyroParallax<HTMLDivElement>(viewMode === 'constellation');
 
-  // Resolve all geolocated experiences (exact lat/lon OR backend district-resolved coordinates)
-  const allGeoItems = useMemo(() => {
-    const out: Array<{ exp: Experience; coord: ResolvedCoord; isDoru: boolean }> = [];
-    for (const exp of experiences) {
-      let coord: ResolvedCoord | null = null;
-      if (exp.lat != null && exp.lon != null && Number.isFinite(exp.lat) && Number.isFinite(exp.lon)) {
-        coord = { lat: exp.lat, lon: exp.lon, approximate: false };
-      } else if (resolvedCoords[exp.id]) {
-        coord = resolvedCoords[exp.id];
-      }
-      if (coord) {
-        out.push({ exp, coord, isDoru: exp.puntaje >= 9.0 });
-      }
-    }
-    return out;
-  }, [experiences, resolvedCoords]);
+  // Unified coordinate resolution (identical to Annual Story & 3D Flythrough)
+  const allGeoItems = useMemo(
+    () => resolveGeoExperiences(experiences, resolvedCoords),
+    [experiences, resolvedCoords]
+  );
 
   const mappedItems = useMemo(
     () => (filterMode === 'dorus' ? allGeoItems.filter((i) => i.isDoru) : allGeoItems),
@@ -294,6 +281,7 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
     setSelectedId(null);
     setViewMode(next);
     if (next === 'constellation') {
+      requestGyroPermission();
       setDrawAnimKey((k) => k + 1);
     }
   };
@@ -395,8 +383,9 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
           )}
         </div>
 
-        {/* LAYER B: Deep-Sky Constellation Interactive Canvas (#070B14) */}
+        {/* LAYER B: Deep-Sky Constellation Interactive Canvas (#070B14) + Gyro Parallax */}
         <div
+          ref={constLayerRef}
           className={`doru-constellation-layer ${
             viewMode === 'constellation' ? 'is-visible' : ''
           }`}
@@ -495,16 +484,18 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
                 </radialGradient>
               </defs>
 
-              {/* Subtle Astronomical Coordinate Circle */}
-              <circle
-                cx={constellationGraph.width / 2}
-                cy={constellationGraph.height / 2}
-                r={Math.min(constellationGraph.width, constellationGraph.height) * 0.42}
-                fill="none"
-                stroke="rgba(248, 250, 252, 0.08)"
-                strokeWidth="1"
-                strokeDasharray="3 5"
-              />
+              {/* Subtle Astronomical Coordinate Circle (4px depth parallax) */}
+              <g className="gyro-ring-layer">
+                <circle
+                  cx={constellationGraph.width / 2}
+                  cy={constellationGraph.height / 2}
+                  r={Math.min(constellationGraph.width, constellationGraph.height) * 0.42}
+                  fill="none"
+                  stroke="rgba(248, 250, 252, 0.08)"
+                  strokeWidth="1"
+                  strokeDasharray="3 5"
+                />
+              </g>
 
               {/* Animated Constellation Lines */}
               {constellationGraph.edges.map((ed, idx) => (
@@ -605,6 +596,7 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
                 type="button"
                 className="const-action-play"
                 onClick={() => {
+                  requestGyroPermission();
                   soundEngine.unlock();
                   soundEngine.playTap();
                   setFlythroughOpen(true);

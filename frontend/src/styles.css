@@ -10986,3 +10986,61 @@ a,
   color: var(--text-primary);
   font-size: 0.88rem;
 }
+
+/* ============================================================================
+   GYROSCOPE & DESKTOP SUBTLE PARALLAX FOR DEEP-SPACE BACKGROUNDS ONLY
+   (Texts, cards & buttons remain 100% stationary; reset to 0 on PNG export)
+   ============================================================================ */
+.constellation-sky-dots,
+.flythrough-sky-stars,
+.wrapped-annual-constellation .annual-hero-starfield,
+.story-shell-annual .annual-sky-stars {
+  transform: translate3d(
+    calc(var(--gyro-x, 0) * 12px),
+    calc(var(--gyro-y, 0) * 12px),
+    0
+  );
+  will-change: transform;
+}
+
+.wrapped-annual-constellation .wrapped-orb,
+.story-shell-annual .story-aurora {
+  translate: calc(var(--gyro-x, 0) * 13px) calc(var(--gyro-y, 0) * 13px);
+  will-change: translate;
+}
+
+.gyro-ring-layer {
+  transform: translate3d(
+    calc(var(--gyro-x, 0) * 4px),
+    calc(var(--gyro-y, 0) * 4px),
+    0
+  );
+  will-change: transform;
+}
+
+/* Reset all parallax offsets cleanly when exporting PNG posters / slides */
+.exporting-slide .annual-sky-stars,
+.exporting-slide .gyro-ring-layer,
+.exporting-hero .annual-hero-starfield {
+  transform: none !important;
+}
+
+.exporting-slide .story-aurora,
+.exporting-hero .wrapped-orb {
+  translate: 0px 0px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .constellation-sky-dots,
+  .flythrough-sky-stars,
+  .wrapped-annual-constellation .annual-hero-starfield,
+  .story-shell-annual .annual-sky-stars,
+  .gyro-ring-layer {
+    transform: none !important;
+  }
+
+  .wrapped-annual-constellation .wrapped-orb,
+  .story-shell-annual .story-aurora {
+    translate: 0px 0px !important;
+  }
+}

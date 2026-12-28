@@ -18,10 +18,13 @@ import {
   X,
 } from 'lucide-react';
 import type { Experience, RecapData } from '../types';
+import { useGyroParallax } from '../hooks/useGyroParallax';
 import {
   buildConstellation,
   buildSpiralConstellation,
+  resolveGeoExperiences,
   type ConstellationMode,
+  type ResolvedCoordEntry,
 } from '../utils/constellation';
 import { getCoverPhoto } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
@@ -62,6 +65,7 @@ interface WrappedStoryModalProps {
   periodTitle: string;
   recap: RecapData;
   yearExperiences?: Experience[];
+  resolvedCoords?: Record<string, ResolvedCoordEntry>;
   photos: PhotoCardItem[];
   spentSummary: string[];
   onClose: () => void;
@@ -128,6 +132,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   periodTitle,
   recap,
   yearExperiences = [],
+  resolvedCoords = {},
   photos,
   spentSummary,
   onClose,
@@ -161,6 +166,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   const shellRef = useRef<HTMLDivElement | null>(null);
 
   const isAnnual = mode === 'annual';
+  useGyroParallax<HTMLDivElement>(isOpen && isAnnual && !exporting && !dismissingOut, shellRef);
   const doruOfPeriod = recap.doru_of_period ?? recap.top_items?.[0] ?? null;
   const isTopADoru = Boolean(doruOfPeriod && doruOfPeriod.puntaje >= 9.0);
   const topCategories = recap.top_categories ?? [];
@@ -168,25 +174,32 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   const unlockedBadges = recap.badges ?? [];
   const lockedBadges = recap.locked_badges ?? [];
 
-  // Real Annual Constellation Graph from all geolocated memories of the year
-  // (falls back to artistic Golden Spiral if < 2 memories have lat/lon)
+  // Real Annual Constellation Graph — uses the EXACT SAME unified resolveGeoExperiences + buildConstellation
+  // pipeline as the Map tab ("Este año") and 3D Flythrough so star count & km match 100%!
   const annualConstellationGraph = useMemo(() => {
-    const pool = yearExperiences.length > 0 ? yearExperiences : [...(recap.doru_items ?? []), ...(recap.top_items ?? [])];
+    const pool =
+      yearExperiences.length > 0
+        ? yearExperiences
+        : [...(recap.doru_items ?? []), ...(recap.top_items ?? [])];
     const uniqueById = new Map<string, Experience>();
     pool.forEach((e) => uniqueById.set(e.id, e));
     const allYear = Array.from(uniqueById.values());
 
-    const geoItems = allYear
-      .filter((e) => e.lat != null && e.lon != null && Number.isFinite(e.lat) && Number.isFinite(e.lon))
-      .map((e) => ({ exp: e, lat: e.lat!, lon: e.lon! }));
+    const resolved = resolveGeoExperiences(allYear, resolvedCoords);
 
-    if (geoItems.length >= 2) {
-      return buildConstellation(geoItems, annualConstMode, 300, 210, 0.14);
+    if (resolved.length >= 2) {
+      return buildConstellation(
+        resolved.map((r) => ({ exp: r.exp, lat: r.coord.lat, lon: r.coord.lon })),
+        annualConstMode,
+        300,
+        210,
+        0.14
+      );
     }
 
     const fallbackList = (recap.doru_items?.length ? recap.doru_items : recap.top_items) ?? allYear;
     return buildSpiralConstellation(fallbackList, 300, 210);
-  }, [yearExperiences, recap, annualConstMode]);
+  }, [yearExperiences, resolvedCoords, recap, annualConstMode]);
 
   const constellationItems = useMemo(
     () => annualConstellationGraph.nodes.map((n) => n.exp),
@@ -1263,28 +1276,30 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                       </radialGradient>
                     </defs>
 
-                    {/* Astronomical Coordinate Ring N · E · S · O */}
-                    <circle
-                      cx="150"
-                      cy="105"
-                      r="88"
-                      fill="none"
-                      stroke="rgba(248, 250, 252, 0.12)"
-                      strokeWidth="1"
-                      strokeDasharray="3 5"
-                    />
-                    <text x="150" y="13" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
-                      N
-                    </text>
-                    <text x="150" y="205" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
-                      S
-                    </text>
-                    <text x="52" y="108" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
-                      O
-                    </text>
-                    <text x="248" y="108" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
-                      E
-                    </text>
+                    {/* Astronomical Coordinate Ring N · E · S · O (4px depth parallax) */}
+                    <g className="gyro-ring-layer">
+                      <circle
+                        cx="150"
+                        cy="105"
+                        r="88"
+                        fill="none"
+                        stroke="rgba(248, 250, 252, 0.12)"
+                        strokeWidth="1"
+                        strokeDasharray="3 5"
+                      />
+                      <text x="150" y="13" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
+                        N
+                      </text>
+                      <text x="150" y="205" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
+                        S
+                      </text>
+                      <text x="52" y="108" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
+                        O
+                      </text>
+                      <text x="248" y="108" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
+                        E
+                      </text>
+                    </g>
 
                     {/* Live Animated Constellation Edges (stroke-dashoffset 600ms -> 3600ms) */}
                     {annualConstellationGraph.edges.map((ed, idx) => {
