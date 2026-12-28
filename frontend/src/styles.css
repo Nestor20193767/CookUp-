@@ -14748,3 +14748,16 @@ a,
     stroke-dashoffset: 0 !important;
   }
 }
+
+
+.lb-scrubber-dismiss-out {
+  pointer-events: none;
+  animation: lbScrubberDismissOut 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes lbScrubberDismissOut {
+  to {
+    transform: translate3d(0, 90px, 0) scale(0.92);
+    opacity: 0;
+  }
+}

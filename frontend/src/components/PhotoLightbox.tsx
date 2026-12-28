@@ -1033,10 +1033,29 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
         </div>
       </div>
 
-      {/* Floating Bottom Card Navigator / Scrubber (Anchored OUTSIDE the card for Ranking deck browsing) */}
+      {/* Floating Bottom Card Navigator / Scrubber (Anchored OUTSIDE the card; glides & fades with swipe-down!) */}
       {hasBottomNavigator && navigationList && (
         <div
-          className={`lb-bottom-scrubber ${scrubbing ? 'is-scrubbing' : ''}`}
+          className={`lb-bottom-scrubber ${scrubbing ? 'is-scrubbing' : ''} ${
+            dismissingOut ? 'lb-scrubber-dismiss-out' : ''
+          }`}
+          style={
+            dismissingOut
+              ? undefined
+              : dismissY > 0
+              ? {
+                  transition: 'none',
+                  transform: `translate3d(0, ${Math.round(dismissY * 0.72)}px, 0) scale(${Math.max(
+                    0.92,
+                    1 - dismissY / 1100
+                  ).toFixed(3)})`,
+                  opacity: Math.max(0, 1 - dismissY / 135),
+                }
+              : {
+                  transition:
+                    'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease',
+                }
+          }
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
           aria-label="Navegar entre cartas"
