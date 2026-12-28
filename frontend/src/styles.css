@@ -5878,9 +5878,9 @@ body {
 /* Live Aurora Background Orbs (GPU transform only) */
 .story-aurora {
   position: absolute;
-  inset: 0;
+  inset: -28px;
   pointer-events: none;
-  overflow: hidden;
+  overflow: visible;
   z-index: 0;
 }
 
@@ -6955,7 +6955,7 @@ body {
 
 .annual-hero-starfield {
   position: absolute;
-  inset: 0;
+  inset: -24px;
   pointer-events: none;
   z-index: 0;
 }
@@ -7177,7 +7177,7 @@ body {
 
 .annual-sky-stars {
   position: absolute;
-  inset: 0;
+  inset: -24px;
   pointer-events: none;
   z-index: 0;
 }
@@ -10104,9 +10104,9 @@ a,
 
 .constellation-sky-dots {
   position: absolute;
-  inset: 0;
+  inset: -24px;
   pointer-events: none;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .constellation-controls-left {
@@ -10323,7 +10323,7 @@ a,
 
 .flythrough-sky-stars {
   position: absolute;
-  inset: 0;
+  inset: -24px;
   pointer-events: none;
 }
 
