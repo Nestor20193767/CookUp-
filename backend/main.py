@@ -102,6 +102,34 @@ _CACHE_TTL_SECONDS = 120.0
 _CACHE_LOCK = threading.Lock()
 _SPACE_CACHE: dict[tuple[str, str], tuple[float, Any]] = {}
 
+# Sliding-window rate limiter for auth & invite code endpoints (zero external deps)
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS: dict[tuple[str, str], list[float]] = {}
+
+
+def _client_ip(request: Request) -> str:
+    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if fwd:
+        return fwd[:64]
+    return (request.client.host if request.client else "unknown")[:64]
+
+
+def _check_rate_limit(bucket: str, key: str, limit: int, window_seconds: float) -> None:
+    now = time.monotonic()
+    cutoff = now - window_seconds
+    with _RATE_LOCK:
+        hits = [t for t in _RATE_BUCKETS.get((bucket, key), []) if t > cutoff]
+        if len(hits) >= limit:
+            _RATE_BUCKETS[(bucket, key)] = hits
+            raise HTTPException(
+                status_code=429,
+                detail="Demasiados intentos seguidos. Espera unos minutos e intenta nuevamente.",
+            )
+        hits.append(now)
+        _RATE_BUCKETS[(bucket, key)] = hits
+        if len(_RATE_BUCKETS) > 2000:
+            _RATE_BUCKETS.clear()
+
 
 def _cache_get(space_id: str, key: str) -> Optional[Any]:
     now = time.monotonic()
@@ -510,7 +538,12 @@ def auth_verify(_payload: AuthVerifyRequest):
 
 
 @app.post("/api/auth/register", status_code=201)
-def auth_register(payload: AuthRegisterRequest, db: Session = Depends(get_db)):
+def auth_register(
+    payload: AuthRegisterRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    _check_rate_limit("register", _client_ip(request), limit=12, window_seconds=900)
     if not payload.accepted_terms:
         raise HTTPException(
             status_code=400,
@@ -558,7 +591,17 @@ def auth_register(payload: AuthRegisterRequest, db: Session = Depends(get_db)):
 
 
 @app.post("/api/auth/login")
-def auth_login(payload: AuthLoginRequest, db: Session = Depends(get_db)):
+def auth_login(
+    payload: AuthLoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    _check_rate_limit(
+        "login",
+        f"{_client_ip(request)}:{payload.email.lower()}",
+        limit=15,
+        window_seconds=300,
+    )
     user = db.query(User).filter(func.lower(User.email) == payload.email.lower()).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Correo o contraseña incorrectos.")
@@ -759,11 +802,13 @@ def delete_user_account(
         elif was_admin and not any(r.role == "admin" for r in remaining):
             remaining[0].role = "admin"
 
-    # Delete personal space data & push devices
+    # Delete personal space data, user's own notifications & push devices
     db.query(Experience).filter(Experience.space_id == personal).delete(synchronize_session=False)
     db.query(Category).filter(Category.space_id == personal).delete(synchronize_session=False)
     db.query(SpaceSetting).filter(SpaceSetting.space_id == personal).delete(synchronize_session=False)
-    db.query(NotificationEvent).filter(NotificationEvent.space_id == personal).delete(synchronize_session=False)
+    db.query(NotificationEvent).filter(
+        (NotificationEvent.user_id == user.id) | (NotificationEvent.space_id == personal)
+    ).delete(synchronize_session=False)
     db.query(PushSubscription).filter(
         (PushSubscription.user_id == user.id) | (PushSubscription.space_id == personal)
     ).delete(synchronize_session=False)
@@ -826,6 +871,7 @@ def preview_orbit_by_code(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    _check_rate_limit("orbit_code", user.id, limit=25, window_seconds=300)
     norm = normalize_invite_code(code)
     if len(norm) < 4:
         raise HTTPException(status_code=404, detail="Código de Órbita inválido o expirado.")
@@ -851,6 +897,7 @@ def join_orbit(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    _check_rate_limit("orbit_code", user.id, limit=25, window_seconds=300)
     norm = normalize_invite_code(payload.code)
     orbit = db.query(Orbit).filter(Orbit.invite_code == norm).first()
     if not orbit:
@@ -1325,6 +1372,7 @@ def update_category(
 @app.delete("/api/categories/{category_id}")
 def delete_category(
     category_id: int,
+    user: User = Depends(get_current_user),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
@@ -1339,6 +1387,24 @@ def delete_category(
     )
     if not cat:
         raise HTTPException(status_code=404, detail="Categoría no encontrada.")
+
+    if space_id.startswith("orbit_"):
+        other_authored = (
+            db.query(func.count(Experience.id))
+            .filter(
+                Experience.category_id == cat.id,
+                Experience.space_id == space_id,
+                Experience.author_user_id.isnot(None),
+                Experience.author_user_id != user.id,
+            )
+            .scalar()
+            or 0
+        )
+        if other_authored > 0:
+            raise HTTPException(
+                status_code=409,
+                detail="Esta categoría contiene recuerdos de otros integrantes de la Órbita. No puede eliminarse.",
+            )
 
     db.delete(cat)
     db.commit()
@@ -1827,15 +1893,29 @@ def run_daily_cron_notifications(
     space_ids = [
         r[0]
         for r in db.query(SpaceSetting.space_id).distinct().all()
-        if r[0] and not r[0].startswith("__")
-    ] or ["default"]
+        if r[0] and not r[0].startswith("__") and r[0] != "default"
+    ]
     results = [run_daily_push_triggers(db, sid, api_base_url) for sid in space_ids]
     return {"ok": True, "spaces": results}
 
 
 # ==============================================================================
-# IN-APP NOTIFICATION CENTER (BELL ICON IN HEADER)
+# IN-APP NOTIFICATION CENTER (BELL ICON IN HEADER — PER-USER ISOLATED INBOX)
 # ==============================================================================
+
+
+def _user_notifications_filter(user: User, allowed_spaces: list[str]):
+    """
+    Matches notifications belonging exclusively to this user's inbox
+    (user_id == user.id) plus legacy personal rows (user_id IS NULL in Mi Álbum),
+    so reading or deleting notifications never affects other Orbit members.
+    """
+    personal = _personal_space_id(user.id)
+    return (
+        (NotificationEvent.user_id == user.id) & NotificationEvent.space_id.in_(allowed_spaces)
+    ) | (
+        NotificationEvent.user_id.is_(None) & (NotificationEvent.space_id == personal)
+    )
 
 
 @app.get("/api/notifications")
@@ -1846,7 +1926,7 @@ def list_notifications(
     allowed = _get_user_allowed_spaces(db, user)
     rows = (
         db.query(NotificationEvent)
-        .filter(NotificationEvent.space_id.in_(allowed))
+        .filter(_user_notifications_filter(user, allowed))
         .order_by(NotificationEvent.id.desc())
         .limit(35)
         .all()
@@ -1878,7 +1958,7 @@ def mark_all_notifications_read(
 ):
     allowed = _get_user_allowed_spaces(db, user)
     db.query(NotificationEvent).filter(
-        NotificationEvent.space_id.in_(allowed),
+        _user_notifications_filter(user, allowed),
         NotificationEvent.is_read == 0,
     ).update({NotificationEvent.is_read: 1}, synchronize_session=False)
     db.commit()
@@ -1894,7 +1974,7 @@ def mark_notification_read(
     allowed = _get_user_allowed_spaces(db, user)
     row = (
         db.query(NotificationEvent)
-        .filter(NotificationEvent.id == notif_id, NotificationEvent.space_id.in_(allowed))
+        .filter(NotificationEvent.id == notif_id, _user_notifications_filter(user, allowed))
         .first()
     )
     if row and not row.is_read:
@@ -1902,7 +1982,7 @@ def mark_notification_read(
         db.commit()
     unread = (
         db.query(func.count(NotificationEvent.id))
-        .filter(NotificationEvent.space_id.in_(allowed), NotificationEvent.is_read == 0)
+        .filter(_user_notifications_filter(user, allowed), NotificationEvent.is_read == 0)
         .scalar()
         or 0
     )
@@ -1918,7 +1998,7 @@ def delete_notification(
     allowed = _get_user_allowed_spaces(db, user)
     row = (
         db.query(NotificationEvent)
-        .filter(NotificationEvent.id == notif_id, NotificationEvent.space_id.in_(allowed))
+        .filter(NotificationEvent.id == notif_id, _user_notifications_filter(user, allowed))
         .first()
     )
     if row:
@@ -1926,7 +2006,7 @@ def delete_notification(
         db.commit()
     unread = (
         db.query(func.count(NotificationEvent.id))
-        .filter(NotificationEvent.space_id.in_(allowed), NotificationEvent.is_read == 0)
+        .filter(_user_notifications_filter(user, allowed), NotificationEvent.is_read == 0)
         .scalar()
         or 0
     )
@@ -1939,7 +2019,7 @@ def clear_all_notifications(
     db: Session = Depends(get_db),
 ):
     allowed = _get_user_allowed_spaces(db, user)
-    db.query(NotificationEvent).filter(NotificationEvent.space_id.in_(allowed)).delete(
+    db.query(NotificationEvent).filter(_user_notifications_filter(user, allowed)).delete(
         synchronize_session=False
     )
     db.commit()
@@ -1963,11 +2043,27 @@ def update_experience(
         raise HTTPException(status_code=404, detail="Experiencia no encontrada.")
 
     # Rule 4: Inside an Órbita, only the author may edit their memory
+    # (or the Orbit admin if the original author is no longer in the Orbit)
     if space_id.startswith("orbit_") and exp.author_user_id and exp.author_user_id != user.id:
-        raise HTTPException(
-            status_code=403,
-            detail="Solo el autor puede editar este recuerdo dentro de la Órbita.",
+        author_still_member = (
+            db.query(OrbitMember.id)
+            .filter(OrbitMember.orbit_id == space_id, OrbitMember.user_id == exp.author_user_id)
+            .first()
         )
+        caller_is_admin = (
+            db.query(OrbitMember.id)
+            .filter(
+                OrbitMember.orbit_id == space_id,
+                OrbitMember.user_id == user.id,
+                OrbitMember.role == "admin",
+            )
+            .first()
+        )
+        if author_still_member or not caller_is_admin:
+            raise HTTPException(
+                status_code=403,
+                detail="Solo el autor puede editar este recuerdo dentro de la Órbita.",
+            )
 
     update_data = payload.model_dump(exclude_unset=True)
     if "category_id" in update_data and update_data["category_id"] is not None:
@@ -2013,11 +2109,27 @@ def delete_experience(
         raise HTTPException(status_code=404, detail="Experiencia no encontrada.")
 
     # Rule 4: Inside an Órbita, only the author may delete their memory
+    # (or the Orbit admin if the original author is no longer in the Orbit)
     if space_id.startswith("orbit_") and exp.author_user_id and exp.author_user_id != user.id:
-        raise HTTPException(
-            status_code=403,
-            detail="Solo el autor puede eliminar este recuerdo dentro de la Órbita.",
+        author_still_member = (
+            db.query(OrbitMember.id)
+            .filter(OrbitMember.orbit_id == space_id, OrbitMember.user_id == exp.author_user_id)
+            .first()
         )
+        caller_is_admin = (
+            db.query(OrbitMember.id)
+            .filter(
+                OrbitMember.orbit_id == space_id,
+                OrbitMember.user_id == user.id,
+                OrbitMember.role == "admin",
+            )
+            .first()
+        )
+        if author_still_member or not caller_is_admin:
+            raise HTTPException(
+                status_code=403,
+                detail="Solo el autor puede eliminar este recuerdo dentro de la Órbita.",
+            )
 
     db.delete(exp)
     db.commit()
@@ -2722,14 +2834,33 @@ def export_excel(
 @app.post("/api/import/excel")
 async def import_excel(
     file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
+    if space_id.startswith("orbit_"):
+        membership = (
+            db.query(OrbitMember)
+            .filter(OrbitMember.orbit_id == space_id, OrbitMember.user_id == user.id)
+            .first()
+        )
+        if not membership or membership.role != "admin":
+            raise HTTPException(
+                status_code=403,
+                detail="Solo el administrador puede importar un respaldo Excel en esta Órbita.",
+            )
     if not file.filename or not file.filename.lower().endswith((".xlsx", ".xls")):
         raise HTTPException(status_code=400, detail="Por favor sube un archivo Excel (.xlsx).")
     content = await file.read()
     try:
-        cat_count, exp_count = import_excel_into_db(db, content, space_id=space_id, replace_existing=True)
+        cat_count, exp_count = import_excel_into_db(
+            db,
+            content,
+            space_id=space_id,
+            replace_existing=True,
+            author_user_id=user.id,
+            author_name=user.display_name,
+        )
         _invalidate_space_cache(space_id)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"No se pudo importar el Excel: {exc}")

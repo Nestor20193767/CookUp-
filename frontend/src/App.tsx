@@ -25,7 +25,9 @@ import {
   clearAuthSession,
   getActiveSpaceId,
   getAuthToken,
+  getCachedPushEndpoint,
   saveActiveSpaceId,
+  setCachedPushEndpoint,
 } from './api';
 import type {
   AnalyticsData,
@@ -1138,6 +1140,11 @@ export function App() {
   );
 
   const handleLogout = useCallback(() => {
+    const cachedEp = getCachedPushEndpoint();
+    if (cachedEp) {
+      api.unsubscribePush(cachedEp).catch(() => {});
+      setCachedPushEndpoint('');
+    }
     clearAuthSession();
     spaceCacheRef.current = {};
     setSwitchingSpace(false);

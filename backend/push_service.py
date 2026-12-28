@@ -255,22 +255,24 @@ def record_notification_event(
     experience_id: Optional[str] = None,
     score: Optional[float] = None,
     dedup_key: str = "",
+    user_id: Optional[str] = None,
 ) -> Optional[NotificationEvent]:
-    """Persists an event for the in-app Notification Center (max 40 newest per space)."""
+    """Persists an event for the in-app Notification Center (max 40 newest per user/space)."""
     if dedup_key:
-        exists = (
-            db.query(NotificationEvent)
-            .filter(
-                NotificationEvent.space_id == space_id,
-                NotificationEvent.dedup_key == dedup_key,
-            )
-            .first()
+        q = db.query(NotificationEvent).filter(
+            NotificationEvent.space_id == space_id,
+            NotificationEvent.dedup_key == dedup_key,
         )
-        if exists:
+        if user_id is not None:
+            q = q.filter(NotificationEvent.user_id == user_id)
+        else:
+            q = q.filter(NotificationEvent.user_id.is_(None))
+        if q.first():
             return None
 
     ev = NotificationEvent(
         space_id=space_id,
+        user_id=user_id,
         kind=kind[:32],
         title=title[:180],
         body=body[:400],
@@ -285,14 +287,16 @@ def record_notification_event(
     db.commit()
     db.refresh(ev)
 
-    # Keep table compact (latest 40 notifications per space)
-    old_rows = (
-        db.query(NotificationEvent.id)
-        .filter(NotificationEvent.space_id == space_id)
-        .order_by(NotificationEvent.id.desc())
-        .offset(40)
-        .all()
-    )
+    # Keep table compact (latest 40 notifications per user inbox or legacy space)
+    prune_q = db.query(NotificationEvent.id)
+    if user_id is not None:
+        prune_q = prune_q.filter(NotificationEvent.user_id == user_id)
+    else:
+        prune_q = prune_q.filter(
+            NotificationEvent.space_id == space_id,
+            NotificationEvent.user_id.is_(None),
+        )
+    old_rows = prune_q.order_by(NotificationEvent.id.desc()).offset(40).all()
     if old_rows:
         old_ids = [r[0] for r in old_rows]
         db.query(NotificationEvent).filter(NotificationEvent.id.in_(old_ids)).delete(
@@ -300,6 +304,64 @@ def record_notification_event(
         )
         db.commit()
     return ev
+
+
+def _resolve_space_recipient_user_ids(
+    db: Session,
+    space_id: str,
+    exclude_user_id: Optional[str] = None,
+) -> list[str]:
+    if space_id.startswith("orbit_"):
+        rows = (
+            db.query(OrbitMember.user_id)
+            .filter(OrbitMember.orbit_id == space_id)
+            .all()
+        )
+        return [r[0] for r in rows if r[0] and r[0] != exclude_user_id]
+    if space_id.startswith("user_"):
+        owner_id = space_id[len("user_") :]
+        if owner_id and owner_id != exclude_user_id:
+            return [owner_id]
+        return []
+    return []
+
+
+def record_space_notifications(
+    db: Session,
+    space_id: str,
+    kind: str,
+    title: str,
+    body: str,
+    deep_link: str = "/",
+    experience_id: Optional[str] = None,
+    score: Optional[float] = None,
+    dedup_key: str = "",
+    exclude_user_id: Optional[str] = None,
+) -> list[NotificationEvent]:
+    """
+    Creates independent per-user NotificationEvent rows so each member of a shared Órbita
+    has their own read/unread and delete state without interfering with their partner.
+    """
+    recipient_ids = _resolve_space_recipient_user_ids(
+        db, space_id, exclude_user_id=exclude_user_id
+    )
+    created: list[NotificationEvent] = []
+    for uid in recipient_ids:
+        ev = record_notification_event(
+            db,
+            space_id=space_id,
+            user_id=uid,
+            kind=kind,
+            title=title,
+            body=body,
+            deep_link=deep_link,
+            experience_id=experience_id,
+            score=score,
+            dedup_key=dedup_key,
+        )
+        if ev:
+            created.append(ev)
+    return created
 
 
 def _dispatch_to_subscriptions(
@@ -431,7 +493,7 @@ def send_orbit_joined_push_task(
         title = f"✦ {joined_user_name} se unió a tu Órbita {orbit_name}"
         body = "Ya pueden compartir recuerdos, mapas y Wrapped juntos en Dorulet."
         deep_link = f"/?orbit={orbit_id}&tab=ranking&fromPush=1"
-        record_notification_event(
+        record_space_notifications(
             db,
             space_id=orbit_id,
             kind="doru",
@@ -439,6 +501,7 @@ def send_orbit_joined_push_task(
             body=body,
             deep_link=deep_link,
             dedup_key=f"join:{orbit_id}:{joined_user_id}",
+            exclude_user_id=joined_user_id,
         )
         _, vapid_priv = get_or_create_vapid_keys(db, "default")
         subs = _collect_orbit_recipient_subs(
@@ -517,9 +580,9 @@ def send_experience_push_task(
             author_name=author_name,
         )
 
-        # Store in Notification Center (for shared Orbits or legacy spaces)
+        # Store per-recipient in Notification Center (excluding author so they aren't self-notified)
         if not space_id.startswith("user_"):
-            record_notification_event(
+            record_space_notifications(
                 db,
                 space_id=space_id,
                 kind=payload["type"],
@@ -529,6 +592,7 @@ def send_experience_push_task(
                 experience_id=exp.id,
                 score=payload.get("score"),
                 dedup_key=f"exp:{exp.id}",
+                exclude_user_id=exp.author_user_id,
             )
 
         # 1. Dispatch Memory / Doru push to other members (never for private Mi Álbum!)
@@ -558,7 +622,7 @@ def send_experience_push_task(
                 else f"Desbloquearon {first_badge.get('title', '')} y {extra_cnt} más en su vitrina."
             )
             ach_deep_link = f"/?orbit={space_id}&tab=wrapped&section=medals&fromPush=1"
-            record_notification_event(
+            record_space_notifications(
                 db,
                 space_id=space_id,
                 kind="achievement",
@@ -567,6 +631,7 @@ def send_experience_push_task(
                 deep_link=ach_deep_link,
                 experience_id=exp.id,
                 dedup_key=f"ach:{exp.id}:{first_badge.get('id', 'new')}",
+                exclude_user_id=None,
             )
 
             if allow_achievements:
@@ -618,6 +683,13 @@ def run_daily_push_triggers(
     subs = _collect_orbit_recipient_subs(db, space_id, exclude_user_id=None)
     _, vapid_priv = get_or_create_vapid_keys(db, "default")
 
+    orbit_name: Optional[str] = None
+    if space_id.startswith("orbit_"):
+        orbit_row = db.query(Orbit).filter(Orbit.id == space_id).first()
+        orbit_name = orbit_row.name if orbit_row else None
+    orbit_qs = f"orbit={space_id}&" if space_id else ""
+    where_suffix = f" en {orbit_name}" if orbit_name else ""
+
     summary = {"space_id": space_id, "date": today_iso, "wrapped_sent": 0, "nostalgia_sent": 0}
 
     # --- 1. WRAPPED READY TRIGGER ---
@@ -629,18 +701,19 @@ def run_daily_push_triggers(
             .count()
         )
         if year_cnt > 0:
-            title = f"✦ Tu Dorulet Wrapped {year_str} ya está listo"
+            title = f"✦ Tu Dorulet Wrapped {year_str}{where_suffix} ya está listo"
             body = f"Revive tus {year_cnt} recuerdos y tu constelación de Dorus del año en Modo Story."
-            ev = record_notification_event(
+            wrap_link = f"/?{orbit_qs}openWrapped=annual&fromPush=1"
+            created_evs = record_space_notifications(
                 db,
                 space_id=space_id,
                 kind="wrapped",
                 title=title,
                 body=body,
-                deep_link="/?openWrapped=annual&fromPush=1",
+                deep_link=wrap_link,
                 dedup_key=f"wrapped-annual:{year_str}",
             )
-            if ev and allow_wrapped and subs:
+            if created_evs and allow_wrapped and subs:
                 res = _dispatch_to_subscriptions(
                     db,
                     subs,
@@ -650,8 +723,8 @@ def run_daily_push_triggers(
                         "body": body,
                         "icon": "/icon-512.png",
                         "badge": "/badge-96.png",
-                        "tag": f"dorulet-wrapped-{year_str}",
-                        "deepLink": "/?openWrapped=annual&fromPush=1",
+                        "tag": f"dorulet-wrapped-{space_id}-{year_str}",
+                        "deepLink": wrap_link,
                     },
                     vapid_priv,
                 )
@@ -667,18 +740,19 @@ def run_daily_push_triggers(
             .count()
         )
         if m_cnt > 0:
-            title = f"✦ Tu Dorulet Wrapped de {prev_month_name} ya está listo"
+            title = f"✦ Tu Dorulet Wrapped de {prev_month_name}{where_suffix} ya está listo"
             body = f"Guardaron {m_cnt} recuerdos en {prev_month_name}. Toca para ver tu Modo Story."
-            ev = record_notification_event(
+            wrap_link = f"/?{orbit_qs}openWrapped=monthly&fromPush=1"
+            created_evs = record_space_notifications(
                 db,
                 space_id=space_id,
                 kind="wrapped",
                 title=title,
                 body=body,
-                deep_link="/?openWrapped=monthly&fromPush=1",
+                deep_link=wrap_link,
                 dedup_key=f"wrapped-monthly:{prev_ym}",
             )
-            if ev and allow_wrapped and subs:
+            if created_evs and allow_wrapped and subs:
                 res = _dispatch_to_subscriptions(
                     db,
                     subs,
@@ -688,8 +762,8 @@ def run_daily_push_triggers(
                         "body": body,
                         "icon": "/icon-512.png",
                         "badge": "/badge-96.png",
-                        "tag": f"dorulet-wrapped-{prev_ym}",
-                        "deepLink": "/?openWrapped=monthly&fromPush=1",
+                        "tag": f"dorulet-wrapped-{space_id}-{prev_ym}",
+                        "deepLink": wrap_link,
                     },
                     vapid_priv,
                 )
@@ -728,10 +802,10 @@ def run_daily_push_triggers(
 
     if nostalgia_match:
         d_exp, ago_label = nostalgia_match
-        title = f"✦ Un día como hoy ({ago_label})"
+        title = f"✦ Un día como hoy ({ago_label}){where_suffix}"
         body = f'Volvieron inolvidable "{d_exp.nombre}" ({float(d_exp.puntaje):.1f}/10). Toca para revivir su carta.'
-        deep_link = f"/?openMemory={d_exp.id}&fromPush=1&kind=doru"
-        ev = record_notification_event(
+        deep_link = f"/?{orbit_qs}openMemory={d_exp.id}&fromPush=1&kind=doru"
+        created_evs = record_space_notifications(
             db,
             space_id=space_id,
             kind="nostalgia",
@@ -742,7 +816,7 @@ def run_daily_push_triggers(
             score=float(d_exp.puntaje),
             dedup_key=f"nostalgia:{d_exp.id}:{today_iso}",
         )
-        if ev and allow_memories and subs:
+        if created_evs and allow_memories and subs:
             img_url = None
             if api_base_url and extract_cover_photo_bytes(d_exp.foto or "") is not None:
                 tok = sign_cover_token(d_exp.id, vapid_priv)

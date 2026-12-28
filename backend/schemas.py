@@ -145,6 +145,27 @@ class ExperienceUpdate(BaseModel):
     etiquetas: Optional[str] = Field(default=None, max_length=300)
     foto: Optional[str] = Field(default=None, max_length=3000000)
 
+    @field_validator("nombre")
+    @classmethod
+    def clean_optional_nombre(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        clean = v.strip()
+        if not clean:
+            raise ValueError("El nombre no puede estar vacío.")
+        return clean
+
+    @field_validator("fecha")
+    @classmethod
+    def validate_optional_fecha(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        clean = v.strip()
+        if not clean:
+            return None
+        date.fromisoformat(clean[:10])
+        return clean[:10]
+
 
 class ExperienceOut(BaseModel):
     id: str

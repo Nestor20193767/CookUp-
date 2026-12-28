@@ -144,6 +144,14 @@ def run_schema_migrations(engine: Engine) -> None:
             else:
                 alter_statements.append("ALTER TABLE push_subscriptions ADD COLUMN user_id VARCHAR(36) NULL")
 
+    if "notification_events" in tables:
+        notif_cols = {c["name"].lower() for c in inspector.get_columns("notification_events")}
+        if "user_id" not in notif_cols:
+            if is_mssql:
+                alter_statements.append("ALTER TABLE notification_events ADD user_id NVARCHAR(36) NULL")
+            else:
+                alter_statements.append("ALTER TABLE notification_events ADD COLUMN user_id VARCHAR(36) NULL")
+
     if "space_settings" in tables:
         settings_cols = {c["name"].lower() for c in inspector.get_columns("space_settings")}
         if "vapid_public_key" not in settings_cols:
@@ -282,6 +290,8 @@ def import_excel_into_db(
     file_bytes: bytes,
     space_id: str = "default",
     replace_existing: bool = True,
+    author_user_id: str | None = None,
+    author_name: str = "",
 ) -> tuple[int, int]:
     """Imports a multi-sheet Excel workbook into SQL. Returns (categories_count, experiences_count)."""
     wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
@@ -366,6 +376,9 @@ def import_excel_into_db(
                     volveria=str(cell(r, "volveria", "¡Sin duda!")).strip() or "¡Sin duda!",
                     etiquetas=str(cell(r, "etiquetas", "")).strip(),
                     foto=str(cell(r, "foto", "")).strip(),
+                    author_user_id=author_user_id,
+                    author_name=author_name,
+                    origin_id=raw_id,
                     fecha_registro=str(cell(r, "fecha_registro", "")).strip() or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 )
                 db.add(exp)

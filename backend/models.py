@@ -93,6 +93,7 @@ class NotificationEvent(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     space_id = Column(Unicode(64), nullable=False, default="default", index=True)
+    user_id = Column(Unicode(36), nullable=True, index=True)
     kind = Column(Unicode(32), nullable=False, default="recuerdo")  # doru | recuerdo | achievement | wrapped | nostalgia
     title = Column(Unicode(180), nullable=False)
     body = Column(Unicode(400), nullable=False, default="")
