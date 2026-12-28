@@ -1,10 +1,110 @@
 """
-Dorulet Achievement & Trophy Engine (30+ collectible badges including the 9 signature
-Doru achievements across Trekking, Gastronomy, Romance, Travel, Events, and Milestones).
+Dorulet Achievement & Trophy Engine (50 collectible badges across Mapa, Dorus,
+Trekking, Gastronomy, Romance, Travel, Events, Products, Memories, and Milestones).
 """
 
+import json
+import math
 from collections import Counter, defaultdict
+from datetime import date, datetime, timedelta
 from typing import Iterable
+
+
+_EARTH_RADIUS_KM = 6371.0088
+
+
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    to_rad = math.radians
+    d_lat = to_rad(lat2 - lat1)
+    d_lon = to_rad(lon2 - lon1)
+    a = (
+        math.sin(d_lat / 2) ** 2
+        + math.cos(to_rad(lat1)) * math.cos(to_rad(lat2)) * math.sin(d_lon / 2) ** 2
+    )
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+    return _EARTH_RADIUS_KM * c
+
+
+def _photo_count(raw_foto: str) -> int:
+    if not raw_foto or not raw_foto.strip():
+        return 0
+    s = raw_foto.strip()
+    if s.startswith("["):
+        try:
+            arr = json.loads(s)
+            if isinstance(arr, list):
+                return sum(1 for item in arr if isinstance(item, str) and item.strip())
+        except Exception:
+            return 1
+    return 1
+
+
+def _has_tags(raw_tags: str) -> bool:
+    if not raw_tags or not raw_tags.strip():
+        return False
+    return any(t.strip() for t in raw_tags.split(","))
+
+
+def _parse_date(raw: str):
+    if not raw or len(raw) < 10:
+        return None
+    try:
+        return datetime.strptime(raw[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _max_consecutive_months(items: list) -> int:
+    ym_set: set[tuple[int, int]] = set()
+    for e in items:
+        d = _parse_date(e.fecha or "")
+        if d:
+            ym_set.add((d.year, d.month))
+    if not ym_set:
+        return 0
+    ordered = sorted(ym_set)
+    best = 1
+    cur = 1
+    for i in range(1, len(ordered)):
+        py, pm = ordered[i - 1]
+        cy, cm = ordered[i]
+        if (cy * 12 + cm) - (py * 12 + pm) == 1:
+            cur += 1
+            best = max(best, cur)
+        else:
+            cur = 1
+    return best
+
+
+def _constellation_km_and_max_pair(geo_items: list) -> tuple[float, float]:
+    """
+    Computes chronological Haversine path length (km) and maximum pairwise Haversine
+    distance (km) across all geolocated experiences (lat != None and lon != None).
+    """
+    n = len(geo_items)
+    if n < 2:
+        return 0.0, 0.0
+
+    ordered = sorted(geo_items, key=lambda e: (e.fecha or "", getattr(e, "fecha_registro", "") or ""))
+    total_km = 0.0
+    for i in range(n - 1):
+        a, b = ordered[i], ordered[i + 1]
+        total_km += _haversine_km(float(a.lat), float(a.lon), float(b.lat), float(b.lon))
+
+    max_pair_km = 0.0
+    for i in range(n):
+        lat_i, lon_i = float(ordered[i].lat), float(ordered[i].lon)
+        for j in range(i + 1, n):
+            d = _haversine_km(lat_i, lon_i, float(ordered[j].lat), float(ordered[j].lon))
+            if d > max_pair_km:
+                max_pair_km = d
+
+    return round(total_km, 1), round(max_pair_km, 1)
+
+
+def _is_craving_gastro(exp) -> bool:
+    cat = _cat_lower(exp)
+    return any(k in cat for k in ["snack", "postre", "café", "cafe", "gastro", "restaur"])
 
 
 def _cat_lower(exp) -> str:
@@ -150,7 +250,98 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
 
     distinct_cats = {e.category_id for e in items}
 
+    # --- NEW METRICS FOR THE 20 ADDITIONAL ACHIEVEMENTS (50 TOTAL) ---
+    geo_items = [
+        e for e in items
+        if e.lat is not None and e.lon is not None
+        and math.isfinite(float(e.lat)) and math.isfinite(float(e.lon))
+    ]
+    constellation_km, max_pair_km = _constellation_km_and_max_pair(geo_items)
+    far_orbit_count = 1 if max_pair_km >= 100.0 else 0
+
+    near_dorus = [e for e in items if 8.5 <= float(e.puntaje or 0) < 9.0]
+    brutal_honesty = [e for e in items if float(e.puntaje or 0) <= 5.0]
+    consecutive_months = _max_consecutive_months(items)
+
+    months_by_year: dict[int, set[int]] = defaultdict(set)
+    for e in items:
+        d_obj = _parse_date(e.fecha or "")
+        if d_obj:
+            months_by_year[d_obj.year].add(d_obj.month)
+    max_months_in_year = max((len(mset) for mset in months_by_year.values()), default=0)
+
+    multi_photo_items = [e for e in items if _photo_count(e.foto or "") > 1]
+    tagged_items = [e for e in items if _has_tags(e.etiquetas or "")]
+
+    cutoff_180 = date.today() - timedelta(days=180)
+    nostalgia_items = [
+        e for e in items
+        if (d_obj := _parse_date(e.fecha or "")) is not None and d_obj <= cutoff_180
+    ]
+
+    event_dorus = [e for e in dorus if _is_event(e)]
+    product_dorus = [e for e in dorus if _is_product(e)]
+    craving_dorus = [e for e in dorus if _is_craving_gastro(e)]
+
+    couple_place_counts = Counter(
+        (e.nombre or "").strip().lower()
+        for e in romance_items
+        if (e.nombre or "").strip()
+    )
+    max_couple_same_place = max(couple_place_counts.values(), default=0)
+
+    weekend_couple_items = [
+        e for e in romance_items
+        if (d_obj := _parse_date(e.fecha or "")) is not None and d_obj.weekday() in (5, 6)
+    ]
+
     catalog = [
+        # --- MAPA & CONSTELACIÓN (NUEVA CATEGORÍA) ---
+        {
+            "id": "map_cartographer",
+            "icon": "map-pin",
+            "title": "Cartógrafo",
+            "desc": f"{len(geo_items)} recuerdos ubicados con pin exacto en el mapa.",
+            "hint": "Guarda 5 recuerdos con pin exacto en el mapa.",
+            "group": "Mapa",
+            "color": "#8B85F5",
+            "current": len(geo_items),
+            "target": 5,
+        },
+        {
+            "id": "map_first_constellation",
+            "icon": "orbit",
+            "title": "Primera Constelación",
+            "desc": f"{len(geo_items)} estrellas conectadas con coordenadas en tu cielo.",
+            "hint": "Conecta 10 puntos con coordenadas en tu mapa.",
+            "group": "Mapa",
+            "color": "#F2B84B",
+            "current": len(geo_items),
+            "target": 10,
+        },
+        {
+            "id": "map_star_traveler",
+            "icon": "route",
+            "title": "Viajero Estelar",
+            "desc": f"{constellation_km:.1f} km trazados en tu constelación de recuerdos.",
+            "hint": "Acumula 50 km trazados en tu constelación.",
+            "group": "Mapa",
+            "color": "#E87A5D",
+            "current": round(constellation_km, 1),
+            "target": 50,
+            "unit": " km",
+        },
+        {
+            "id": "map_far_orbit",
+            "icon": "plane",
+            "title": "Órbita Lejana",
+            "desc": f"Recuerdo guardado a {max_pair_km:.0f} km de distancia en tu mapa.",
+            "hint": "Guarda un recuerdo a más de 100 km de tu punto más frecuente.",
+            "group": "Mapa",
+            "color": "#38BDF8",
+            "current": far_orbit_count,
+            "target": 1,
+        },
         # --- SIGNATURE DORU ACHIEVEMENTS (Core Brand Loop) ---
         {
             "id": "doru_first",
@@ -206,6 +397,39 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
             "color": "#8B85F5",
             "current": repeated_doru_places,
             "target": 1,
+        },
+        {
+            "id": "doru_almost_star",
+            "icon": "star-half",
+            "title": "A Un Paso de la Estrella",
+            "desc": f"{len(near_dorus)} recuerdos entre 8.5 y 8.9 muy cerca de ser Doru.",
+            "hint": "Califica 3 recuerdos entre 8.5 y 8.9 (Casi Dorus).",
+            "group": "Dorus",
+            "color": "#F2B84B",
+            "current": len(near_dorus),
+            "target": 3,
+        },
+        {
+            "id": "doru_brutal_honesty",
+            "icon": "shield-alert",
+            "title": "Sinceridad Brutal",
+            "desc": "Registro honesto para saber exactamente dónde no volver.",
+            "hint": "Califica una experiencia con 5.0 o menos para no repetirla.",
+            "group": "Dorus",
+            "color": "#E87A5D",
+            "current": len(brutal_honesty),
+            "target": 1,
+        },
+        {
+            "id": "doru_own_galaxy",
+            "icon": "sun",
+            "title": "Galaxia Propia",
+            "desc": f"{len(dorus)} Dorus brillando en tu historial total.",
+            "hint": "Acumula 25 Dorus (9.0+) en tu historial total.",
+            "group": "Dorus",
+            "color": "#F2B84B",
+            "current": len(dorus),
+            "target": 25,
         },
         # --- TREKKING & NATURALEZA ---
         {
@@ -308,6 +532,17 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
             "current": len(hidden_gems),
             "target": 1,
         },
+        {
+            "id": "gastro_perfect_craving",
+            "icon": "coffee",
+            "title": "Antojo Perfecto",
+            "desc": f"{len(craving_dorus)} Dorus en cafés, postres, snacks o gastronomía.",
+            "hint": "Logra 3 Dorus (9.0+) en Snacks, Postres o Cafeterías.",
+            "group": "Gastronomía",
+            "color": "#F2B84B",
+            "current": len(craving_dorus),
+            "target": 3,
+        },
         # --- PAREJA & ROMANCE ---
         {
             "id": "doru_shared",
@@ -352,6 +587,28 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
             "color": "#E87A5D",
             "current": len(birthday_items),
             "target": 1,
+        },
+        {
+            "id": "couple_classic_two",
+            "icon": "heart-handshake",
+            "title": "Clásico de Dos",
+            "desc": f"Ya tienen un lugar favorito al que volvieron {max_couple_same_place} veces juntos.",
+            "hint": "Vuelve 3 veces a un mismo lugar en pareja.",
+            "group": "Pareja",
+            "color": "#E87A5D",
+            "current": max_couple_same_place,
+            "target": 3,
+        },
+        {
+            "id": "couple_weekend_getaway",
+            "icon": "sunrise",
+            "title": "Escapada de Fin de Semana",
+            "desc": f"{len(weekend_couple_items)} planes de sábado o domingo vividos juntos.",
+            "hint": "Guarda 3 salidas o viajes juntos en sábado o domingo.",
+            "group": "Pareja",
+            "color": "#F2B84B",
+            "current": len(weekend_couple_items),
+            "target": 3,
         },
         # --- VIAJES & EXPLORACIÓN ---
         {
@@ -400,6 +657,28 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
             "target": 2,
         },
         {
+            "id": "event_unforgettable_night",
+            "icon": "ticket",
+            "title": "Noche Inolvidable",
+            "desc": "Un evento o salida nocturna convertido en Doru.",
+            "hint": "Consigue un Doru (9.0+) en Eventos & Salidas.",
+            "group": "Eventos",
+            "color": "#F2B84B",
+            "current": len(event_dorus),
+            "target": 1,
+        },
+        {
+            "id": "event_city_vip",
+            "icon": "music",
+            "title": "VIP de la Ciudad",
+            "desc": f"{len(event_items)} salidas y eventos coleccionados en tu historial.",
+            "hint": "Acumula 5 recuerdos en Eventos & Salidas.",
+            "group": "Eventos",
+            "color": "#8B85F5",
+            "current": len(event_items),
+            "target": 5,
+        },
+        {
             "id": "treasure_hunters",
             "icon": "shopping-bag",
             "title": "Cazadores de Tesoros",
@@ -409,6 +688,17 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
             "color": "#8B85F5",
             "current": len(product_items),
             "target": 2,
+        },
+        {
+            "id": "product_master_buy",
+            "icon": "badge-check",
+            "title": "Compra Maestra",
+            "desc": "Un hallazgo o producto digno del sello Doru.",
+            "hint": "Consigue un Doru (9.0+) en Cosas & Productos.",
+            "group": "Productos",
+            "color": "#F2B84B",
+            "current": len(product_dorus),
+            "target": 1,
         },
         # --- FOTOGRAFÍA & CRÓNICAS ---
         {
@@ -432,6 +722,39 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
             "color": "#8B85F5",
             "current": len(detailed_reviews),
             "target": 3,
+        },
+        {
+            "id": "recuerdos_photo_director",
+            "icon": "images",
+            "title": "Director de Fotografía",
+            "desc": f"{len(multi_photo_items)} recuerdos con galería de múltiples fotos.",
+            "hint": "Guarda 5 recuerdos con más de 1 foto en su galería.",
+            "group": "Recuerdos",
+            "color": "#E87A5D",
+            "current": len(multi_photo_items),
+            "target": 5,
+        },
+        {
+            "id": "recuerdos_organized_mind",
+            "icon": "hash",
+            "title": "Mente Organizada",
+            "desc": f"{len(tagged_items)} recuerdos clasificados con etiquetas.",
+            "hint": "Usa etiquetas (#tags) en 10 recuerdos distintos.",
+            "group": "Recuerdos",
+            "color": "#8B85F5",
+            "current": len(tagged_items),
+            "target": 10,
+        },
+        {
+            "id": "recuerdos_pure_nostalgia",
+            "icon": "clock",
+            "title": "Nostalgia Pura",
+            "desc": "Conservas recuerdos con más de 6 meses de historia viva.",
+            "hint": "Revisa o conserva recuerdos con más de 6 meses de antigüedad.",
+            "group": "Recuerdos",
+            "color": "#F2B84B",
+            "current": len(nostalgia_items),
+            "target": 1,
         },
         # --- HITOS ---
         {
@@ -489,6 +812,50 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
             "current": len(solo_items),
             "target": 1,
         },
+        {
+            "id": "hitos_monthly_rhythm",
+            "icon": "calendar-check",
+            "title": "Ritmo Mensual",
+            "desc": f"Racha activa de {consecutive_months} meses seguidos guardando recuerdos.",
+            "hint": "Guarda al menos 1 recuerdo durante 3 meses seguidos.",
+            "group": "Hitos",
+            "color": "#F2B84B",
+            "current": consecutive_months,
+            "target": 3,
+        },
+        {
+            "id": "hitos_full_year",
+            "icon": "calendar-range",
+            "title": "Año Completo",
+            "desc": "12 de 12 meses documentados en un mismo año calendario.",
+            "hint": "Registra al menos 1 recuerdo en los 12 meses de un mismo año.",
+            "group": "Hitos",
+            "color": "#E87A5D",
+            "current": max_months_in_year,
+            "target": 12,
+        },
+        {
+            "id": "hitos_living_archive",
+            "icon": "book-heart",
+            "title": "Archivo Vivo",
+            "desc": f"{len(items)} recuerdos guardados en tu historia.",
+            "hint": "Alcanza 50 recuerdos guardados en total.",
+            "group": "Hitos",
+            "color": "#8B85F5",
+            "current": len(items),
+            "target": 50,
+        },
+        {
+            "id": "hitos_dorulet_legend",
+            "icon": "trophy",
+            "title": "Leyenda Dorulet",
+            "desc": f"¡{len(items)} momentos inolvidables coleccionados!",
+            "hint": "Alcanza 100 recuerdos guardados en total.",
+            "group": "Hitos",
+            "color": "#F2B84B",
+            "current": len(items),
+            "target": 100,
+        },
     ]
 
     unlocked = []
@@ -505,6 +872,7 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
             "unlocked": is_unlocked,
             "current": min(item["current"], item["target"]),
             "target": item["target"],
+            "unit": item.get("unit", ""),
         }
         if is_unlocked:
             unlocked.append(entry)

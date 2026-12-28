@@ -1363,7 +1363,9 @@ def get_recap(
     }
 
     photo_items = [e for e in filtered if e.foto and e.foto.strip()]
-    unlocked_badges, locked_badges = compute_achievements(filtered)
+    # Evaluate all 50 trophies against the full space history so lifetime milestones
+    # (consecutive months, 50/100 memories, 50 km constellation, >6m nostalgia) track accurately
+    unlocked_badges, locked_badges = compute_achievements(experiences)
 
     return {
         "mode": mode,

@@ -126,6 +126,7 @@ export interface RecapBadge {
   unlocked: boolean;
   current: number;
   target: number;
+  unit?: string;
 }
 
 export interface ExigenciaProfile {

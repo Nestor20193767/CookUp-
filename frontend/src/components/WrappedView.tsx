@@ -321,9 +321,23 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
     [unlockedBadges, lockedBadges]
   );
   const trophyGroups = useMemo(() => {
-    const set = new Set<string>();
-    allBadges.forEach((b) => set.add(b.group));
-    return ['Todos', ...Array.from(set)];
+    const preferredOrder = [
+      'Mapa',
+      'Dorus',
+      'Pareja',
+      'Recuerdos',
+      'Hitos',
+      'Trekking',
+      'Gastronomía',
+      'Viajes',
+      'Eventos',
+      'Productos',
+    ];
+    const present = new Set<string>();
+    allBadges.forEach((b) => present.add(b.group));
+    const ordered = preferredOrder.filter((g) => present.has(g));
+    const extras = Array.from(present).filter((g) => !preferredOrder.includes(g));
+    return ['Todos', ...ordered, ...extras];
   }, [allBadges]);
 
   const filteredLocked = useMemo(
@@ -1352,6 +1366,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                           </div>
                           <span className="medal-progress-text tabular">
                             {b.current}/{b.target}
+                            {b.unit || ''}
                           </span>
                         </div>
                       </article>

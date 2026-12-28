@@ -72,6 +72,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newName, setNewName] = useState('');
   const [newNameShake, setNewNameShake] = useState(0);
   const [newIcon, setNewIcon] = useState('sparkles');
+  const [showAllIcons, setShowAllIcons] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
   const [editIcon, setEditIcon] = useState('sparkles');
@@ -583,36 +584,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {categories.map((cat) => (
             <div key={cat.id} className="cat-manage-row">
               {editingId === cat.id ? (
-                <div className="cat-edit-inline">
-                  <select value={editIcon} onChange={(e) => setEditIcon(e.target.value)}>
+                <div className="cat-edit-panel">
+                  <div className="cat-edit-top-row">
+                    <span className="cat-manage-icon-wrap">
+                      <AppIcon name={editIcon} size={18} />
+                    </span>
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn-ok"
+                      onClick={() => handleSaveRename(cat.id)}
+                      aria-label="Guardar"
+                    >
+                      <Check size={16} strokeWidth={1.75} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => setEditingId(null)}
+                      aria-label="Cancelar"
+                    >
+                      <X size={16} strokeWidth={1.75} />
+                    </button>
+                  </div>
+                  <div className="cat-icon-grid cat-icon-grid-compact" aria-label="Cambiar ícono de categoría">
                     {CATEGORY_ICON_OPTIONS.map((opt) => (
-                      <option key={opt.key} value={opt.key}>
-                        {opt.label}
-                      </option>
+                      <button
+                        key={opt.key}
+                        type="button"
+                        title={opt.label}
+                        className={`cat-icon-btn ${editIcon === opt.key ? 'active' : ''}`}
+                        onClick={() => {
+                          soundEngine.playChipTick();
+                          setEditIcon(opt.key);
+                        }}
+                      >
+                        <AppIcon name={opt.key} size={16} />
+                      </button>
                     ))}
-                  </select>
-                  <input
-                    type="text"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn-ok"
-                    onClick={() => handleSaveRename(cat.id)}
-                    aria-label="Guardar"
-                  >
-                    <Check size={16} strokeWidth={1.75} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={() => setEditingId(null)}
-                    aria-label="Cancelar"
-                  >
-                    <X size={16} strokeWidth={1.75} />
-                  </button>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -658,21 +673,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <form onSubmit={handleCreate} className="add-cat-form">
-          <div className="emoji-picker-row" aria-label="Elegir ícono de categoría">
-            {CATEGORY_ICON_OPTIONS.map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                title={opt.label}
-                className={`emoji-btn ${newIcon === opt.key ? 'active' : ''}`}
-                onClick={() => {
-                  soundEngine.playChipTick();
-                  setNewIcon(opt.key);
-                }}
-              >
-                <AppIcon name={opt.key} size={17} />
-              </button>
-            ))}
+          <div className="cat-picker-header">
+            <span className="muted-sub">
+              Ícono:{' '}
+              <strong>
+                {CATEGORY_ICON_OPTIONS.find((o) => o.key === newIcon)?.label || 'Eventos'}
+              </strong>
+            </span>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                soundEngine.playChipTick();
+                setShowAllIcons((v) => !v);
+              }}
+            >
+              {showAllIcons
+                ? 'Ver menos'
+                : `Ver más íconos (${CATEGORY_ICON_OPTIONS.length})`}
+            </button>
+          </div>
+
+          <div
+            className={`cat-icon-grid ${showAllIcons ? 'is-expanded' : ''}`}
+            aria-label="Elegir ícono de categoría"
+          >
+            {(showAllIcons ? CATEGORY_ICON_OPTIONS : CATEGORY_ICON_OPTIONS.slice(0, 16)).map(
+              (opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  title={opt.label}
+                  className={`cat-icon-btn ${newIcon === opt.key ? 'active' : ''}`}
+                  onClick={() => {
+                    soundEngine.playChipTick();
+                    setNewIcon(opt.key);
+                  }}
+                >
+                  <AppIcon name={opt.key} size={17} />
+                </button>
+              )
+            )}
           </div>
           <div className="quick-cat-row">
             <input

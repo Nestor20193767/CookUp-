@@ -39,7 +39,7 @@ class NotificationItemOut(BaseModel):
 
 class CategoryCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=60)
-    icon: str = Field(default="✨", max_length=12)
+    icon: str = Field(default="✨", max_length=16)
 
     @field_validator("name")
     @classmethod
@@ -52,7 +52,7 @@ class CategoryCreate(BaseModel):
 
 class CategoryUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=60)
-    icon: Optional[str] = Field(default=None, max_length=12)
+    icon: Optional[str] = Field(default=None, max_length=16)
 
     @field_validator("name")
     @classmethod
