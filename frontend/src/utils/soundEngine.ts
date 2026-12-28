@@ -150,6 +150,43 @@ class DoruletSoundEngine {
     }
   }
 
+  /** Choque metálico-cristalino breve y elegante al abrir Sincronía (espadas chocando) */
+  public playSwordClash(): void {
+    this.haptic([14, 24, 10]);
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    try {
+      // Short bright metallic scrape transient (~40ms)
+      const len = Math.floor(ctx.sampleRate * 0.045);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(3800, now);
+      hp.Q.setValueAtTime(2.6, now);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.08, now);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+      src.connect(hp);
+      hp.connect(nGain);
+      nGain.connect(ctx.destination);
+      src.start(now);
+
+      // Refined crystalline blade ring harmonics (1320Hz + 1980Hz + 2790Hz, 160ms decay)
+      this.playTone(1320, now, 0.16, 'triangle', 0.085, 1290);
+      this.playTone(1980, now + 0.006, 0.14, 'sine', 0.07, 1940);
+      this.playTone(2790, now + 0.01, 0.11, 'sine', 0.045, 2720);
+    } catch {
+      // ignore
+    }
+  }
+
   /** Sonido orgánico de interruptor (45ms) para toggles de Ajustes, tema y filtros */
   public playSwitch(isOn: boolean): void {
     const ctx = this.getContext();

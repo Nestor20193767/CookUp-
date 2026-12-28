@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
-  Dices,
+  Compass,
   ExternalLink,
   MapPin,
   Plus,
@@ -16,6 +16,7 @@ import type { Category, Experience, WishlistItem } from '../types';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
+import { FeatureHeroArt } from './FeatureHeroArt';
 
 interface WishlistIndecisoSheetProps {
   open: boolean;
@@ -74,11 +75,14 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
   const [budgetFilter, setBudgetFilter] = useState<string>('Todos');
   const [spinning, setSpinning] = useState(false);
   const [picked, setPicked] = useState<CandidateChoice | null>(null);
+  const [dragY, setDragY] = useState(0);
+  const dragStartRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setTab(initialTab);
     setPicked(null);
+    setDragY(0);
     setLoading(true);
     api
       .listWishlist()
@@ -194,29 +198,61 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="modal-backdrop doru-feature-backdrop" onClick={onClose} role="dialog" aria-modal="true">
       <div
-        className="orbits-sheet wishlist-sheet"
+        className="doru-feature-sheet"
+        style={
+          dragY > 0
+            ? { transform: `translate3d(0, ${dragY}px, 0)`, transition: 'none' }
+            : undefined
+        }
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sheet-handle-bar" />
+        <div
+          className="doru-sheet-drag-zone"
+          onPointerDown={(e) => {
+            dragStartRef.current = e.clientY;
+          }}
+          onPointerMove={(e) => {
+            if (dragStartRef.current === null) return;
+            const dy = Math.max(0, e.clientY - dragStartRef.current);
+            setDragY(dy);
+          }}
+          onPointerUp={() => {
+            if (dragY > 85) {
+              soundEngine.playTap();
+              onClose();
+            }
+            dragStartRef.current = null;
+            setDragY(0);
+          }}
+          onPointerCancel={() => {
+            dragStartRef.current = null;
+            setDragY(0);
+          }}
+        >
+          <div className="doru-sheet-handle" />
 
-        <div className="orbits-header">
-          <div>
-            <h2 className="heading-with-icon">
-              {tab === 'wishlist' ? (
-                <BookmarkPlus size={19} strokeWidth={1.85} className="accent-icon" />
-              ) : (
-                <Dices size={19} strokeWidth={1.85} className="accent-icon" />
-              )}
-              {tab === 'wishlist' ? 'Próximos Destinos' : 'Brújula'}
-            </h2>
-            <p className="muted-sub">{activeSpaceName}</p>
+          <div className="doru-feature-header">
+            <div className="doru-feature-title-block">
+              <h2>{tab === 'wishlist' ? 'Próximos Destinos' : 'Brújula'}</h2>
+              <p className="doru-feature-sub">{activeSpaceName}</p>
+            </div>
+            <button
+              type="button"
+              className="doru-sheet-close-btn"
+              onClick={() => {
+                soundEngine.playTap();
+                onClose();
+              }}
+              aria-label="Cerrar"
+            >
+              <X size={18} strokeWidth={2} />
+            </button>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
-            <X size={18} strokeWidth={2} />
-          </button>
         </div>
+
+        <FeatureHeroArt key={tab} variant={tab === 'wishlist' ? 'telescope' : 'compass'} />
 
         <div className="wishlist-tabs" role="tablist">
           <button
@@ -242,17 +278,18 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
               setTab('indeciso');
             }}
           >
-            <Dices size={14} strokeWidth={2} />
+            <Compass size={14} strokeWidth={2} />
             <span>Brújula</span>
           </button>
         </div>
 
-        <div className="orbits-body">
+        <div className="doru-feature-body">
           {tab === 'wishlist' ? (
             <>
               <form className="wish-add-form" onSubmit={handleAdd}>
                 <input
                   type="text"
+                  className="doru-input"
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
                   placeholder="Ej: Ramen Bar, Lomas de Lúcumo, Café..."
@@ -261,6 +298,7 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
                 />
                 <div className="wish-add-row">
                   <select
+                    className="doru-select"
                     value={categoria}
                     onChange={(e) => setCategoria(e.target.value)}
                     aria-label="Categoría"
@@ -290,12 +328,13 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
                 <div className="wish-add-row">
                   <input
                     type="text"
+                    className="doru-input"
                     value={direccion}
                     onChange={(e) => setDireccion(e.target.value)}
                     placeholder="Zona o dirección (opcional)"
                     maxLength={180}
                   />
-                  <button type="submit" className="btn-gold btn-sm" disabled={saving || !nombre.trim()}>
+                  <button type="submit" className="btn-gold btn-sm doru-submit-compact" disabled={saving || !nombre.trim()}>
                     <Plus size={15} strokeWidth={2} /> {saving ? '...' : 'Anotar'}
                   </button>
                 </div>
@@ -385,6 +424,7 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
 
                 <div className="wish-add-row">
                   <select
+                    className="doru-select"
                     value={catFilter}
                     onChange={(e) => {
                       soundEngine.playChipTick();
@@ -399,6 +439,7 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
                     ))}
                   </select>
                   <select
+                    className="doru-select"
                     value={budgetFilter}
                     onChange={(e) => {
                       soundEngine.playChipTick();

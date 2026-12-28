@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Lock,
   Plus,
@@ -13,6 +13,7 @@ import type { Category, OrbitDuel } from '../types';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
+import { FeatureHeroArt } from './FeatureHeroArt';
 import { ScratchRevealCanvas } from './ScratchRevealCanvas';
 import { UserAvatar } from './UserAvatar';
 
@@ -48,17 +49,27 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
   const [votingDuelId, setVotingDuelId] = useState<string | null>(null);
   const [voteScore, setVoteScore] = useState(8.5);
   const [voteComment, setVoteComment] = useState('');
+  const [heroKey, setHeroKey] = useState(0);
+  const [dragY, setDragY] = useState(0);
+  const dragStartRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setCreating(false);
     setVotingDuelId(null);
+    setDragY(0);
+    setHeroKey((k) => k + 1);
     setLoading(true);
+    // Sync sword clash sound right with the 300ms center impact of the SVG animation
+    const clashTimer = window.setTimeout(() => {
+      soundEngine.playSwordClash();
+    }, 290);
     api
       .listDuels()
       .then((res) => setDuels(res))
       .catch(() => {})
       .finally(() => setLoading(false));
+    return () => window.clearTimeout(clashTimer);
   }, [open]);
 
   if (!open) return null;
@@ -120,26 +131,65 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="orbits-sheet wishlist-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-handle-bar" />
+    <div className="modal-backdrop doru-feature-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+      <div
+        className="doru-feature-sheet"
+        style={
+          dragY > 0
+            ? { transform: `translate3d(0, ${dragY}px, 0)`, transition: 'none' }
+            : undefined
+        }
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className="doru-sheet-drag-zone"
+          onPointerDown={(e) => {
+            dragStartRef.current = e.clientY;
+          }}
+          onPointerMove={(e) => {
+            if (dragStartRef.current === null) return;
+            const dy = Math.max(0, e.clientY - dragStartRef.current);
+            setDragY(dy);
+          }}
+          onPointerUp={() => {
+            if (dragY > 85) {
+              soundEngine.playTap();
+              onClose();
+            }
+            dragStartRef.current = null;
+            setDragY(0);
+          }}
+          onPointerCancel={() => {
+            dragStartRef.current = null;
+            setDragY(0);
+          }}
+        >
+          <div className="doru-sheet-handle" />
 
-        <div className="orbits-header">
-          <div>
-            <h2 className="heading-with-icon">
-              <Swords size={19} strokeWidth={1.85} className="accent-icon" />
-              Sincronía
-            </h2>
-            <p className="muted-sub">
-              Calificación secreta en {activeSpaceName} — se revela cuando votan ambos
-            </p>
+          <div className="doru-feature-header">
+            <div className="doru-feature-title-block">
+              <h2>Sincronía</h2>
+              <p className="doru-feature-sub">
+                Calificación secreta en {activeSpaceName} — se revela cuando votan ambos
+              </p>
+            </div>
+            <button
+              type="button"
+              className="doru-sheet-close-btn"
+              onClick={() => {
+                soundEngine.playTap();
+                onClose();
+              }}
+              aria-label="Cerrar"
+            >
+              <X size={18} strokeWidth={2} />
+            </button>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
-            <X size={18} strokeWidth={2} />
-          </button>
         </div>
 
-        <div className="orbits-body">
+        <FeatureHeroArt key={heroKey} variant="sincronia" />
+
+        <div className="doru-feature-body">
           {!creating ? (
             <button
               type="button"
@@ -155,13 +205,18 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
             <form className="duel-form" onSubmit={handleCreate}>
               <input
                 type="text"
+                className="doru-input"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="¿Qué lugar o experiencia van a calificar?"
                 maxLength={140}
                 required
               />
-              <select value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+              <select
+                className="doru-select"
+                value={categoria}
+                onChange={(e) => setCategoria(e.target.value)}
+              >
                 {categories.map((c) => (
                   <option key={c.id} value={c.name}>
                     {c.name}
@@ -192,6 +247,7 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
 
               <input
                 type="text"
+                className="doru-input"
                 value={myComment}
                 onChange={(e) => setMyComment(e.target.value)}
                 placeholder="Comentario secreto (opcional)"
@@ -293,6 +349,7 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
                           />
                           <input
                             type="text"
+                            className="doru-input"
                             value={voteComment}
                             onChange={(e) => setVoteComment(e.target.value)}
                             placeholder="Tu veredicto (opcional)"

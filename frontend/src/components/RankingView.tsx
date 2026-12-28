@@ -7,8 +7,8 @@ import {
   CalendarDays,
   ChevronRight,
   Coins,
+  Compass,
   Crown,
-  Dices,
   Edit3,
   Expand,
   History,
@@ -368,7 +368,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                   onOpenWishlist('indeciso');
                 }}
               >
-                <Dices size={14} strokeWidth={2} className="indigo-icon" />
+                <Compass size={14} strokeWidth={2} className="indigo-icon" />
                 <span>Brújula</span>
               </button>
             </>
