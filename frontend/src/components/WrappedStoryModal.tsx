@@ -346,10 +346,14 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     if (muted) return;
 
     if (activeKind === 'orbit_opening') {
+      const count = Math.min(6, orbitBlend?.members.length ?? 2);
+      for (let i = 0; i < count; i += 1) {
+        timers.push(window.setTimeout(() => soundEngine.playShootingStarEntry(i), 90 + i * 110));
+      }
       timers.push(
         window.setTimeout(
           () => soundEngine.playOrbitBlendIntro(Boolean(orbitBlend?.is_couple)),
-          140
+          Math.min(580, 260 + count * 90)
         )
       );
     } else if (activeKind === 'orbit_blend') {
@@ -434,9 +438,12 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     setExporting(true);
 
     try {
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        await document.fonts.ready;
+      }
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const blob = await toBlob(node, {
-        pixelRatio: 2,
+        pixelRatio: 3,
         cacheBust: true,
         backgroundColor: isAnnual ? '#070B14' : '#0E1320',
       });
@@ -856,8 +863,10 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                       {orbitBlend.members.slice(0, 2).map((m, idx) => (
                         <div
                           key={m.user_id}
-                          className={`blend-couple-avatar pos-${idx}`}
+                          className={`blend-couple-avatar shooting-star-entry pos-${idx}`}
+                          style={{ '--shoot-delay': `${idx * 140}ms` } as React.CSSProperties}
                         >
+                          <span className="shooting-star-trail" aria-hidden="true" />
                           <UserAvatar
                             name={m.display_name}
                             avatar={m.avatar}
@@ -886,7 +895,11 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                                 } as React.CSSProperties
                               }
                             >
-                              <div className="blend-ring-node-upright outer">
+                              <div
+                                className="blend-ring-node-upright outer shooting-group-drop"
+                                style={{ '--shoot-delay': `${idx * 105}ms` } as React.CSSProperties}
+                              >
+                                <span className="shooting-star-trail mini" aria-hidden="true" />
                                 <UserAvatar
                                   name={m.display_name}
                                   avatar={m.avatar}
@@ -915,7 +928,11 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                                   } as React.CSSProperties
                                 }
                               >
-                                <div className="blend-ring-node-upright inner">
+                                <div
+                                  className="blend-ring-node-upright inner shooting-group-drop"
+                                  style={{ '--shoot-delay': `${(idx + 5) * 95}ms` } as React.CSSProperties}
+                                >
+                                  <span className="shooting-star-trail mini" aria-hidden="true" />
                                   <UserAvatar
                                     name={m.display_name}
                                     avatar={m.avatar}
@@ -934,7 +951,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
                   {/* Central Igniting 8-Point Dorulet Star */}
                   <div className="blend-center-star">
-                    <DoruletLogo size={54} mode="loading" />
+                    <DoruletLogo size={54} mode={exporting ? 'static' : 'loading'} />
                   </div>
                 </div>
 
@@ -1108,7 +1125,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 </div>
                 <div className="story-doru-reveal story-stagger-3">
                   <span className="story-star-entry">
-                    <DoruletLogo size={54} mode="loading" />
+                    <DoruletLogo size={54} mode={exporting ? 'static' : 'loading'} />
                   </span>
                   <div className="story-hero-number">
                     <StoryCountUp target={recap.dorus_count} />
@@ -1309,7 +1326,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
             {activeKind === 'climax' && doruOfPeriod && (
               <div className="story-center">
                 <span className="story-star-entry">
-                  <DoruletLogo size={54} mode="loading" />
+                  <DoruletLogo size={54} mode={exporting ? 'static' : 'loading'} />
                 </span>
                 <span className="story-kicker story-stagger-1">
                   {isTopADoru
@@ -1436,7 +1453,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                     />
                   ))}
                   <span className="annual-overture-star">
-                    <DoruletLogo size={88} mode="loading" />
+                    <DoruletLogo size={88} mode={exporting ? 'static' : 'loading'} />
                   </span>
                 </div>
 
@@ -1859,7 +1876,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 {!annualSuspenseDone ? (
                   <div className="annual-suspense-stage">
                     <div className="annual-suspense-halo" aria-hidden="true" />
-                    <DoruletLogo size={76} mode="loading" />
+                    <DoruletLogo size={76} mode={exporting ? 'static' : 'loading'} />
                     <p className="annual-suspense-text">
                       Y el momento que definió tu {periodTitle} fue…
                     </p>
@@ -1978,6 +1995,13 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               <DoruletLogo size={18} mode="static" />
               <span>Dorulet Wrapped • {periodTitle}</span>
             </div>
+            {/* Discreet Editorial Signature Watermark (visible ONLY in exported Full HD PNGs!) */}
+            {exporting && activeKind !== 'poster' && activeKind !== 'annual_poster' && (
+              <div className="story-export-watermark" aria-hidden="true">
+                <DoruletLogo size={15} mode="static" />
+                <span>DORULET • {periodTitle.toUpperCase()}</span>
+              </div>
+            )}
           </div>
         </div>
 

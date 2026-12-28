@@ -40,6 +40,7 @@ export const Medal3DViewerModal: React.FC<Medal3DViewerModalProps> = ({
     velY: 0,
     dragging: false,
     introActive: false,
+    needsSnapClick: false,
   });
 
   const dragRef = useRef<{
@@ -99,7 +100,14 @@ export const Medal3DViewerModal: React.FC<Medal3DViewerModalProps> = ({
     window.addEventListener('keydown', onKey);
 
     if (reducedMotion) {
-      physRef.current = { rotY: 0, rotX: 0, velY: 0, dragging: false, introActive: false };
+      physRef.current = {
+        rotY: 0,
+        rotX: 0,
+        velY: 0,
+        dragging: false,
+        introActive: false,
+        needsSnapClick: false,
+      };
       applyCoinTransform(0, 0, 1);
       return () => {
         window.removeEventListener('keydown', onKey);
@@ -111,7 +119,14 @@ export const Medal3DViewerModal: React.FC<Medal3DViewerModalProps> = ({
     // Presentation intro spin: scale 0.7 -> 1, rotateY -180deg -> 0deg (480ms)
     const introStart = performance.now();
     const introDur = 480;
-    physRef.current = { rotY: -180, rotX: 0, velY: 0, dragging: false, introActive: true };
+    physRef.current = {
+      rotY: -180,
+      rotX: 0,
+      velY: 0,
+      dragging: false,
+      introActive: true,
+      needsSnapClick: false,
+    };
 
     let rafId = 0;
     const tick = (now: number) => {
@@ -142,6 +157,10 @@ export const Medal3DViewerModal: React.FC<Medal3DViewerModalProps> = ({
             p.rotY += diff * 0.14;
           } else {
             p.rotY = nearestFace;
+            if (p.needsSnapClick) {
+              p.needsSnapClick = false;
+              soundEngine.playMedalSnap();
+            }
           }
           p.rotX *= 0.86;
           if (Math.abs(p.rotX) < 0.05) p.rotX = 0;
@@ -261,6 +280,7 @@ export const Medal3DViewerModal: React.FC<Medal3DViewerModalProps> = ({
 
     if (axis === 'spin') {
       physRef.current.dragging = false;
+      physRef.current.needsSnapClick = true;
       // Clamp maximum angular velocity for physical feel & trigger metallic chime on fast flick
       const v = Math.max(-38, Math.min(38, physRef.current.velY));
       physRef.current.velY = v;

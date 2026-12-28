@@ -1197,9 +1197,11 @@ export function App() {
   const totalDorus = Math.max(0, (analytics?.summary.dorus_count ?? 0) - hiddenDorusCount);
   const currentAvgScore = analytics?.summary.avg_score ?? 0;
 
-  // Header counter & average pill micro-pulse whenever metrics update after create/edit/delete
+  // Header counter & average pill micro-pulse + one-shot bell swing when new notifications arrive
   const [headerPulseKey, setHeaderPulseKey] = useState(0);
+  const [bellSwingKey, setBellSwingKey] = useState(0);
   const prevMetricsRef = React.useRef<string | null>(null);
+  const prevUnreadRef = React.useRef<number>(0);
   useEffect(() => {
     const sig = `${totalMemories}|${totalDorus}|${currentAvgScore.toFixed(1)}`;
     if (prevMetricsRef.current !== null && prevMetricsRef.current !== sig) {
@@ -1207,6 +1209,12 @@ export function App() {
     }
     prevMetricsRef.current = sig;
   }, [totalMemories, totalDorus, currentAvgScore]);
+  useEffect(() => {
+    if (unreadNotifications > prevUnreadRef.current) {
+      setBellSwingKey((k) => k + 1);
+    }
+    prevUnreadRef.current = unreadNotifications;
+  }, [unreadNotifications]);
   const adjustedSummary = React.useMemo(() => {
     if (!analytics?.summary) return null;
     if (hiddenCount === 0) return analytics.summary;
@@ -1482,8 +1490,9 @@ export function App() {
 
               <div className="mobile-header-right">
                 <button
+                  key={bellSwingKey > 0 ? `bell-${bellSwingKey}` : 'bell-idle'}
                   type="button"
-                  className="header-bell-btn"
+                  className={`header-bell-btn ${bellSwingKey > 0 ? 'bell-swing-once' : ''}`}
                   aria-label="Centro de novedades"
                   onClick={() => {
                     soundEngine.playTap();
@@ -1633,6 +1642,7 @@ export function App() {
               type="button"
               className={`tab-btn ${activeTab === 'ranking' ? 'active' : ''}`}
               onClick={() => {
+                if (activeTab !== 'ranking') soundEngine.playTabTick();
                 setActiveTab('ranking');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
@@ -1645,6 +1655,7 @@ export function App() {
               type="button"
               className={`tab-btn ${activeTab === 'analytics' ? 'active' : ''}`}
               onClick={() => {
+                if (activeTab !== 'analytics') soundEngine.playTabTick();
                 setActiveTab('analytics');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
@@ -1678,6 +1689,7 @@ export function App() {
               type="button"
               className={`tab-btn ${activeTab === 'wrapped' ? 'active' : ''}`}
               onClick={() => {
+                if (activeTab !== 'wrapped') soundEngine.playTabTick();
                 setActiveTab('wrapped');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
@@ -1690,6 +1702,7 @@ export function App() {
               type="button"
               className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
               onClick={() => {
+                if (activeTab !== 'settings') soundEngine.playTabTick();
                 setActiveTab('settings');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}

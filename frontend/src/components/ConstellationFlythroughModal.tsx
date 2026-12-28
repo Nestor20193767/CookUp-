@@ -113,17 +113,28 @@ export const ConstellationFlythroughModal: React.FC<ConstellationFlythroughModal
     }
   }, [isOpen, muted, paused]);
 
-  // Play celesta note on each star arrival + finale chord
+  // Play celesta note (or full Doru ignition chime + haptic) on each star arrival + finale chord
   useEffect(() => {
-    if (!isOpen || muted) return;
+    if (!isOpen) return;
     if (step < totalNodes) {
       const nodeIdx = graph.visitOrder[step];
       const node = graph.nodes[nodeIdx];
       if (node) {
-        soundEngine.playConstellationStep(step, node.isDoru);
+        if (node.isDoru) {
+          if (!muted) soundEngine.playConstellationDoruIgnite(step);
+          try {
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+              navigator.vibrate(14);
+            }
+          } catch {
+            // ignore
+          }
+        } else if (!muted) {
+          soundEngine.playConstellationStep(step, false);
+        }
       }
     } else if (step === totalNodes && totalNodes > 0) {
-      soundEngine.playWrappedReveal();
+      if (!muted) soundEngine.playWrappedReveal();
     }
   }, [isOpen, step, muted, totalNodes, graph]);
 
@@ -392,7 +403,10 @@ export const ConstellationFlythroughModal: React.FC<ConstellationFlythroughModal
                     strokeLinecap="round"
                     strokeDasharray={len}
                     strokeDashoffset={isVisible ? 0 : len}
-                    className={`flythrough-edge ${isVisible ? 'is-drawn' : ''}`}
+                    style={{ '--zenith-delay': `${idx * 70}ms` } as React.CSSProperties}
+                    className={`flythrough-edge ${isVisible ? 'is-drawn' : ''} ${
+                      isFinale ? 'flythrough-edge-zenith-pulse' : ''
+                    }`}
                   />
                 );
               })}
@@ -407,8 +421,21 @@ export const ConstellationFlythroughModal: React.FC<ConstellationFlythroughModal
                     transform={`translate(${nd.x}, ${nd.y})`}
                     className={`flythrough-node ${isVisited ? 'is-lit' : ''} ${
                       isCurrent ? 'is-active' : ''
-                    }`}
+                    } ${isCurrent && nd.isDoru ? 'is-doru-igniting' : ''}`}
                   >
+                    {/* Refined 1.5px concentric golden ring ignition exclusively on Doru (9.0+) arrival */}
+                    {isCurrent && nd.isDoru && isVisited && (
+                      <circle
+                        key={`ignite-${nd.id}-${step}`}
+                        cx={0}
+                        cy={0}
+                        r={12}
+                        fill="none"
+                        stroke="#F2B84B"
+                        strokeWidth="1.5"
+                        className="flythrough-doru-ring"
+                      />
+                    )}
                     {(nd.isDoru || isCurrent) && isVisited && (
                       <circle
                         cx={0}

@@ -77,6 +77,8 @@ export const CalendarMomentsWidget: React.FC<CalendarMomentsWidgetProps> = ({
 
   const [viewYear, setViewYear] = useState(initialDate.year);
   const [viewMonth, setViewMonth] = useState(initialDate.month); // 0..11
+  const [monthSlideDir, setMonthSlideDir] = useState<'none' | 'next' | 'prev'>('none');
+  const [monthSlideKey, setMonthSlideKey] = useState(0);
   const [selectedIso, setSelectedIso] = useState<string | null>(null);
   const [selectAnimKey, setSelectAnimKey] = useState(0);
 
@@ -148,6 +150,8 @@ export const CalendarMomentsWidget: React.FC<CalendarMomentsWidgetProps> = ({
       nextM = 0;
       nextY += 1;
     }
+    setMonthSlideDir(delta > 0 ? 'next' : 'prev');
+    setMonthSlideKey((k) => k + 1);
     setViewMonth(nextM);
     setViewYear(nextY);
     setSelectedIso(null);
@@ -220,8 +224,19 @@ export const CalendarMomentsWidget: React.FC<CalendarMomentsWidgetProps> = ({
         ))}
       </div>
 
-      {/* Day Grid */}
-      <div className="cal-grid" role="grid" aria-label={`Calendario de ${ES_MONTH_LABELS[viewMonth]} ${viewYear}`}>
+      {/* Day Grid (smooth directional slide on month navigation) */}
+      <div
+        key={`cal-grid-${monthPrefix}-${monthSlideKey}`}
+        className={`cal-grid ${
+          monthSlideDir === 'next'
+            ? 'cal-grid-slide-next'
+            : monthSlideDir === 'prev'
+            ? 'cal-grid-slide-prev'
+            : ''
+        }`}
+        role="grid"
+        aria-label={`Calendario de ${ES_MONTH_LABELS[viewMonth]} ${viewYear}`}
+      >
         {calendarCells.map((cell) => {
           if (!cell.iso || cell.dayNum === null) {
             return <div key={cell.key} className="cal-cell cal-cell-empty" />;

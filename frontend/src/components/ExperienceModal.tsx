@@ -487,6 +487,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         compressedList.push(dataUrl);
       }
       setFotos((prev) => [...prev, ...compressedList].slice(0, MAX_PHOTOS_PER_EXPERIENCE));
+      if (compressedList.length > 0) {
+        soundEngine.playPhotoShutter();
+      }
       if (files.length > remainingSlots) {
         setError(`Se agregaron ${remainingSlots} foto(s) (máximo ${MAX_PHOTOS_PER_EXPERIENCE} por recuerdo).`);
       }

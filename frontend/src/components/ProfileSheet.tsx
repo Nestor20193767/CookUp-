@@ -51,6 +51,34 @@ function formatMemberSince(iso: string): string {
   return mName ? `Coleccionando recuerdos desde ${mName} ${y}` : `Desde ${y}`;
 }
 
+function useQuickCountUp(target: number, active: boolean, durationMs = 420): number {
+  const [val, setVal] = useState(0);
+  useEffect(() => {
+    if (!active) {
+      setVal(0);
+      return;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setVal(target);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / durationMs);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setVal(Math.round(target * eased));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, active, durationMs]);
+  return val;
+}
+
 export const ProfileSheet: React.FC<ProfileSheetProps> = ({
   isOpen,
   user,
@@ -81,6 +109,11 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const animMemories = useQuickCountUp(stats.total_memories, isOpen);
+  const animDorus = useQuickCountUp(stats.total_dorus, isOpen);
+  const animOrbits = useQuickCountUp(stats.orbits_count, isOpen);
+  const animBadges = useQuickCountUp(stats.unlocked_badges, isOpen);
 
   // Interactive Swipe-Down-to-Dismiss (handle/header OR scroll top) while keeping X button
   const [dragY, setDragY] = useState(0);
@@ -416,15 +449,15 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
             <span className="profile-since">{formatMemberSince(user.created_at)}</span>
           </section>
 
-          {/* 2. Personal Compact Bento Summary */}
+          {/* 2. Personal Compact Bento Summary (420ms count-up on open) */}
           <section className="profile-bento-grid">
             <div className="profile-bento-card">
-              <strong className="tabular">{stats.total_memories}</strong>
+              <strong className="tabular">{animMemories}</strong>
               <span>Recuerdos</span>
             </div>
             <div className="profile-bento-card is-gold">
               <strong className="tabular">
-                <DoruletLogo size={15} mode="static" /> {stats.total_dorus}
+                <DoruletLogo size={15} mode="static" /> {animDorus}
               </strong>
               <span>Dorus</span>
             </div>
@@ -437,7 +470,7 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
                 onOpenOrbits();
               }}
             >
-              <strong className="tabular">{stats.orbits_count}</strong>
+              <strong className="tabular">{animOrbits}</strong>
               <span>Órbitas</span>
             </button>
             <button
@@ -450,7 +483,7 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
               }}
             >
               <strong className="tabular">
-                <Award size={15} strokeWidth={1.85} className="accent-icon" /> {stats.unlocked_badges}
+                <Award size={15} strokeWidth={1.85} className="accent-icon" /> {animBadges}
               </strong>
               <span>Medallas</span>
             </button>

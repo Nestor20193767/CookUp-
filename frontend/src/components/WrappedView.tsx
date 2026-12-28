@@ -36,6 +36,7 @@ import { DoruletLogo } from './DoruletLogo';
 import { Medal3DViewerModal } from './Medal3DViewerModal';
 import { PhotoLightbox } from './PhotoLightbox';
 import { UserAvatar } from './UserAvatar';
+import { WrappedEditorialPoster } from './WrappedEditorialPoster';
 import { WrappedShareSheet } from './WrappedShareSheet';
 import { WrappedStoryModal } from './WrappedStoryModal';
 
@@ -150,6 +151,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   } | null>(null);
 
   const heroCardRef = useRef<HTMLElement | null>(null);
+  const editorialPosterRef = useRef<HTMLDivElement | null>(null);
   const [resolvedCoords, setResolvedCoords] = useState<Record<string, ResolvedCoordEntry>>({});
 
   // Subtle 3D Tilt (+/-6deg) + Holographic Foil via Gyroscope (mobile) & mousemove (desktop)
@@ -395,17 +397,20 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   };
 
   const handleShareHeroCard = async () => {
-    const node = heroCardRef.current;
+    const node = editorialPosterRef.current || heroCardRef.current;
     if (!node || exportingHero) return;
     soundEngine.playTap();
     setExportingHero(true);
 
     try {
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        await document.fonts.ready;
+      }
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const blob = await toBlob(node, {
-        pixelRatio: 2,
+        pixelRatio: 3,
         cacheBust: true,
-        backgroundColor: mode === 'annual' ? '#0E1320' : undefined,
+        backgroundColor: '#0E1320',
       });
       if (!blob) throw new Error('Export failed');
 
@@ -1567,6 +1572,17 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
           spentSummary={spentSummary}
           onClose={() => setStoryOpen(false)}
           onShareFallback={(payload) => setShareSheet(payload)}
+        />
+      )}
+
+      {/* Off-screen Full HD 9:16 (1080x1920) Editorial Poster for crisp Sharing */}
+      {recap && recap.total > 0 && (
+        <WrappedEditorialPoster
+          posterRef={editorialPosterRef}
+          mode={mode}
+          periodTitle={periodTitle}
+          recap={recap}
+          spentSummary={spentSummary}
         />
       )}
 

@@ -134,7 +134,7 @@ export const PlaceSearchPicker: React.FC<PlaceSearchPickerProps> = ({
   );
 
   const handleSelectSuggestion = (item: PlaceSuggestion) => {
-    soundEngine.playChipTick();
+    soundEngine.playPinDrop();
     skipNextSearchRef.current = true;
     setDropdownOpen(false);
     setResults([]);
@@ -172,7 +172,7 @@ export const PlaceSearchPicker: React.FC<PlaceSearchPickerProps> = ({
             lat: nextLat,
             lon: nextLon,
           });
-          soundEngine.playChipTick();
+          soundEngine.playPinDrop();
         } catch {
           skipNextSearchRef.current = true;
           onChange({

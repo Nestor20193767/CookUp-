@@ -285,6 +285,59 @@ class DoruletSoundEngine {
     }
   }
 
+  /** Ignición cristalina de estrella Doru durante el Recorrido 3D de la Constelación */
+  public playConstellationDoruIgnite(index = 0): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const base = pentatonic[Math.max(0, index) % pentatonic.length];
+    const now = ctx.currentTime;
+    this.playTone(base, now, 0.62, 'sine', 0.11);
+    this.playTone(base * 1.5, now + 0.04, 0.54, 'sine', 0.085);
+    this.playTone(base * 2, now + 0.08, 0.44, 'triangle', 0.032);
+    this.playTone(base * 3, now + 0.11, 0.26, 'sine', 0.016);
+  }
+
+  /** Estela ultra suave de estrella fugaz al entrar cada avatar en el Wrapped de Órbita */
+  public playShootingStarEntry(index = 0): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const startFreq = 760 + (index % 5) * 90;
+    this.playTone(startFreq, now, 0.11, 'sine', 0.045, startFreq * 1.48);
+    this.playTone(startFreq * 2, now + 0.025, 0.08, 'triangle', 0.015, startFreq * 2.1);
+  }
+
+  /** Clic magnético muy sutil al encajar la medalla 3D en 0° o 180° */
+  public playMedalSnap(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(680, ctx.currentTime, 0.018, 'sine', 0.052, 540);
+  }
+
+  /** Toque ultra suave (14ms) al cambiar de pestaña en la barra inferior */
+  public playTabTick(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(440, ctx.currentTime, 0.015, 'sine', 0.055, 340);
+  }
+
+  /** Gotita luminosa al fijar una ubicación o GPS en el buscador de lugares */
+  public playPinDrop(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(420, now, 0.045, 'sine', 0.075, 640);
+    this.playTone(840, now + 0.02, 0.04, 'triangle', 0.02, 960);
+  }
+
+  /** Clic suave tipo obturador Polaroid al adjuntar una foto */
+  public playPhotoShutter(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(880, ctx.currentTime, 0.022, 'triangle', 0.06, 260);
+  }
+
   /** Acorde luminoso expansivo al revelar el arquetipo o el Recuerdo #1 */
   public playWrappedReveal(): void {
     const ctx = this.getContext();
