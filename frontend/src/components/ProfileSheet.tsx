@@ -411,7 +411,7 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,.heic,.heif,.hif,.webp,.png,.jpg,.jpeg,.jfif,.avif,.bmp,.gif"
                 hidden
                 onChange={handleAvatarChange}
               />

@@ -254,7 +254,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.heic,.heif,.hif,.webp,.png,.jpg,.jpeg,.jfif,.avif,.bmp,.gif"
                   hidden
                   onChange={handleAvatarUpload}
                 />

@@ -1129,7 +1129,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                   <span>{processingPhotos ? 'Convirtiendo a JPG...' : 'Subir fotos'}</span>
                   <input
                     type="file"
-                    accept="image/*,.heic,.heif,.webp,.png,.jpg,.jpeg,.avif"
+                    accept="image/*,.heic,.heif,.hif,.webp,.png,.jpg,.jpeg,.jfif,.avif,.bmp,.gif"
                     multiple
                     onChange={handlePhotosUpload}
                     disabled={processingPhotos}
