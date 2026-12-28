@@ -5235,12 +5235,16 @@ body {
 /* Smooth Height-Collapsing Card Wrapper */
 .exp-card-slot {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
+  min-width: 0;
   transition: grid-template-rows 0.2s ease;
 }
 
 .exp-card-slot-inner {
+  min-width: 0;
   min-height: 0;
+  width: 100%;
   overflow: visible;
 }
 
@@ -15456,14 +15460,15 @@ a,
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 6px 10px;
+  padding: 6px 9px;
   border-radius: 9px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
   font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.18s ease, color 0.18s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
@@ -15515,11 +15520,19 @@ a,
 
 .album-tile-slot {
   min-width: 0;
+  max-width: 100%;
+}
+
+.album-calendar-wrap {
+  width: 100%;
+  min-width: 0;
 }
 
 .album-tile {
   position: relative;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   aspect-ratio: 4 / 5;
   border-radius: 20px;
   overflow: hidden;
@@ -15639,6 +15652,8 @@ a,
   justify-content: space-between;
   gap: 6px;
   padding: 9px 9px 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .album-tile-top-left {
@@ -15718,6 +15733,8 @@ a,
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .album-tile-title {
@@ -15741,6 +15758,8 @@ a,
   gap: 6px;
   font-size: 0.68rem;
   color: rgba(248, 250, 252, 0.78);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .album-tile-cat {
@@ -15748,6 +15767,20 @@ a,
   align-items: center;
   gap: 4px;
   min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.album-tile-cat svg {
+  flex-shrink: 0;
+}
+
+.album-tile-cat .truncate {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .album-tile-date {

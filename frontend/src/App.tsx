@@ -1573,6 +1573,7 @@ export function App() {
                   onEdit={(exp) => openExperienceModal(exp)}
                   onDelete={handleRequestDeleteExperience}
                   onOpenCreate={() => openExperienceModal(null)}
+                  onCreateForDate={(isoDate) => openExperienceModal(null, isoDate)}
                   onRefresh={refreshAll}
                   highlightedExpId={highlightedExpId}
                   exitingMap={exitingMap}

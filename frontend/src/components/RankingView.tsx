@@ -3,6 +3,7 @@ import {
   Award,
   Bookmark,
   Calendar,
+  CalendarDays,
   ChevronRight,
   Coins,
   Crown,
@@ -28,6 +29,7 @@ import type { AnalyticsSummary, Category, Experience, OrbitInfo } from '../types
 import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
+import { CalendarMomentsWidget } from './CalendarMomentsWidget';
 import { DoruletLogo } from './DoruletLogo';
 import { PhotoLightbox } from './PhotoLightbox';
 import { UserAvatar } from './UserAvatar';
@@ -50,6 +52,7 @@ interface RankingViewProps {
   onEdit: (exp: Experience) => void;
   onDelete: (exp: Experience) => void;
   onOpenCreate: () => void;
+  onCreateForDate?: (isoDate: string) => void;
   onRefresh?: () => Promise<void>;
   highlightedExpId?: string | null;
   exitingMap?: Record<string, 'recuerdo' | 'doru'>;
@@ -78,6 +81,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
   onEdit,
   onDelete,
   onOpenCreate,
+  onCreateForDate,
   onRefresh,
   highlightedExpId = null,
   exitingMap = {},
@@ -89,16 +93,17 @@ export const RankingView: React.FC<RankingViewProps> = ({
 }) => {
   const [showFilters, setShowFilters] = useState(false);
   const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
-  const [albumView, setAlbumView] = useState<'list' | 'grid'>(() => {
+  const [albumView, setAlbumView] = useState<'list' | 'grid' | 'calendar'>(() => {
     try {
       const saved = localStorage.getItem('dorulet_album_view_mode');
-      return saved === 'grid' ? 'grid' : 'list';
+      if (saved === 'grid' || saved === 'calendar') return saved;
+      return 'list';
     } catch {
       return 'list';
     }
   });
 
-  const handleSelectAlbumView = (next: 'list' | 'grid') => {
+  const handleSelectAlbumView = (next: 'list' | 'grid' | 'calendar') => {
     if (next === albumView) return;
     soundEngine.playChipTick();
     setAlbumView(next);
@@ -606,6 +611,16 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 <LayoutGrid size={14} strokeWidth={2} />
                 <span>Grilla</span>
               </button>
+              <button
+                type="button"
+                className={`album-view-btn ${albumView === 'calendar' ? 'active' : ''}`}
+                aria-pressed={albumView === 'calendar'}
+                aria-label="Vista en calendario"
+                onClick={() => handleSelectAlbumView('calendar')}
+              >
+                <CalendarDays size={14} strokeWidth={2} />
+                <span>Calendario</span>
+              </button>
             </div>
           )}
         </div>
@@ -633,6 +648,14 @@ export const RankingView: React.FC<RankingViewProps> = ({
               <Plus size={17} strokeWidth={2} />
               {summary && summary.total === 0 ? 'Guardar primer recuerdo' : 'Nuevo recuerdo'}
             </button>
+          </div>
+        ) : albumView === 'calendar' ? (
+          <div key="album-calendar" className="album-calendar-wrap album-view-switch-in">
+            <CalendarMomentsWidget
+              experiences={experiences}
+              onOpenCard={(exp) => setLightboxExp(exp)}
+              onAddForDate={onCreateForDate ?? (() => onOpenCreate())}
+            />
           </div>
         ) : albumView === 'grid' ? (
           <div key="album-grid" className="exp-grid-album album-view-switch-in">
