@@ -28,6 +28,8 @@ interface PhotoLightboxProps {
   experience: Experience | null;
   initialIndex?: number;
   allExperiences?: Experience[];
+  navigationList?: Experience[];
+  onSelectExperience?: (exp: Experience) => void;
   onEdit?: (exp: Experience) => void;
   onClose: () => void;
 }
@@ -62,6 +64,8 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
   experience,
   initialIndex = 0,
   allExperiences = [],
+  navigationList,
+  onSelectExperience,
   onEdit,
   onClose,
 }) => {
@@ -73,6 +77,15 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
   const [flipBurstKey, setFlipBurstKey] = useState(0);
   const [doruLiftKey, setDoruLiftKey] = useState(0);
   const [sharing, setSharing] = useState(false);
+
+  // Bottom Scrubber Navigation state (Ranking feed deck navigation)
+  const [navDir, setNavDir] = useState<'none' | 'next' | 'prev'>('none');
+  const [navAnimKey, setNavAnimKey] = useState(0);
+  const [doruLandKey, setDoruLandKey] = useState(0);
+  const [scrubbing, setScrubbing] = useState(false);
+  const scrubTrackRef = useRef<HTMLDivElement | null>(null);
+  const lastScrubTickRef = useRef(0);
+  const lastScrubIdxRef = useRef(-1);
 
   // Double-tap zoom (1x <-> 2x) on Cara A photo
   const [photoZoomed, setPhotoZoomed] = useState(false);
@@ -102,6 +115,16 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
   const suppressClickUntilRef = useRef(0);
   const frontCaptureRef = useRef<HTMLDivElement | null>(null);
   const backScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!experience) {
+      setNavDir('none');
+      setNavAnimKey(0);
+      setDoruLandKey(0);
+      setScrubbing(false);
+      lastScrubIdxRef.current = -1;
+    }
+  }, [experience]);
 
   useEffect(() => {
     setIndex(Math.min(initialIndex, Math.max(0, photos.length - 1)));
@@ -201,6 +224,96 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     if (pos < 0) return null;
     return `#${pos + 1} de ${monthName}`;
   }, [experience, allExperiences]);
+
+  const navCount = navigationList?.length ?? 0;
+  const currentNavIdx =
+    experience && navigationList
+      ? navigationList.findIndex((e) => e.id === experience.id)
+      : -1;
+  const hasBottomNavigator = Boolean(
+    navigationList && onSelectExperience && navCount > 1 && currentNavIdx >= 0
+  );
+
+  const navigateToIndex = (nextIdx: number, fromScrub = false) => {
+    if (!navigationList || !onSelectExperience) return;
+    const clamped = Math.max(0, Math.min(navigationList.length - 1, nextIdx));
+    if (clamped === currentNavIdx) return;
+    const target = navigationList[clamped];
+    if (!target) return;
+
+    setNavDir(clamped > currentNavIdx ? 'next' : 'prev');
+    setNavAnimKey((k) => k + 1);
+    setFlipTurn(0);
+    setPhotoZoomed(false);
+
+    if (fromScrub) {
+      const now = performance.now();
+      if (now - lastScrubTickRef.current >= 58) {
+        soundEngine.playChipTick();
+        lastScrubTickRef.current = now;
+      }
+    } else if (target.puntaje >= 9.0) {
+      soundEngine.playDoruThreshold();
+      setDoruLandKey((k) => k + 1);
+    } else {
+      soundEngine.playChipTick();
+    }
+
+    onSelectExperience(target);
+  };
+
+  const resolveScrubIndex = (clientX: number): number => {
+    const track = scrubTrackRef.current;
+    if (!track || navCount <= 1) return currentNavIdx;
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    return Math.round(ratio * (navCount - 1));
+  };
+
+  const handleScrubPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    setScrubbing(true);
+    lastScrubIdxRef.current = currentNavIdx;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const idx = resolveScrubIndex(e.clientX);
+    if (idx !== currentNavIdx) {
+      lastScrubIdxRef.current = idx;
+      navigateToIndex(idx, true);
+    }
+  };
+
+  const handleScrubPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!scrubbing) return;
+    e.stopPropagation();
+    const idx = resolveScrubIndex(e.clientX);
+    if (idx !== lastScrubIdxRef.current) {
+      lastScrubIdxRef.current = idx;
+      navigateToIndex(idx, true);
+    }
+  };
+
+  const handleScrubPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!scrubbing) return;
+    e.stopPropagation();
+    setScrubbing(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    // Celebrate landing on a Doru when releasing the scrubber!
+    const landedIdx = lastScrubIdxRef.current >= 0 ? lastScrubIdxRef.current : currentNavIdx;
+    if (navigationList && landedIdx >= 0 && navigationList[landedIdx]?.puntaje >= 9.0) {
+      soundEngine.playDoruThreshold();
+      setDoruLandKey((k) => k + 1);
+    }
+  };
 
   if (!experience) return null;
 
@@ -517,7 +630,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
 
   return (
     <div
-      className="lightbox-backdrop"
+      className={`lightbox-backdrop ${hasBottomNavigator ? 'lightbox-has-nav' : ''}`}
       style={{
         backgroundColor: `rgba(2, 6, 23, ${backdropAlpha.toFixed(2)})`,
         transition: dismissY > 0 ? 'none' : 'background-color 0.22s ease',
@@ -548,6 +661,10 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
         }
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Golden edge flash when scrubber lands on a Doru */}
+        {isDoru && doruLandKey > 0 && (
+          <span key={`doru-land-${doruLandKey}`} className="lb-doru-land-flash" aria-hidden="true" />
+        )}
         {/* Fixed Close Button OUTSIDE the flipping card */}
         <button
           type="button"
@@ -594,9 +711,16 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
 
         {/* 3D Perspective Collector Card Wrapper — Swipe Down to Close | Swipe Sideways or Tap to Flip! */}
         <div
+          key={navAnimKey > 0 ? `nav-card-${experience.id}-${navAnimKey}` : 'nav-card-init'}
           className={`lb-flip-perspective ${isDoru ? 'lb-is-doru' : 'lb-is-recuerdo'} ${
             flipped ? 'is-flipped' : ''
-          } ${swipeDragX !== 0 || dismissY > 0 ? 'is-swiping-3d' : ''}`}
+          } ${swipeDragX !== 0 || dismissY > 0 ? 'is-swiping-3d' : ''} ${
+            navAnimKey > 0
+              ? navDir === 'next'
+                ? 'lb-card-slide-next'
+                : 'lb-card-slide-prev'
+              : ''
+          }`}
           onPointerDown={handleCardPointerDown}
           onPointerMove={handleCardPointerMove}
           onPointerUp={finishCardSwipe}
@@ -906,6 +1030,94 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Floating Bottom Card Navigator / Scrubber (Anchored OUTSIDE the card for Ranking deck browsing) */}
+      {hasBottomNavigator && navigationList && (
+        <div
+          className={`lb-bottom-scrubber ${scrubbing ? 'is-scrubbing' : ''}`}
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          aria-label="Navegar entre cartas"
+        >
+          <button
+            type="button"
+            className="lb-scrub-arrow"
+            disabled={currentNavIdx <= 0}
+            onClick={() => navigateToIndex(currentNavIdx - 1, false)}
+            aria-label="Carta anterior"
+          >
+            <ChevronLeft size={18} strokeWidth={2} />
+          </button>
+
+          <div className="lb-scrub-center">
+            <div className="lb-scrub-meta tabular">
+              <span className="lb-scrub-counter">
+                #{currentNavIdx + 1} de {navCount}
+              </span>
+              {isDoru && <span className="lb-scrub-doru-tag">Doru</span>}
+            </div>
+
+            <div
+              ref={scrubTrackRef}
+              className="lb-scrub-track"
+              onPointerDown={handleScrubPointerDown}
+              onPointerMove={handleScrubPointerMove}
+              onPointerUp={handleScrubPointerEnd}
+              onPointerCancel={handleScrubPointerEnd}
+              role="slider"
+              aria-label="Deslizador de recuerdos"
+              aria-valuemin={1}
+              aria-valuemax={navCount}
+              aria-valuenow={currentNavIdx + 1}
+              tabIndex={0}
+            >
+              <div className="lb-scrub-rail" />
+              <div
+                className="lb-scrub-fill"
+                style={{
+                  width: `${(currentNavIdx / Math.max(1, navCount - 1)) * 100}%`,
+                }}
+              />
+
+              {/* Doru & Recuerdo markers along the track (cleanly capped if huge list) */}
+              {navCount <= 28 &&
+                navigationList.map((item, idx) => {
+                  const pct = (idx / Math.max(1, navCount - 1)) * 100;
+                  const itemIsDoru = item.puntaje >= 9.0;
+                  const isActive = idx === currentNavIdx;
+                  return (
+                    <span
+                      key={item.id}
+                      className={`lb-scrub-marker ${itemIsDoru ? 'is-doru' : ''} ${
+                        isActive ? 'is-active' : ''
+                      }`}
+                      style={{ left: `${pct}%` }}
+                    />
+                  );
+                })}
+
+              <span
+                className={`lb-scrub-thumb ${isDoru ? 'is-doru' : ''} ${
+                  scrubbing ? 'is-dragging' : ''
+                }`}
+                style={{
+                  left: `${(currentNavIdx / Math.max(1, navCount - 1)) * 100}%`,
+                }}
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="lb-scrub-arrow"
+            disabled={currentNavIdx >= navCount - 1}
+            onClick={() => navigateToIndex(currentNavIdx + 1, false)}
+            aria-label="Siguiente carta"
+          >
+            <ChevronRight size={18} strokeWidth={2} />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

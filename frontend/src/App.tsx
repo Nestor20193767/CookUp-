@@ -100,7 +100,7 @@ function getTodaySpecialWrap(): SpecialWrapEvent | null {
 const LOADING_TIPS = [
   {
     icon: Sparkles,
-    title: 'Abriendo tu archivo de recuerdos...',
+    title: 'Abriendo tu Álbum de recuerdos...',
     tip: 'Toca el botón central + para guardar una cita, restaurante o escapada en segundos.',
   },
   {
@@ -115,8 +115,8 @@ const LOADING_TIPS = [
   },
   {
     icon: Footprints,
-    title: 'Revisando sus 22 logros...',
-    tip: 'Desde rutas de trekking hasta cenas románticas, cada experiencia suma a su vitrina de medallas.',
+    title: 'Revisando sus 50 logros...',
+    tip: 'Desde rutas de trekking hasta constelaciones en el mapa, cada experiencia suma a su vitrina de medallas.',
   },
   {
     icon: Smartphone,
@@ -167,14 +167,16 @@ export function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const [modalClosing, setModalClosing] = useState(false);
   const [editingExp, setEditingExp] = useState<Experience | null>(null);
+  const [modalInitialDate, setModalInitialDate] = useState<string | null>(null);
   const modalCloseTimerRef = React.useRef<number | null>(null);
 
-  const openExperienceModal = useCallback((exp: Experience | null) => {
+  const openExperienceModal = useCallback((exp: Experience | null, presetDate?: string | null) => {
     if (modalCloseTimerRef.current !== null) {
       window.clearTimeout(modalCloseTimerRef.current);
       modalCloseTimerRef.current = null;
     }
     setEditingExp(exp);
+    setModalInitialDate(exp ? null : presetDate ?? null);
     setModalClosing(false);
     setModalOpen(true);
   }, []);
@@ -186,6 +188,7 @@ export function App() {
       setModalOpen(false);
       setModalClosing(false);
       setEditingExp(null);
+      setModalInitialDate(null);
       modalCloseTimerRef.current = null;
     }, 220);
   }, [modalOpen, modalClosing]);
@@ -402,7 +405,7 @@ export function App() {
         setBannerDragY(0);
         setInAppPush({
           title: p.title || (kind === 'doru' ? '¡Nuevo Doru!' : 'Nuevo recuerdo en Dorulet'),
-          body: p.body || 'Se guardó un nuevo momento en tu archivo.',
+          body: p.body || 'Se guardó un nuevo momento en tu Álbum.',
           image: p.image || null,
           kind,
           experienceId: p.experienceId || null,
@@ -561,7 +564,7 @@ export function App() {
   const handleSaveExperience = async (payload: ExperiencePayload, editingId?: string) => {
     const isDoru = payload.puntaje >= 9.0;
     const catName =
-      categories.find((c) => c.id === payload.category_id)?.name || 'Archivo';
+      categories.find((c) => c.id === payload.category_id)?.name || 'Álbum';
 
     if (editingId) {
       await api.updateExperience(editingId, payload);
@@ -628,6 +631,23 @@ export function App() {
     setUnreadNotifications(0);
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     api.markAllNotificationsRead().catch(() => {});
+  };
+
+  const handleDeleteNotification = (item: NotificationItem) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== item.id));
+    if (!item.is_read) {
+      setUnreadNotifications((u) => Math.max(0, u - 1));
+    }
+    api
+      .deleteNotification(item.id)
+      .then((res) => setUnreadNotifications(res.unread_count))
+      .catch(() => refreshNotifications());
+  };
+
+  const handleClearAllNotifications = () => {
+    setNotifications([]);
+    setUnreadNotifications(0);
+    api.clearAllNotifications().catch(() => refreshNotifications());
   };
 
   const handleChangeTheme = (next: ThemePreference) => {
@@ -817,7 +837,7 @@ export function App() {
           </div>
           <h1>Dorulet está despertando</h1>
           <p className="boot-subtitle">
-            Tardó un poquito más de lo normal en abrir tu archivo. Toca el botón para intentarlo otra vez.
+            Tardó un poquito más de lo normal en abrir tu Álbum. Toca el botón para intentarlo otra vez.
           </p>
           <button type="button" className="btn-gold full-width mt-12" onClick={bootApp}>
             Volver a intentar
@@ -1117,6 +1137,7 @@ export function App() {
                   data={analytics}
                   experiences={allExperiences.filter((e) => !hiddenDeletedIds[e.id])}
                   onEditExperience={(exp) => openExperienceModal(exp)}
+                  onCreateForDate={(isoDate) => openExperienceModal(null, isoDate)}
                 />
               )}
 
@@ -1232,6 +1253,7 @@ export function App() {
             zones={zones}
             defaultCurrency={currency}
             editing={editingExp}
+            initialDate={modalInitialDate}
             onClose={closeExperienceModal}
             onSave={handleSaveExperience}
             onDelete={(exp) => {
@@ -1401,6 +1423,8 @@ export function App() {
             unreadCount={unreadNotifications}
             onClose={() => setNotifCenterOpen(false)}
             onMarkAllRead={handleMarkAllNotificationsRead}
+            onDeleteItem={handleDeleteNotification}
+            onClearAll={handleClearAllNotifications}
             onSelectItem={handleOpenNotificationItem}
           />
 

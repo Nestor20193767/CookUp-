@@ -141,6 +141,15 @@ export const api = {
     request<{ ok: boolean; unread_count: number }>(`/api/notifications/${id}/read`, {
       method: 'POST',
     }),
+  deleteNotification: (id: number) =>
+    request<{ deleted: boolean; id: number; unread_count: number }>(
+      `/api/notifications/${id}`,
+      { method: 'DELETE' }
+    ),
+  clearAllNotifications: () =>
+    request<{ cleared: boolean; unread_count: number }>('/api/notifications', {
+      method: 'DELETE',
+    }),
 
   // Categories
   listCategories: () => request<Category[]>('/api/categories'),

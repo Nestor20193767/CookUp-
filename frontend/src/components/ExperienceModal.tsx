@@ -30,6 +30,7 @@ interface ExperienceModalProps {
   zones: ZoneOption[];
   defaultCurrency: CurrencyCode;
   editing: Experience | null;
+  initialDate?: string | null;
   onClose: () => void;
   onSave: (payload: ExperiencePayload, editingId?: string) => Promise<void>;
   onDelete?: (exp: Experience) => void;
@@ -68,6 +69,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   zones,
   defaultCurrency,
   editing,
+  initialDate = null,
   onClose,
   onSave,
   onDelete,
@@ -150,7 +152,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       setNombre('');
       setPuntaje(9.0);
       prevScoreRef.current = 9.0;
-      setFecha(today);
+      setFecha(initialDate || today);
       setDireccion('');
       setLat(null);
       setLon(null);
@@ -166,7 +168,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       setEtiquetas('');
       setFotos([]);
     }
-  }, [isOpen, editing, categories, today, defaultCurrency]);
+  }, [isOpen, editing, initialDate, categories, today, defaultCurrency]);
 
   // Lock background page scroll while modal is open & prevent native pull-to-refresh when swiping down at form top
   useEffect(() => {
@@ -445,7 +447,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
               <h2 className={editing ? 'modal-title-edit-pulse' : ''}>
                 {editing ? 'Editar Recuerdo' : 'Nuevo Recuerdo'}
               </h2>
-              <p>Califica el presente y guárdalo en tu archivo de momentos</p>
+              <p>Califica el presente y guárdalo en tu Álbum de recuerdos</p>
             </div>
             <button
               type="button"

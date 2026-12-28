@@ -877,6 +877,41 @@ def mark_notification_read(
     return {"ok": True, "unread_count": int(unread)}
 
 
+@app.delete("/api/notifications/{notif_id}")
+def delete_notification(
+    notif_id: int,
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    row = (
+        db.query(NotificationEvent)
+        .filter(NotificationEvent.id == notif_id, NotificationEvent.space_id == space_id)
+        .first()
+    )
+    if row:
+        db.delete(row)
+        db.commit()
+    unread = (
+        db.query(func.count(NotificationEvent.id))
+        .filter(NotificationEvent.space_id == space_id, NotificationEvent.is_read == 0)
+        .scalar()
+        or 0
+    )
+    return {"deleted": True, "id": notif_id, "unread_count": int(unread)}
+
+
+@app.delete("/api/notifications")
+def clear_all_notifications(
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    db.query(NotificationEvent).filter(NotificationEvent.space_id == space_id).delete(
+        synchronize_session=False
+    )
+    db.commit()
+    return {"cleared": True, "unread_count": 0}
+
+
 @app.put("/api/experiences/{exp_id}", response_model=ExperienceOut)
 def update_experience(
     exp_id: str,

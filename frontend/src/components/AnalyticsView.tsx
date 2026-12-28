@@ -44,6 +44,7 @@ import { api } from '../api';
 import type { AnalyticsData, Experience, InsightsData } from '../types';
 import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
+import { CalendarMomentsWidget } from './CalendarMomentsWidget';
 import { DoruletLogo } from './DoruletLogo';
 import { MomentsMapWidget } from './MomentsMapWidget';
 import { PhotoLightbox } from './PhotoLightbox';
@@ -51,6 +52,7 @@ import { PhotoLightbox } from './PhotoLightbox';
 type TimeRangeKey = 'month' | 'quarter' | 'year' | 'all';
 
 type ChartId =
+  | 'calendar'
   | 'heatmap'
   | 'avg_trend'
   | 'radar'
@@ -70,6 +72,7 @@ interface ChartsConfig {
 const CONFIG_STORAGE_KEY = 'dorulet_charts_config';
 
 const DEFAULT_ORDER: ChartId[] = [
+  'calendar',
   'heatmap',
   'avg_trend',
   'radar',
@@ -82,6 +85,10 @@ const DEFAULT_ORDER: ChartId[] = [
 ];
 
 const CHART_META: Record<ChartId, { title: string; subtitle: string }> = {
+  calendar: {
+    title: 'Calendario de Momentos',
+    subtitle: 'Toca cualquier fecha para abrir tus cartas o agregar un recuerdo ese día',
+  },
   heatmap: {
     title: 'Constelación de Actividad',
     subtitle: 'Últimas 12 semanas · ámbar para recuerdos, oro-coral para Dorus (9.0+)',
@@ -134,6 +141,7 @@ function defaultConfig(): ChartsConfig {
     range: 'all',
     order: [...DEFAULT_ORDER],
     enabled: {
+      calendar: true,
       heatmap: true,
       avg_trend: true,
       radar: true,
@@ -158,12 +166,15 @@ function loadChartsConfig(): ChartsConfig {
       ? parsed.order.filter((id): id is ChartId => DEFAULT_ORDER.includes(id as ChartId))
       : [];
     const missing = DEFAULT_ORDER.filter((id) => !validOrder.includes(id));
+    // Put newly introduced 'calendar' right at the top for existing users too
+    const missingFront = missing.filter((id) => id === 'calendar');
+    const missingBack = missing.filter((id) => id !== 'calendar');
     return {
       range:
         parsed.range && ['month', 'quarter', 'year', 'all'].includes(parsed.range)
           ? parsed.range
           : 'all',
-      order: [...validOrder, ...missing],
+      order: [...missingFront, ...validOrder, ...missingBack],
       enabled: { ...base.enabled, ...(parsed.enabled || {}) },
     };
   } catch {
@@ -218,6 +229,7 @@ interface AnalyticsViewProps {
   data: AnalyticsData | null;
   experiences?: Experience[];
   onEditExperience?: (exp: Experience) => void;
+  onCreateForDate?: (isoDate: string) => void;
 }
 
 /** Triggers a one-shot 450ms entrance reveal when a chart card enters the viewport. */
@@ -263,6 +275,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   data,
   experiences = [],
   onEditExperience,
+  onCreateForDate,
 }) => {
   const [config, setConfig] = useState<ChartsConfig>(() => loadChartsConfig());
   const [configOpen, setConfigOpen] = useState(false);
@@ -555,6 +568,22 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     const meta = CHART_META[id];
 
     switch (id) {
+      case 'calendar':
+        return (
+          <ChartRevealCard key={id} wide>
+            <h3 className="heading-with-icon">
+              <CalendarDays size={16} strokeWidth={1.75} className="accent-icon" />
+              {meta.title}
+            </h3>
+            <p className="chart-sub">{meta.subtitle}</p>
+            <CalendarMomentsWidget
+              experiences={experiences}
+              onOpenCard={(exp) => setLightboxExp(exp)}
+              onAddForDate={onCreateForDate}
+            />
+          </ChartRevealCard>
+        );
+
       case 'heatmap':
         return (
           <ChartRevealCard key={id} wide>

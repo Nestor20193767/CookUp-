@@ -24,12 +24,13 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { requestGyroPermission, useGyroParallax } from '../hooks/useGyroParallax';
-import type { Experience, RecapData } from '../types';
+import type { Experience, RecapBadge, RecapData } from '../types';
 import type { ResolvedCoordEntry } from '../utils/constellation';
 import { getCoverPhoto, parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
+import { Medal3DViewerModal } from './Medal3DViewerModal';
 import { PhotoLightbox } from './PhotoLightbox';
 import { WrappedShareSheet } from './WrappedShareSheet';
 import { WrappedStoryModal } from './WrappedStoryModal';
@@ -125,10 +126,14 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const didDragDeckRef = useRef(false);
 
-  // Trophy cabinet filter + 3D medal pulse feedback
+  // Trophy cabinet filter + 3D Spinning Medal Viewer
   const [trophyGroup, setTrophyGroup] = useState<string>('Todos');
   const [showLocked, setShowLocked] = useState(true);
-  const [pulsedMedalId, setPulsedMedalId] = useState<string | null>(null);
+  const [viewingMedal, setViewingMedal] = useState<RecapBadge | null>(null);
+
+  // Top 5 Coverflow active index
+  const [topCoverflowIdx, setTopCoverflowIdx] = useState(0);
+  const topCoverflowRef = useRef<HTMLDivElement | null>(null);
 
   // Lightbox, Story Modal, and Share Fallback Sheet
   const [lightboxState, setLightboxState] = useState<{ exp: Experience; photoIdx: number } | null>(null);
@@ -143,8 +148,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
   const heroCardRef = useRef<HTMLElement | null>(null);
   const [resolvedCoords, setResolvedCoords] = useState<Record<string, ResolvedCoordEntry>>({});
 
-  // Subtle gyroscope / mouse parallax on Annual Constellation Hero starfield & aurora orbs
-  useGyroParallax<HTMLElement>(mode === 'annual' && !exportingHero && !storyOpen, heroCardRef);
+  // Subtle 3D Tilt (+/-6deg) + Holographic Foil via Gyroscope (mobile) & mousemove (desktop)
+  // Enabled for BOTH Recap Mensual & Annual Constellation Hero (reset cleanly during PNG export)
+  useGyroParallax<HTMLElement>(!exportingHero && !storyOpen && !viewingMedal, heroCardRef);
 
   // Fetch cached backend resolved coordinates so Annual Story matches Map Constellation 100%
   useEffect(() => {
@@ -183,6 +189,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
         if (!active) return;
         setRecap(res);
         setDeckIndex(0);
+        setTopCoverflowIdx(0);
         setDeckFlippedKey(null);
         setFlippedIds({});
         if (res.selected_period && res.selected_period !== period) {
@@ -627,6 +634,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
               <div className="wrapped-orb wrapped-orb-1" aria-hidden="true" />
               <div className="wrapped-orb wrapped-orb-2" aria-hidden="true" />
+              <div className="wrapped-hero-foil" aria-hidden="true" />
 
               <div className="wrapped-hero-top">
                 <div className="wrapped-eyebrow">
@@ -864,81 +872,130 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
             </section>
           )}
 
-          {/* 3. Top 5 del Periodo */}
+          {/* 3. Top 5 del Periodo — 3D Coverflow Carousel */}
           <section id="wrap-sec-top" className="wrapped-scroll-target board-reveal">
             <div className="section-heading">
-              <h2 className="heading-with-icon">
-                <Crown size={18} strokeWidth={1.75} className="accent-icon" />
-                {mode === 'monthly' ? 'Lo mejor del mes' : 'Top 5 del año'}
-              </h2>
+              <div>
+                <h2 className="heading-with-icon">
+                  <Crown size={18} strokeWidth={1.75} className="accent-icon" />
+                  {mode === 'monthly' ? 'Lo mejor del mes' : 'Top 5 del año'}
+                </h2>
+                <p className="muted-sub">
+                  Desliza el podio en 3D y toca cualquier tarjeta para abrir su carta completa
+                </p>
+              </div>
+              {recap.top_items.length > 1 && (
+                <span className="coverflow-counter tabular">
+                  #{topCoverflowIdx + 1} / {recap.top_items.length}
+                </span>
+              )}
             </div>
-            <div className="wrapped-list">
-              {recap.top_items.map((item, idx) => (
-                <article
-                  key={item.id}
-                  className={`wrapped-item stagger-in ${idx === 0 ? 'wrapped-item-king' : ''}`}
-                  style={{ '--stagger-i': idx } as React.CSSProperties}
-                >
-                  {getCoverPhoto(item.foto) ? (
-                    <button
-                      type="button"
-                      className="wrapped-thumb-btn"
-                      onClick={() => setLightboxState({ exp: item, photoIdx: 0 })}
-                      aria-label={`Ver foto de ${item.nombre}`}
-                    >
-                      <img src={getCoverPhoto(item.foto)} alt={item.nombre} loading="lazy" />
-                      <span className="wrapped-thumb-rank tabular">
+
+            <div
+              ref={topCoverflowRef}
+              className="top-coverflow-track"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                const cards = el.querySelectorAll<HTMLElement>('.top-coverflow-card');
+                if (cards.length === 0) return;
+                const centerX = el.scrollLeft + el.clientWidth / 2;
+                let closestIdx = 0;
+                let minDist = Infinity;
+                cards.forEach((card, i) => {
+                  const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+                  const dist = Math.abs(centerX - cardCenter);
+                  if (dist < minDist) {
+                    minDist = dist;
+                    closestIdx = i;
+                  }
+                });
+                if (closestIdx !== topCoverflowIdx) {
+                  setTopCoverflowIdx(closestIdx);
+                }
+              }}
+            >
+              {recap.top_items.map((item, idx) => {
+                const offset = idx - topCoverflowIdx;
+                const posClass =
+                  offset === 0
+                    ? 'is-center'
+                    : offset < 0
+                    ? 'is-left'
+                    : 'is-right';
+                const cover = getCoverPhoto(item.foto);
+                const isDoru = item.puntaje >= 9.0;
+
+                return (
+                  <article
+                    key={item.id}
+                    className={`top-coverflow-card ${posClass} ${
+                      idx === 0 ? 'is-king' : ''
+                    } ${isDoru ? 'is-doru' : ''}`}
+                    onClick={() => {
+                      soundEngine.playTap();
+                      setLightboxState({ exp: item, photoIdx: 0 });
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        soundEngine.playTap();
+                        setLightboxState({ exp: item, photoIdx: 0 });
+                      }
+                    }}
+                  >
+                    <div className="coverflow-media">
+                      {cover ? (
+                        <img src={cover} alt={item.nombre} loading="lazy" />
+                      ) : (
+                        <div className="coverflow-media-empty">
+                          <DoruletLogo size={42} mode="static" />
+                        </div>
+                      )}
+                      <span className="coverflow-rank-pill tabular">
                         {idx === 0 ? <Crown size={12} strokeWidth={2} /> : `#${idx + 1}`}
                       </span>
-                    </button>
-                  ) : (
-                    <div className="wrapped-rank tabular">
-                      {idx === 0 ? <Crown size={20} strokeWidth={1.75} /> : `#${idx + 1}`}
+                      <span
+                        className={`coverflow-score-pill tabular ${
+                          isDoru ? 'is-doru' : ''
+                        }`}
+                      >
+                        {isDoru ? (
+                          <>
+                            <DoruletLogo size={11} mode="static" /> {item.puntaje.toFixed(1)}
+                          </>
+                        ) : (
+                          <>
+                            <Star size={11} strokeWidth={1.75} fill="currentColor" />{' '}
+                            {item.puntaje.toFixed(1)}
+                          </>
+                        )}
+                      </span>
                     </div>
-                  )}
 
-                  <div className="wrapped-item-info">
-                    <div className="wrapped-item-title-row">
+                    <div className="coverflow-body">
                       <h3>{item.nombre}</h3>
-                      {item.puntaje >= 9.0 && (
-                        <span className="doru-seal-badge">
-                          <DoruletLogo size={12} mode="static" /> Doru
-                        </span>
-                      )}
-                    </div>
-                    <div className="wrapped-item-meta">
-                      <span>
-                        <AppIcon name={item.category_icon} size={12} /> {item.categoria}
-                      </span>
-                      <span className="tabular">
-                        <Calendar size={12} strokeWidth={1.75} /> {item.fecha}
-                      </span>
-                      {item.direccion && (
+                      <div className="coverflow-meta">
                         <span>
-                          <MapPin size={12} strokeWidth={1.75} /> {item.direccion}
+                          <AppIcon name={item.category_icon} size={12} /> {item.categoria}
+                        </span>
+                        <span className="tabular">
+                          <Calendar size={11} strokeWidth={1.75} /> {item.fecha}
+                        </span>
+                      </div>
+                      {item.direccion && (
+                        <span className="coverflow-loc">
+                          <MapPin size={11} strokeWidth={1.75} /> {item.direccion}
                         </span>
                       )}
-                      {item.monto != null && (
-                        <span className="tabular">
-                          <Coins size={12} strokeWidth={1.75} /> {item.moneda === 'USD' ? '$' : 'S/'}{' '}
-                          {item.monto.toFixed(2)}
-                        </span>
+                      {item.comentarios && (
+                        <p className="coverflow-quote">“{item.comentarios}”</p>
                       )}
                     </div>
-                    {item.comentarios && (
-                      <p className="wrapped-quote">“{item.comentarios}”</p>
-                    )}
-                  </div>
-                  <div
-                    className={`score-pill tabular ${
-                      item.puntaje >= 9.0 ? 'score-pill-high' : 'score-pill-neutral'
-                    }`}
-                  >
-                    <Star size={13} strokeWidth={1.75} fill={item.puntaje >= 9.0 ? 'currentColor' : 'none'} />{' '}
-                    {item.puntaje.toFixed(1)}
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           </section>
 
@@ -1201,7 +1258,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                                   <blockquote className="collector-back-note">
                                     {item.comentarios
                                       ? `“${item.comentarios}”`
-                                      : 'Un momento guardado en su archivo de Dorulet.'}
+                                      : 'Un momento guardado en su Álbum de Dorulet.'}
                                   </blockquote>
                                 </div>
 
@@ -1284,7 +1341,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
                   {recap.total_badges_catalog || allBadges.length})
                 </h2>
                 <p className="muted-sub">
-                  Toca cualquier medalla desbloqueada para sentirla brillar
+                  Toca cualquier medalla desbloqueada para girarla en 3D
                 </p>
               </div>
               <button
@@ -1318,46 +1375,39 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
 
             {filteredUnlocked.length > 0 && (
               <div className="badges-grid mt-12">
-                {filteredUnlocked.map((b, i) => {
-                  const isPulsing = pulsedMedalId === b.id;
-                  return (
-                    <article
-                      key={b.id}
-                      className={`medal-card medal-unlocked stagger-in ${
-                        isPulsing ? 'medal-3d-pulse' : ''
-                      }`}
-                      style={
-                        {
-                          borderColor: `${b.color}66`,
-                          '--stagger-i': Math.min(i, 8),
-                        } as React.CSSProperties
+                {filteredUnlocked.map((b, i) => (
+                  <article
+                    key={b.id}
+                    className="medal-card medal-unlocked stagger-in"
+                    style={
+                      {
+                        borderColor: `${b.color}66`,
+                        '--stagger-i': Math.min(i, 8),
+                      } as React.CSSProperties
+                    }
+                    onClick={() => setViewingMedal(b)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setViewingMedal(b);
                       }
-                      onClick={() => {
-                        soundEngine.playBadgePop(0);
-                        setPulsedMedalId(null);
-                        requestAnimationFrame(() => {
-                          setPulsedMedalId(b.id);
-                          window.setTimeout(() => {
-                            setPulsedMedalId((cur) => (cur === b.id ? null : cur));
-                          }, 560);
-                        });
-                      }}
+                    }}
+                  >
+                    <span className="medal-group-tag" style={{ color: b.color }}>
+                      <Check size={11} strokeWidth={2.2} /> {b.group}
+                    </span>
+                    <div
+                      className="medal-icon-box medal-icon-unlocked"
+                      style={{ color: b.color, borderColor: `${b.color}44` }}
                     >
-                      {isPulsing && <span className="medal-shimmer-band" aria-hidden="true" />}
-                      <span className="medal-group-tag" style={{ color: b.color }}>
-                        <Check size={11} strokeWidth={2.2} /> {b.group}
-                      </span>
-                      <div
-                        className="medal-icon-box medal-icon-unlocked"
-                        style={{ color: b.color, borderColor: `${b.color}44` }}
-                      >
-                        <AppIcon name={b.icon} size={22} />
-                      </div>
-                      <h3 style={{ color: b.color }}>{b.title}</h3>
-                      <p>{b.desc}</p>
-                    </article>
-                  );
-                })}
+                      <AppIcon name={b.icon} size={22} />
+                    </div>
+                    <h3 style={{ color: b.color }}>{b.title}</h3>
+                    <p>{b.desc}</p>
+                  </article>
+                ))}
               </div>
             )}
 
@@ -1401,6 +1451,13 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
           </section>
         </>
       )}
+
+      {/* 3D Collectible Spinning Medal Viewer */}
+      <Medal3DViewerModal
+        badge={viewingMedal}
+        periodLabel={periodTitle}
+        onClose={() => setViewingMedal(null)}
+      />
 
       {/* Fullscreen Photo Lightbox (3D Collectible Flip Card) */}
       <PhotoLightbox

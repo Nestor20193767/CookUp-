@@ -453,7 +453,7 @@ def compute_insights_payload(
             "id": e.id,
             "nombre": e.nombre,
             "puntaje": round(float(e.puntaje), 1),
-            "categoria": e.category.name if getattr(e, "category", None) else "Archivo",
+            "categoria": e.category.name if getattr(e, "category", None) else "Álbum",
             "fecha": e.fecha or "",
             "direccion": e.direccion or "",
             "gap_to_doru": round(9.0 - float(e.puntaje), 1),

@@ -12,7 +12,7 @@ self.addEventListener('push', (event) => {
   let payload = {
     type: 'recuerdo',
     title: 'Nuevo recuerdo en Dorulet',
-    body: 'Se guardó un nuevo momento en tu archivo.',
+    body: 'Se guardó un nuevo momento en tu Álbum.',
     image: null,
     icon: '/icon-512.png',
     badge: '/badge-96.png',

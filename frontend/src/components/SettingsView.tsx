@@ -264,7 +264,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div>
           <h2 className="heading-with-icon">
             <Settings size={18} strokeWidth={1.75} className="accent-icon" />
-            Ajustes & Archivo
+            Ajustes & Álbum
           </h2>
           <p className="muted-sub">Personaliza tu moneda, categorías y respaldo en Excel</p>
         </div>
@@ -550,7 +550,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Cloud size={20} strokeWidth={1.75} />
           </div>
           <div>
-            <h3>Tu archivo privado</h3>
+            <h3>Tu Álbum privado</h3>
             <p className="muted-sub">
               {health?.database === 'azure_sql'
                 ? 'Sincronizado y protegido en la nube de Dorulet'

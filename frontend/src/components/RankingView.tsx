@@ -508,7 +508,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
         <div className="section-heading">
           <h2 className="heading-with-icon tabular">
             <Bookmark size={18} strokeWidth={1.75} className="accent-icon" />
-            Archivo de Recuerdos ({experiences.length})
+            Álbum de Recuerdos ({experiences.length})
           </h2>
         </div>
 
@@ -759,6 +759,8 @@ export const RankingView: React.FC<RankingViewProps> = ({
       <PhotoLightbox
         experience={lightboxExp}
         allExperiences={allExperiences ?? experiences}
+        navigationList={experiences}
+        onSelectExperience={(exp) => setLightboxExp(exp)}
         onEdit={onEdit}
         onClose={() => setLightboxExp(null)}
       />

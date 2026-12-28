@@ -168,7 +168,7 @@ def compute_exigencia_profile(total: int, dorus_count: int) -> dict:
     if total <= 0:
         return {
             "ratio_pct": 0,
-            "label": "Archivo en blanco",
+            "label": "Álbum en blanco",
             "description": "Guarda tus recuerdos. Los inolvidables se convierten en Dorus.",
         }
 
@@ -381,7 +381,7 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
             "icon": "sparkles",
             "title": "Constelación",
             "desc": "Ya tienes una constelación propia de grandes historias.",
-            "hint": "Acumula 10 Dorus en tu archivo",
+            "hint": "Acumula 10 Dorus en tu Álbum",
             "group": "Dorus",
             "color": "#F2B84B",
             "current": len(dorus),
@@ -761,7 +761,7 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
             "id": "vip_collectors",
             "icon": "crown",
             "title": "Coleccionistas de Oro",
-            "desc": f"{len(dorus)} Dorus acumulados en tu archivo.",
+            "desc": f"{len(dorus)} Dorus acumulados en tu Álbum.",
             "hint": "Acumula 3 Dorus (puntaje 9.0+)",
             "group": "Hitos",
             "color": "#F2B84B",
@@ -837,7 +837,7 @@ def compute_achievements(experiences: Iterable) -> tuple[list[dict], list[dict]]
         {
             "id": "hitos_living_archive",
             "icon": "book-heart",
-            "title": "Archivo Vivo",
+            "title": "Álbum Vivo",
             "desc": f"{len(items)} recuerdos guardados en tu historia.",
             "hint": "Alcanza 50 recuerdos guardados en total.",
             "group": "Hitos",

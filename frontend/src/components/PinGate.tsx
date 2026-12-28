@@ -64,7 +64,7 @@ export const PinGate: React.FC<PinGateProps> = ({ onUnlocked }) => {
           </div>
           {error && <div className="inline-error">{error}</div>}
           <button type="submit" className="btn-gold full-width" disabled={loading}>
-            {loading ? 'Abriendo archivo...' : 'Entrar a Dorulet'}
+            {loading ? 'Abriendo Álbum...' : 'Entrar a Dorulet'}
           </button>
         </form>
       </div>

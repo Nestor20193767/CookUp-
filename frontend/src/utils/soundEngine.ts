@@ -3,6 +3,7 @@ const STORAGE_KEY = 'dorulet_sound_enabled';
 class DoruletSoundEngine {
   private ctx: AudioContext | null = null;
   private masterVolume = 0.22;
+  private lastMedalSpinAt = 0;
 
   // Sustained warm low-pass pad nodes for Wrapped Story Mode (monthly & annual)
   private ambienceOscs: OscillatorNode[] = [];
@@ -227,6 +228,43 @@ class DoruletSoundEngine {
     const now = ctx.currentTime;
     this.playTone(freq, now, 0.24, 'sine', 0.1);
     this.playTone(freq * 2, now, 0.14, 'triangle', 0.02);
+  }
+
+  /** Timbre metálico/cristalino muy sutil al impulsar un giro rápido de medalla 3D (cooldown 350ms) */
+  public playMedalSpin(intensity = 1): void {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - this.lastMedalSpinAt < 350) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.lastMedalSpinAt = nowMs;
+
+    const clamped = Math.max(0.35, Math.min(1.2, intensity));
+    const now = ctx.currentTime;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2100 + clamped * 500, now);
+    filter.Q.setValueAtTime(3.2, now);
+    filter.connect(ctx.destination);
+
+    [1567.98, 2349.32].forEach((freq, i) => {
+      const start = now + i * 0.022;
+      const dur = 0.14 + clamped * 0.06;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.04, start + dur);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.075 * clamped, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(gain);
+      gain.connect(filter);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    });
   }
 
   /** Nota pentatónica en timbre de celesta al encender cada estrella de la constelación */

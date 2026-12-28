@@ -26,7 +26,7 @@ const ES_MONTHS: Record<string, string> = {
 };
 
 function formatMonthYear(fecha: string): string {
-  if (!fecha || fecha.length < 7) return 'tu archivo';
+  if (!fecha || fecha.length < 7) return 'tu Álbum';
   const [y, m] = fecha.split('-');
   return `${ES_MONTHS[m] || m} ${y}`;
 }
