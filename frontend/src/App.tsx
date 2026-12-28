@@ -164,6 +164,21 @@ export function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [orbits, setOrbits] = useState<OrbitInfo[]>([]);
   const [activeSpaceId, setActiveSpaceId] = useState<string>(() => getActiveSpaceId());
+  const [switchingSpace, setSwitchingSpace] = useState(false);
+  const spaceCacheRef = React.useRef<
+    Record<
+      string,
+      {
+        categories: Category[];
+        analytics: AnalyticsData;
+        zones: ZoneOption[];
+        allExperiences: Experience[];
+        experiences: Experience[];
+      }
+    >
+  >({});
+  const spaceLoadSeqRef = React.useRef(0);
+  const suppressNextFilterFetchRef = React.useRef(false);
   const [profileStats, setProfileStats] = useState<ProfileStats>({
     total_memories: 0,
     total_dorus: 0,
@@ -349,6 +364,7 @@ export function App() {
   };
 
   const fetchExperiences = useCallback(async () => {
+    const reqSpaceId = getActiveSpaceId();
     const f = filtersRef.current;
     const items = await api.listExperiences({
       category_id: f.category_id,
@@ -357,6 +373,7 @@ export function App() {
       search: f.search,
       sort_by: f.sort_by,
     });
+    if (getActiveSpaceId() !== reqSpaceId) return;
     setExperiences(items);
   }, []);
 
@@ -392,15 +409,49 @@ export function App() {
   }, []);
 
   const refreshAll = useCallback(async () => {
+    const reqSeq = ++spaceLoadSeqRef.current;
+    const reqSpaceId = getActiveSpaceId();
+    const f = filtersRef.current;
+    const isDefaultFilters =
+      f.category_id === null &&
+      f.min_score <= 1 &&
+      f.razon_especial === 'Todas' &&
+      !f.search.trim() &&
+      f.sort_by === 'score_desc';
+
     try {
-      const [cats, an, zns, st, allItems, notifs] = await Promise.all([
+      const [cats, an, zns, st, allItems, filteredOrNull, notifs] = await Promise.all([
         api.listCategories(),
         api.analytics(),
         api.zones(),
         api.getSettings(),
         api.listExperiences(),
+        isDefaultFilters
+          ? Promise.resolve(null)
+          : api.listExperiences({
+              category_id: f.category_id,
+              min_score: f.min_score,
+              razon_especial: f.razon_especial,
+              search: f.search,
+              sort_by: f.sort_by,
+            }),
         api.listNotifications().catch(() => null),
       ]);
+
+      // Ignore stale response if the user already switched to another Órbita
+      if (reqSeq !== spaceLoadSeqRef.current || getActiveSpaceId() !== reqSpaceId) {
+        return;
+      }
+
+      const nextExperiences = filteredOrNull ?? allItems;
+      spaceCacheRef.current[reqSpaceId] = {
+        categories: cats,
+        analytics: an,
+        zones: zns,
+        allExperiences: allItems,
+        experiences: isDefaultFilters ? allItems : nextExperiences,
+      };
+
       setCategories(cats);
       setAnalytics(an);
       setZones(zns);
@@ -411,11 +462,11 @@ export function App() {
         notify_wrapped: st.notify_wrapped ?? true,
       });
       setAllExperiences(allItems);
+      setExperiences(nextExperiences);
       if (notifs) {
         setNotifications(notifs.items || []);
         setUnreadNotifications(notifs.unread_count || 0);
       }
-      await fetchExperiences();
       setLocked(false);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -426,7 +477,7 @@ export function App() {
         throw err;
       }
     }
-  }, [fetchExperiences]);
+  }, []);
 
   const parseDeepLinkUrl = useCallback((rawUrl: string) => {
     try {
@@ -712,7 +763,11 @@ export function App() {
 
   // Refetch ONLY experiences silently when filters/category change (never triggers splash!)
   useEffect(() => {
-    if (splashStage !== 'done' || locked || bootFailed) return;
+    if (splashStage !== 'done' || locked || bootFailed || switchingSpace) return;
+    if (suppressNextFilterFetchRef.current) {
+      suppressNextFilterFetchRef.current = false;
+      return;
+    }
     const debounce = window.setTimeout(() => {
       fetchExperiences().catch((err) => {
         if (err instanceof ApiError && err.status === 401) setLocked(true);
@@ -723,6 +778,7 @@ export function App() {
     splashStage,
     locked,
     bootFailed,
+    switchingSpace,
     selectedCategoryId,
     minScore,
     selectedReason,
@@ -987,21 +1043,73 @@ export function App() {
       if (!nextSpaceId || nextSpaceId === activeSpaceId) return;
       saveActiveSpaceId(nextSpaceId);
       setActiveSpaceId(nextSpaceId);
+
+      // Reset filters synchronously in ref & state without triggering a duplicate filter fetch
+      const hadActiveFilters =
+        selectedCategoryId !== null ||
+        searchQuery !== '' ||
+        minScore !== 1.0 ||
+        selectedReason !== 'Todas' ||
+        sortBy !== 'score_desc';
+      if (hadActiveFilters) {
+        suppressNextFilterFetchRef.current = true;
+      }
+      filtersRef.current = {
+        category_id: null,
+        min_score: 1.0,
+        razon_especial: 'Todas',
+        search: '',
+        sort_by: 'score_desc',
+      };
       setSelectedCategoryId(null);
       setSearchQuery('');
       setMinScore(1.0);
       setSelectedReason('Todas');
+      setSortBy('score_desc');
       setOrbitPillPulseKey((k) => k + 1);
       if (!silentSound) {
         soundEngine.playCircleSwitch();
       }
+
+      const cached = spaceCacheRef.current[nextSpaceId];
+      if (cached) {
+        // Instant 0ms switch from per-space cache, then revalidate silently in background
+        setCategories(cached.categories);
+        setAnalytics(cached.analytics);
+        setZones(cached.zones);
+        setAllExperiences(cached.allExperiences);
+        setExperiences(cached.experiences);
+        setSwitchingSpace(false);
+        refreshAll().catch(() => {});
+        return;
+      }
+
+      // Cold switch: clear previous Órbita stats immediately & show Dorulet loading state
+      setAnalytics(null);
+      setExperiences([]);
+      setAllExperiences([]);
+      setCategories([]);
+      setZones([]);
+      setSwitchingSpace(true);
       try {
         await refreshAll();
       } catch {
         // handled inside refreshAll
+      } finally {
+        if (getActiveSpaceId() === nextSpaceId) {
+          setSwitchingSpace(false);
+        }
       }
     },
-    [activeSpaceId, refreshAll]
+    [
+      activeSpaceId,
+      minScore,
+      refreshAll,
+      searchQuery,
+      selectedCategoryId,
+      selectedReason,
+      sortBy,
+    ]
   );
 
   const handleAuthenticated = useCallback(
@@ -1031,6 +1139,8 @@ export function App() {
 
   const handleLogout = useCallback(() => {
     clearAuthSession();
+    spaceCacheRef.current = {};
+    setSwitchingSpace(false);
     setProfileOpen(false);
     setOrbitsSheetOpen(false);
     setCurrentUser(null);
@@ -1078,8 +1188,18 @@ export function App() {
       saveActiveSpaceId(orbit.id);
       setActiveSpaceId(orbit.id);
       setSelectedCategoryId(null);
+      setAnalytics(null);
+      setExperiences([]);
+      setAllExperiences([]);
+      setSwitchingSpace(true);
       setOrbitPillPulseKey((k) => k + 1);
-      await Promise.all([refreshMe().catch(() => {}), refreshAll().catch(() => {})]);
+      try {
+        await Promise.all([refreshMe().catch(() => {}), refreshAll().catch(() => {})]);
+      } finally {
+        if (getActiveSpaceId() === orbit.id) {
+          setSwitchingSpace(false);
+        }
+      }
     },
     [notify, refreshMe, refreshAll]
   );
@@ -1106,13 +1226,23 @@ export function App() {
             : 'Volviendo a tu Mi Álbum privado',
       });
 
+      delete spaceCacheRef.current[orbit.id];
       if (currentUser) {
+        delete spaceCacheRef.current[currentUser.personal_space_id];
         saveActiveSpaceId(currentUser.personal_space_id);
         setActiveSpaceId(currentUser.personal_space_id);
         setSelectedCategoryId(null);
+        setAnalytics(null);
+        setExperiences([]);
+        setAllExperiences([]);
+        setSwitchingSpace(true);
         setOrbitPillPulseKey((k) => k + 1);
       }
-      await Promise.all([refreshMe().catch(() => {}), refreshAll().catch(() => {})]);
+      try {
+        await Promise.all([refreshMe().catch(() => {}), refreshAll().catch(() => {})]);
+      } finally {
+        setSwitchingSpace(false);
+      }
     },
     [currentUser, refreshMe, refreshAll]
   );
@@ -1508,7 +1638,7 @@ export function App() {
                   className={`header-avg-pill tabular ${headerPulseKey > 0 ? 'header-pill-pulse' : ''}`}
                 >
                   <Star size={13} strokeWidth={1.75} fill="currentColor" />
-                  <span>{currentAvgScore.toFixed(1)}</span>
+                  <span>{switchingSpace ? '…' : currentAvgScore.toFixed(1)}</span>
                 </div>
               </div>
             </header>
@@ -1554,7 +1684,19 @@ export function App() {
                 </section>
               )}
 
-              {activeTab === 'ranking' && (
+              {switchingSpace && (activeTab === 'ranking' || activeTab === 'analytics') ? (
+                <div className="loading-card orbit-switch-loading">
+                  <DoruletLogo size={54} mode="loading" />
+                  <strong>Entrando a {activeSpaceName}...</strong>
+                  <p className="muted-sub">
+                    {activeTab === 'analytics'
+                      ? 'Preparando el mapa y las estadísticas de esta Órbita'
+                      : 'Cargando los recuerdos y Dorus de este espacio'}
+                  </p>
+                </div>
+              ) : null}
+
+              {!switchingSpace && activeTab === 'ranking' && (
                 <RankingView
                   categories={categories}
                   experiences={visibleExperiences}
@@ -1587,7 +1729,7 @@ export function App() {
                 />
               )}
 
-              {activeTab === 'analytics' && (
+              {!switchingSpace && activeTab === 'analytics' && (
                 <AnalyticsView
                   key={activeSpaceId}
                   data={analytics}

@@ -6826,38 +6826,72 @@ body {
 /* Sticky Sub-Navigation Quick Pills */
 .wrapped-sticky-pills {
   position: sticky;
-  top: calc(64px + env(safe-area-inset-top));
+  top: calc(68px + env(safe-area-inset-top));
   z-index: 25;
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 6px 2px;
-  margin: -4px 0 4px;
-  scrollbar-width: none;
-  background: linear-gradient(to bottom, var(--bg-primary) 72%, transparent 100%);
+  padding: 4px;
+  margin: 0 0 6px;
+  border-radius: 999px;
+  background: rgba(18, 25, 42, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+  overflow: hidden;
 }
 
-.wrapped-sticky-pills::-webkit-scrollbar {
+:root[data-theme='light'] .wrapped-sticky-pills {
+  background: rgba(255, 253, 249, 0.88);
+  border-color: rgba(14, 19, 32, 0.08);
+  box-shadow: 0 8px 22px rgba(14, 19, 32, 0.08);
+}
+
+.wrapped-sticky-pills-rail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 999px;
+}
+
+.wrapped-sticky-pills-rail::-webkit-scrollbar {
   display: none;
 }
 
 .wrapped-nav-pill {
-  flex-shrink: 0;
-  padding: 6px 13px;
+  flex: 1 0 auto;
+  text-align: center;
+  padding: 7px 10px;
   border-radius: 999px;
-  font-size: 0.76rem;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.72rem;
   font-weight: 700;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
   color: var(--text-secondary);
-  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.16s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.16s ease, box-shadow 0.2s ease;
 }
 
 .wrapped-nav-pill.active {
   background: var(--gradient-brand);
   border-color: transparent;
   color: var(--text-on-accent);
-  box-shadow: 0 6px 16px rgba(242, 184, 75, 0.24);
+  box-shadow: 0 4px 14px rgba(242, 184, 75, 0.3);
+}
+
+.orbit-switch-loading {
+  margin-top: 8px;
+  min-height: 260px;
+  justify-content: center;
+}
+
+.orbit-switch-loading strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-primary);
 }
 
 .wrapped-scroll-target {

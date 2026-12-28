@@ -579,20 +579,22 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
         </>
       ) : (
         <>
-          {/* Sticky Sub-Navigation Quick Pills */}
+          {/* Sticky Sub-Navigation Quick Pills (Floating Frosted Glass Capsule) */}
           <nav className="wrapped-sticky-pills" aria-label="Secciones de Wrapped">
-            {quickNavItems
-              .filter((item) => item.show)
-              .map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`wrapped-nav-pill ${activeSection === item.id ? 'active' : ''}`}
-                  onClick={() => scrollToSection(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
+            <div className="wrapped-sticky-pills-rail">
+              {quickNavItems
+                .filter((item) => item.show)
+                .map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`wrapped-nav-pill ${activeSection === item.id ? 'active' : ''}`}
+                    onClick={() => scrollToSection(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+            </div>
           </nav>
 
           {/* 1. Narrative Contrast Hero + Exigencia Index (Swipeable + 3D Spin + Nocturnal Annual Edition) */}
