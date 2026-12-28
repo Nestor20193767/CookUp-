@@ -44,6 +44,8 @@ interface ExperienceModalProps {
   personalSpaceId?: string;
   activeSpaceId?: string;
   orbits?: OrbitInfo[];
+  currentUserName?: string;
+  activeOrbit?: OrbitInfo | null;
   onClose: () => void;
   onSave: (payload: ExperiencePayload, editingId?: string) => Promise<void>;
   onDelete?: (exp: Experience) => void;
@@ -68,6 +70,34 @@ const COMPANIONS = ['En Pareja', 'Con Amigos', 'En Familia', 'Solo', 'Trabajo'];
 const COSTS = ['$', '$$', '$$$', '$$$$'];
 const WOULD_RETURN = ['¡Sin duda!', 'Tal vez', 'No volvería'];
 
+const DRAFT_STORAGE_KEY = 'dorulet_memory_draft_v1';
+const DRAFT_OPEN_FLAG = 'dorulet_memory_modal_open';
+
+export function hasSavedMemoryDraft(): boolean {
+  try {
+    return sessionStorage.getItem(DRAFT_OPEN_FLAG) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function clearMemoryDraft(): void {
+  try {
+    sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+    sessionStorage.removeItem(DRAFT_OPEN_FLAG);
+  } catch {
+    // ignore
+  }
+}
+
+function getCompanionPlaceholder(compania: string): string {
+  if (compania === 'En Pareja') return 'Ej: Lucía';
+  if (compania === 'Con Amigos') return 'Ej: Valeria, Pablo...';
+  if (compania === 'En Familia') return 'Ej: Mamá, Papá, Hermano...';
+  if (compania === 'Trabajo') return 'Ej: Team Diseño, Oficina...';
+  return 'Nombre de quien te acompañó';
+}
+
 function getDoruletRatingMicrocopy(score: number): { filledStars: number; label: string } {
   if (score >= 9.0) return { filledStars: 5, label: 'Inolvidable, para repetir siempre' };
   if (score >= 7.5) return { filledStars: 4, label: 'Gran recuerdo, vale la pena volver' };
@@ -86,6 +116,8 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   personalSpaceId = '',
   activeSpaceId = '',
   orbits = [],
+  currentUserName = '',
+  activeOrbit = null,
   onClose,
   onSave,
   onDelete,
@@ -165,29 +197,146 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       setEtiquetas(editing.etiquetas || '');
       setFotos(parsePhotos(editing.foto));
     } else {
-      setCategoryId(categories[0]?.id ?? 0);
-      setNombre('');
-      setPuntaje(9.0);
-      prevScoreRef.current = 9.0;
-      setFecha(initialDate || today);
-      setDireccion('');
-      setLat(null);
-      setLon(null);
-      setRazonChoice('Cita Romántica');
-      setRazonCustom('');
-      setCompania('En Pareja');
-      setQuienFue('');
-      setRangoCosto('$$');
-      setMontoText('');
-      setMoneda(defaultCurrency);
-      setVolveria('¡Sin duda!');
-      setComentarios('');
-      setEtiquetas('');
-      setFotos([]);
-      const defaultDest = activeSpaceId || personalSpaceId;
-      setSelectedDestinations(defaultDest ? [defaultDest] : []);
+      // Restore unsaved draft if Android reloaded the PWA while taking a camera photo!
+      let restored: Record<string, unknown> | null = null;
+      try {
+        const rawDraft = sessionStorage.getItem(DRAFT_STORAGE_KEY);
+        if (rawDraft) restored = JSON.parse(rawDraft) as Record<string, unknown>;
+      } catch {
+        restored = null;
+      }
+
+      if (restored && typeof restored === 'object') {
+        const savedCatId = Number(restored.categoryId || 0);
+        const validCat = categories.some((c) => c.id === savedCatId)
+          ? savedCatId
+          : categories[0]?.id ?? 0;
+        setCategoryId(validCat);
+        setNombre(String(restored.nombre || ''));
+        const p = Number(restored.puntaje ?? 9.0);
+        setPuntaje(Number.isFinite(p) ? p : 9.0);
+        prevScoreRef.current = Number.isFinite(p) ? p : 9.0;
+        setFecha(String(restored.fecha || initialDate || today));
+        setDireccion(String(restored.direccion || ''));
+        setLat(typeof restored.lat === 'number' ? restored.lat : null);
+        setLon(typeof restored.lon === 'number' ? restored.lon : null);
+        setRazonChoice(String(restored.razonChoice || 'Cita Romántica'));
+        setRazonCustom(String(restored.razonCustom || ''));
+        setCompania(String(restored.compania || (activeOrbit ? 'En Pareja' : 'Solo')));
+        setQuienFue(String(restored.quienFue || ''));
+        setRangoCosto(String(restored.rangoCosto || '$$'));
+        setMontoText(String(restored.montoText || ''));
+        setMoneda(restored.moneda === 'USD' ? 'USD' : defaultCurrency);
+        setVolveria(String(restored.volveria || '¡Sin duda!'));
+        setComentarios(String(restored.comentarios || ''));
+        setEtiquetas(String(restored.etiquetas || ''));
+        setFotos(Array.isArray(restored.fotos) ? (restored.fotos as string[]) : []);
+        const defaultDest = activeSpaceId || personalSpaceId;
+        setSelectedDestinations(
+          Array.isArray(restored.selectedDestinations) && restored.selectedDestinations.length > 0
+            ? (restored.selectedDestinations as string[])
+            : defaultDest
+            ? [defaultDest]
+            : []
+        );
+      } else {
+        setCategoryId(categories[0]?.id ?? 0);
+        setNombre('');
+        setPuntaje(9.0);
+        prevScoreRef.current = 9.0;
+        setFecha(initialDate || today);
+        setDireccion('');
+        setLat(null);
+        setLon(null);
+        setRazonChoice('Cita Romántica');
+        setRazonCustom('');
+        // In private Mi Álbum default to 'Solo' (no redundant name prompt!); in Pareja Orbit default to 'En Pareja'
+        setCompania(
+          activeOrbit
+            ? activeOrbit.orbit_type === 'amigos'
+              ? 'Con Amigos'
+              : activeOrbit.orbit_type === 'familia'
+              ? 'En Familia'
+              : activeOrbit.orbit_type === 'trabajo'
+              ? 'Trabajo'
+              : 'En Pareja'
+            : 'Solo'
+        );
+        setQuienFue('');
+        setRangoCosto('$$');
+        setMontoText('');
+        setMoneda(defaultCurrency);
+        setVolveria('¡Sin duda!');
+        setComentarios('');
+        setEtiquetas('');
+        setFotos([]);
+        const defaultDest = activeSpaceId || personalSpaceId;
+        setSelectedDestinations(defaultDest ? [defaultDest] : []);
+      }
     }
-  }, [isOpen, editing, initialDate, categories, today, defaultCurrency, activeSpaceId, personalSpaceId]);
+  }, [isOpen, editing, initialDate, categories, today, defaultCurrency, activeSpaceId, personalSpaceId, activeOrbit]);
+
+  // Continuously persist create-mode draft to sessionStorage so Android camera OOM reloads never lose work
+  useEffect(() => {
+    if (!isOpen || editing) return;
+    try {
+      sessionStorage.setItem(DRAFT_OPEN_FLAG, '1');
+      const draftObj = {
+        categoryId,
+        nombre,
+        puntaje,
+        fecha,
+        direccion,
+        lat,
+        lon,
+        razonChoice,
+        razonCustom,
+        compania,
+        quienFue,
+        rangoCosto,
+        montoText,
+        moneda,
+        volveria,
+        comentarios,
+        etiquetas,
+        selectedDestinations,
+        fotos,
+      };
+      const serialized = JSON.stringify(draftObj);
+      if (serialized.length < 2_200_000) {
+        sessionStorage.setItem(DRAFT_STORAGE_KEY, serialized);
+      } else {
+        sessionStorage.setItem(
+          DRAFT_STORAGE_KEY,
+          JSON.stringify({ ...draftObj, fotos: fotos.slice(0, 1) })
+        );
+      }
+    } catch {
+      // ignore quota limits
+    }
+  }, [
+    isOpen,
+    editing,
+    categoryId,
+    nombre,
+    puntaje,
+    fecha,
+    direccion,
+    lat,
+    lon,
+    razonChoice,
+    razonCustom,
+    compania,
+    quienFue,
+    rangoCosto,
+    montoText,
+    moneda,
+    volveria,
+    comentarios,
+    etiquetas,
+    selectedDestinations,
+    fotos,
+  ]);
 
   // Lock background page scroll while modal is open & prevent native pull-to-refresh when swiping down at form top
   useEffect(() => {
@@ -308,6 +457,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
     if (wasActive && (dy > 100 || (dy > 42 && vy > 0.5))) {
       soundEngine.playTap();
       setSheetDragY(0);
+      clearMemoryDraft();
       onClose();
     } else {
       setSheetDragY(0);
@@ -407,7 +557,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           razon_especial: finalReason,
           comentarios: comentarios.trim(),
           compania,
-          quien_fue: compania === 'Solo' ? quienFue.trim() : '',
+          quien_fue: compania === 'Solo' ? (currentUserName || '') : quienFue.trim(),
           rango_costo: rangoCosto,
           monto: parsedMonto,
           moneda,
@@ -419,6 +569,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         },
         editing?.id
       );
+      clearMemoryDraft();
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al guardar el recuerdo.');
@@ -438,7 +589,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           ? { backgroundColor: `rgba(2, 6, 23, ${modalBackdropAlpha.toFixed(2)})` }
           : undefined
       }
-      onClick={onClose}
+      onClick={() => {
+        clearMemoryDraft();
+        onClose();
+      }}
     >
       <div
         className={`modal-sheet ${closing ? 'modal-sheet-closing' : ''}`}
@@ -474,7 +628,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
               type="button"
               className="icon-btn"
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={onClose}
+              onClick={() => {
+                clearMemoryDraft();
+                onClose();
+              }}
               aria-label="Cerrar"
             >
               <X size={20} strokeWidth={1.75} />
@@ -730,7 +887,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             )}
           </div>
 
-          {/* Compañía (+ Nombre de quien fue cuando se selecciona "Solo") */}
+          {/* Compañía: Solo usa tu perfil automáticamente; los demás modos permiten anotar con quién estuviste */}
           <div className="form-group">
             <label className="label-with-icon">
               <Users size={14} strokeWidth={1.75} /> ¿Con quién fuiste?
@@ -750,14 +907,60 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                 </button>
               ))}
             </div>
-            {compania === 'Solo' && (
+            {compania !== 'Solo' && (
               <div className="solo-name-box mt-8">
                 <label className="label-with-icon">
-                  <User size={14} strokeWidth={1.75} /> ¿Quién fue?
+                  <User size={14} strokeWidth={1.75} /> ¿Con quién estuviste? (opcional)
                 </label>
+                {activeOrbit && activeOrbit.members.length > 1 && (
+                  <div className="companion-quick-chips">
+                    {activeOrbit.members
+                      .filter(
+                        (m) =>
+                          m.display_name.trim().toLowerCase() !==
+                          currentUserName.trim().toLowerCase()
+                      )
+                      .map((m) => {
+                        const firstName = m.display_name.split(' ')[0];
+                        const included = quienFue
+                          .toLowerCase()
+                          .includes(firstName.toLowerCase());
+                        return (
+                          <button
+                            key={m.user_id}
+                            type="button"
+                            className={`dest-chip ${included ? 'active' : ''}`}
+                            onClick={() => {
+                              soundEngine.playChipTick();
+                              setQuienFue((prev) => {
+                                const parts = prev
+                                  .split(',')
+                                  .map((p) => p.trim())
+                                  .filter(Boolean);
+                                if (
+                                  parts.some(
+                                    (p) => p.toLowerCase() === firstName.toLowerCase()
+                                  )
+                                ) {
+                                  return parts
+                                    .filter(
+                                      (p) => p.toLowerCase() !== firstName.toLowerCase()
+                                    )
+                                    .join(', ');
+                                }
+                                return [...parts, firstName].join(', ');
+                              });
+                            }}
+                          >
+                            <span>{firstName}</span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
                 <input
                   type="text"
-                  placeholder="Escribe tu nombre (ej: Néstor, Lucía...)"
+                  placeholder={getCompanionPlaceholder(compania)}
                   value={quienFue}
                   onChange={(e) => setQuienFue(e.target.value)}
                 />
@@ -920,10 +1123,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
                 <label className="photo-action-btn">
                   <ImagePlus size={18} strokeWidth={1.75} />
-                  <span>{processingPhotos ? 'Procesando...' : 'Subir fotos'}</span>
+                  <span>{processingPhotos ? 'Convirtiendo a JPG...' : 'Subir fotos'}</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.heic,.heif,.webp,.png,.jpg,.jpeg,.avif"
                     multiple
                     onChange={handlePhotosUpload}
                     disabled={processingPhotos}
@@ -935,7 +1138,14 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           </div>
 
           <div className="modal-footer">
-            <button type="button" className="btn-ghost" onClick={onClose}>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                clearMemoryDraft();
+                onClose();
+              }}
+            >
               Cancelar
             </button>
             <button

@@ -454,15 +454,22 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
             </div>
           )}
 
-          {/* Empty State if no geolocated memories exist */}
+          {/* Empty State if 0 geolocated memories exist (explicitly shows 0/2 requirement) */}
           {constellationGraph.nodes.length === 0 ? (
             <div className="constellation-empty-sky">
               <DoruletLogo size={42} mode="static" />
               <strong>Tu cielo aún está despejado</strong>
               <p>
-                Ubica tus recuerdos en el buscador del formulario para encender tu primera
-                constelación y calcular kilómetros reales.
+                Necesitas al menos <strong>2 recuerdos con ubicación</strong> para trazar tu
+                primera constelación y calcular kilómetros reales.
               </p>
+              <div className="const-req-pill tabular">
+                <span className="const-req-dots" aria-hidden="true">
+                  <i />
+                  <i />
+                </span>
+                <span>0 / 2 recuerdos con ubicación</span>
+              </div>
             </div>
           ) : (
             <svg
@@ -586,8 +593,21 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
             </svg>
           )}
 
-          {/* Bottom Floating Action Buttons (Recorrer 3D + Compartir Constelación 2D) */}
-          {constellationGraph.nodes.length > 0 && !selectedEntry && (
+          {/* Bottom Floating Action Buttons (Recorrer 3D + Compartir 2D) OR 1/2 progress hint */}
+          {constellationGraph.nodes.length === 1 && !selectedEntry && (
+            <div className="constellation-one-star-hint" onClick={(e) => e.stopPropagation()}>
+              <span className="const-req-dots" aria-hidden="true">
+                <i className="is-lit" />
+                <i />
+              </span>
+              <span>
+                <strong>1 / 2 estrellas</strong> · Agrega 1 recuerdo más con ubicación para trazar
+                tu constelación
+              </span>
+            </div>
+          )}
+
+          {constellationGraph.nodes.length >= 2 && !selectedEntry && (
             <div
               className="constellation-bottom-actions"
               onClick={(e) => e.stopPropagation()}

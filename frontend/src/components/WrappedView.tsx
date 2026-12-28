@@ -9,10 +9,13 @@ import {
   ChevronRight,
   Coins,
   Crown,
+  Flame,
   Grid,
   Layers,
   MapPin,
   Maximize2,
+  Orbit,
+  PenLine,
   Play,
   Repeat,
   RotateCw,
@@ -32,6 +35,7 @@ import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
 import { Medal3DViewerModal } from './Medal3DViewerModal';
 import { PhotoLightbox } from './PhotoLightbox';
+import { UserAvatar } from './UserAvatar';
 import { WrappedShareSheet } from './WrappedShareSheet';
 import { WrappedStoryModal } from './WrappedStoryModal';
 
@@ -741,6 +745,86 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
               )}
             </section>
           </div>
+
+          {/* 1.5 Blend de la Órbita (Spotify-Blend-style Pareja Contrast / Group Awards Card) */}
+          {recap.orbit_blend && recap.orbit_blend.active_members.length > 0 && (
+            <section className="wrapped-blend-card board-reveal">
+              <div className="section-heading">
+                <div>
+                  <h2 className="heading-with-icon">
+                    <Orbit size={18} strokeWidth={1.85} className="accent-icon" />
+                    Blend de {recap.orbit_blend.orbit_name}
+                  </h2>
+                  <p className="muted-sub">
+                    {recap.orbit_blend.contrast
+                      ? recap.orbit_blend.contrast.detail
+                      : 'Aporte y roles destacados de los integrantes en este periodo'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Active Contributors Balance Bar */}
+              <div className="blend-balance-box on-surface">
+                <div className="blend-balance-bar">
+                  {recap.orbit_blend.active_members.map((m) => (
+                    <span
+                      key={m.user_id}
+                      style={{
+                        width: `${Math.max(8, m.share_pct)}%`,
+                        background: m.avatar_color || '#F2B84B',
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="blend-balance-legend tabular">
+                  {recap.orbit_blend.active_members.map((m) => (
+                    <span key={m.user_id}>
+                      <i style={{ background: m.avatar_color || '#F2B84B' }} />
+                      {m.first_name} ({m.share_pct}% · ★ {m.avg_score.toFixed(1)})
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Role Awards */}
+              {recap.orbit_blend.awards.length > 0 && (
+                <div className="blend-awards-grid on-surface">
+                  {recap.orbit_blend.awards.map((aw) => (
+                    <div key={aw.id} className={`blend-award-card on-surface accent-${aw.accent}`}>
+                      <div className="blend-award-top">
+                        <span className="blend-award-icon">
+                          {aw.icon === 'camera' ? (
+                            <Camera size={13} strokeWidth={2} />
+                          ) : aw.icon === 'pen' ? (
+                            <PenLine size={13} strokeWidth={2} />
+                          ) : aw.icon === 'flame' ? (
+                            <Flame size={13} strokeWidth={2} />
+                          ) : aw.icon === 'star' ? (
+                            <Star size={13} strokeWidth={2} />
+                          ) : (
+                            <Sparkles size={13} strokeWidth={2} />
+                          )}
+                        </span>
+                        <span className="blend-award-role">{aw.role}</span>
+                      </div>
+                      <div className="blend-award-winner">
+                        <UserAvatar
+                          name={aw.winner.display_name}
+                          avatar={aw.winner.avatar}
+                          color={aw.winner.avatar_color}
+                          size={30}
+                        />
+                        <div>
+                          <strong>{aw.winner.first_name}</strong>
+                          <span className="tabular">{aw.metric}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
           {/* 2. Tu Constelación de Dorus (Interactive 3D Foil Flip Cards) */}
           {doruItems.length > 0 && (

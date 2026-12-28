@@ -47,7 +47,7 @@ import { CircleRitualOverlay, type CircleRitualEvent } from './components/Circle
 import { CreationFeedback, type CreationFeedbackEvent } from './components/CreationFeedback';
 import { DoruDeleteSheet } from './components/DoruDeleteSheet';
 import { DoruletLogo } from './components/DoruletLogo';
-import { ExperienceModal } from './components/ExperienceModal';
+import { ExperienceModal, hasSavedMemoryDraft } from './components/ExperienceModal';
 import { NotificationCenterSheet } from './components/NotificationCenterSheet';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { OrbitsSelectorSheet, type OrbitsSubView } from './components/OrbitsSelectorSheet';
@@ -690,6 +690,25 @@ export function App() {
   useEffect(() => {
     bootApp();
   }, [bootApp]);
+
+  // Auto-restore unsaved Nuevo Recuerdo draft if Android reloaded the PWA during camera capture!
+  const restoredDraftOnceRef = React.useRef(false);
+  useEffect(() => {
+    if (
+      restoredDraftOnceRef.current ||
+      splashStage !== 'done' ||
+      locked ||
+      !currentUser ||
+      !currentUser.onboarding_done
+    ) {
+      return;
+    }
+    if (hasSavedMemoryDraft()) {
+      restoredDraftOnceRef.current = true;
+      openExperienceModal(null);
+      notify('Recuperamos tu borrador automáticamente.');
+    }
+  }, [splashStage, locked, currentUser, openExperienceModal, notify]);
 
   // Refetch ONLY experiences silently when filters/category change (never triggers splash!)
   useEffect(() => {
@@ -1692,6 +1711,8 @@ export function App() {
             personalSpaceId={currentUser.personal_space_id}
             activeSpaceId={activeSpaceId}
             orbits={orbits}
+            currentUserName={currentUser.display_name}
+            activeOrbit={activeOrbit}
             onClose={closeExperienceModal}
             onSave={handleSaveExperience}
             onDelete={(exp) => {

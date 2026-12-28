@@ -206,6 +206,51 @@ export interface ExigenciaProfile {
   description: string;
 }
 
+export interface OrbitBlendMemberStat {
+  user_id: string;
+  display_name: string;
+  first_name: string;
+  avatar: string;
+  avatar_color: string;
+  count: number;
+  share_pct: number;
+  avg_score: number;
+  dorus_count: number;
+  photos_count: number;
+  photo_memories_count: number;
+  avg_note_len: number;
+  top_category: string | null;
+  top_category_icon: string;
+}
+
+export interface OrbitBlendAward {
+  id: string;
+  role: string;
+  icon: 'sparkles' | 'star' | 'camera' | 'pen' | 'flame' | string;
+  accent: 'gold' | 'coral' | 'indigo' | string;
+  metric: string;
+  winner: OrbitBlendMemberStat;
+}
+
+export interface OrbitBlendData {
+  orbit_id: string;
+  orbit_name: string;
+  orbit_type: OrbitType | string;
+  is_couple: boolean;
+  total_members: number;
+  active_count: number;
+  members: OrbitBlendMemberStat[];
+  active_members: OrbitBlendMemberStat[];
+  contrast: {
+    kind: 'sync' | 'contrast';
+    headline: string;
+    detail: string;
+    strictest: OrbitBlendMemberStat;
+    warmest: OrbitBlendMemberStat;
+  } | null;
+  awards: OrbitBlendAward[];
+}
+
 export interface RecapData {
   mode: 'monthly' | 'annual';
   selected_period: string | null;
@@ -253,6 +298,7 @@ export interface RecapData {
     h1_count: number;
     h2_count: number;
   } | null;
+  orbit_blend?: OrbitBlendData | null;
   badges: RecapBadge[];
   locked_badges: RecapBadge[];
   total_badges_catalog: number;

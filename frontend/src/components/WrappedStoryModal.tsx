@@ -2,11 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toBlob } from 'html-to-image';
 import {
   Award,
+  Camera,
   Coins,
   Crown,
+  Flame,
   MapPin,
   Medal,
+  Orbit,
   Pause,
+  PenLine,
   Play,
   Share2,
   Sparkles,
@@ -17,7 +21,7 @@ import {
   Waypoints,
   X,
 } from 'lucide-react';
-import type { Experience, RecapData } from '../types';
+import type { Experience, OrbitBlendAward, RecapData } from '../types';
 import { useGyroParallax } from '../hooks/useGyroParallax';
 import {
   buildConstellation,
@@ -30,9 +34,12 @@ import { getCoverPhoto } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
+import { UserAvatar } from './UserAvatar';
 
 type MonthlySlideKind =
+  | 'orbit_opening'
   | 'contrast'
+  | 'orbit_blend'
   | 'exigencia'
   | 'rhythm'
   | 'photos'
@@ -42,7 +49,9 @@ type MonthlySlideKind =
   | 'poster';
 
 type AnnualSlideKind =
+  | 'orbit_opening'
   | 'annual_overture'
+  | 'orbit_blend'
   | 'annual_timeline'
   | 'annual_constellation'
   | 'annual_awards'
@@ -173,6 +182,8 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   const wouldReturnPct = recap.would_return_pct ?? 0;
   const unlockedBadges = recap.badges ?? [];
   const lockedBadges = recap.locked_badges ?? [];
+  const orbitBlend = recap.orbit_blend ?? null;
+  const hasOrbitBlend = Boolean(orbitBlend && orbitBlend.members.length > 0);
 
   // Real Annual Constellation Graph — uses the EXACT SAME unified resolveGeoExperiences + buildConstellation
   // pipeline as the Map tab ("Este año") and 3D Flythrough so star count & km match 100%!
@@ -206,28 +217,36 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
     [annualConstellationGraph]
   );
 
-  // Slide sequences: 7 exclusive slides for Annual Constellation vs. up to 8 slides for Monthly
+  // Slide sequences: prepend "Constelación de la Órbita" & insert "Blend de la Órbita" for shared Órbitas!
   const slides = useMemo<AnySlideKind[]>(() => {
     if (recap.total === 0) return [];
     if (isAnnual) {
-      return [
-        'annual_overture',
+      const seq: AnnualSlideKind[] = [];
+      if (hasOrbitBlend) seq.push('orbit_opening');
+      seq.push('annual_overture');
+      if (hasOrbitBlend && (orbitBlend?.active_members.length ?? 0) > 0) seq.push('orbit_blend');
+      seq.push(
         'annual_timeline',
         'annual_constellation',
         'annual_awards',
         'annual_personality',
         'annual_climax',
-        'annual_poster',
-      ];
+        'annual_poster'
+      );
+      return seq;
     }
-    const seq: MonthlySlideKind[] = ['contrast', 'exigencia', 'rhythm'];
+    const seq: MonthlySlideKind[] = [];
+    if (hasOrbitBlend) seq.push('orbit_opening');
+    seq.push('contrast');
+    if (hasOrbitBlend && (orbitBlend?.active_members.length ?? 0) > 0) seq.push('orbit_blend');
+    seq.push('exigencia', 'rhythm');
     if (photos.length > 0) seq.push('photos');
     seq.push('medals');
     if ((recap.top_items?.length ?? 0) >= 3) seq.push('podium');
     seq.push('climax');
     seq.push('poster');
     return seq;
-  }, [isAnnual, recap.total, recap.top_items?.length, photos.length]);
+  }, [isAnnual, hasOrbitBlend, orbitBlend?.active_members.length, recap.total, recap.top_items?.length, photos.length]);
 
   const totalSlides = slides.length;
   const activeKind = slides[slide];
@@ -326,7 +345,18 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
     if (muted) return;
 
-    if (activeKind === 'contrast' || activeKind === 'annual_overture') {
+    if (activeKind === 'orbit_opening') {
+      timers.push(
+        window.setTimeout(
+          () => soundEngine.playOrbitBlendIntro(Boolean(orbitBlend?.is_couple)),
+          140
+        )
+      );
+    } else if (activeKind === 'orbit_blend') {
+      [150, 320, 480].forEach((ms, i) => {
+        timers.push(window.setTimeout(() => soundEngine.playBadgePop(i + 1), ms));
+      });
+    } else if (activeKind === 'contrast' || activeKind === 'annual_overture') {
       [120, 250, 380, 500].forEach((ms) => {
         timers.push(window.setTimeout(() => soundEngine.playCountTick(), ms));
       });
@@ -764,6 +794,301 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
                 <span className="aurora-orb aurora-gold" />
                 <span className="aurora-orb aurora-coral" />
                 <span className="aurora-orb aurora-indigo" />
+              </div>
+            )}
+
+            {/* ================================================================
+                SHARED ÓRBITA BLEND SLIDES (Opening Constellation + Editorial Blend)
+               ================================================================ */}
+
+            {activeKind === 'orbit_opening' && orbitBlend && (
+              <div className="story-center orbit-opening-slide">
+                <span className="story-kicker story-stagger-1">
+                  CONSTELACIÓN DE LA ÓRBITA
+                </span>
+
+                <div
+                  className={`orbit-blend-stage ${
+                    orbitBlend.is_couple ? 'stage-couple' : 'stage-group'
+                  }`}
+                >
+                  {orbitBlend.is_couple ? (
+                    <>
+                      {/* Pareja: 2 avatars orbiting diagonally face-to-face with glowing orbital bridge */}
+                      <svg
+                        className="orbit-blend-bridge-svg"
+                        viewBox="0 0 220 220"
+                        aria-hidden="true"
+                      >
+                        <defs>
+                          <linearGradient id="blendBridgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#F2B84B" />
+                            <stop offset="100%" stopColor="#E87A5D" />
+                          </linearGradient>
+                        </defs>
+                        <circle
+                          cx="110"
+                          cy="110"
+                          r="78"
+                          fill="none"
+                          stroke="rgba(242, 184, 75, 0.22)"
+                          strokeWidth="1.2"
+                          strokeDasharray="4 6"
+                        />
+                        <path
+                          className="blend-bridge-arc"
+                          d="M 60 60 Q 145 44 160 160"
+                          fill="none"
+                          stroke="url(#blendBridgeGrad)"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          className="blend-bridge-arc arc-b"
+                          d="M 160 160 Q 75 176 60 60"
+                          fill="none"
+                          stroke="url(#blendBridgeGrad)"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+
+                      {orbitBlend.members.slice(0, 2).map((m, idx) => (
+                        <div
+                          key={m.user_id}
+                          className={`blend-couple-avatar pos-${idx}`}
+                        >
+                          <UserAvatar
+                            name={m.display_name}
+                            avatar={m.avatar}
+                            color={m.avatar_color}
+                            size={60}
+                            ring
+                          />
+                          <span className="blend-avatar-label">{m.first_name}</span>
+                        </div>
+                      ))}
+                    </>
+                  ) : (
+                    <>
+                      {/* Group (3+): 2 counter-rotating concentric rings (max 8 avatars) */}
+                      <div className="blend-ring blend-ring-outer">
+                        {orbitBlend.members.slice(0, 5).map((m, idx, arr) => {
+                          const angle = (idx / Math.max(1, arr.length)) * 360;
+                          return (
+                            <div
+                              key={m.user_id}
+                              className="blend-ring-node"
+                              style={
+                                {
+                                  '--deg': `${angle}deg`,
+                                  '--rad': '92px',
+                                } as React.CSSProperties
+                              }
+                            >
+                              <div className="blend-ring-node-upright outer">
+                                <UserAvatar
+                                  name={m.display_name}
+                                  avatar={m.avatar}
+                                  color={m.avatar_color}
+                                  size={42}
+                                  ring
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {orbitBlend.members.length > 5 && (
+                        <div className="blend-ring blend-ring-inner">
+                          {orbitBlend.members.slice(5, 8).map((m, idx, arr) => {
+                            const angle = (idx / Math.max(1, arr.length)) * 360 + 40;
+                            return (
+                              <div
+                                key={m.user_id}
+                                className="blend-ring-node"
+                                style={
+                                  {
+                                    '--deg': `${angle}deg`,
+                                    '--rad': '54px',
+                                  } as React.CSSProperties
+                                }
+                              >
+                                <div className="blend-ring-node-upright inner">
+                                  <UserAvatar
+                                    name={m.display_name}
+                                    avatar={m.avatar}
+                                    color={m.avatar_color}
+                                    size={34}
+                                    ring
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* Central Igniting 8-Point Dorulet Star */}
+                  <div className="blend-center-star">
+                    <DoruletLogo size={54} mode="loading" />
+                  </div>
+                </div>
+
+                <h2 className="story-stagger-3">
+                  Órbita {orbitBlend.orbit_name} · {periodTitle}
+                </h2>
+                <p className="story-desc story-stagger-4">
+                  {orbitBlend.total_members}{' '}
+                  {orbitBlend.total_members === 1 ? 'estrella' : 'estrellas'} compartiendo{' '}
+                  <strong>
+                    {recap.total} {recap.total === 1 ? 'recuerdo' : 'recuerdos'}
+                  </strong>
+                </p>
+              </div>
+            )}
+
+            {activeKind === 'orbit_blend' && orbitBlend && (
+              <div className="story-center orbit-blend-slide">
+                <span className="story-kicker story-stagger-1">
+                  <Orbit size={12} strokeWidth={2} /> BLEND DE {orbitBlend.orbit_name.toUpperCase()}
+                </span>
+
+                {orbitBlend.is_couple && orbitBlend.active_members.length >= 2 ? (
+                  <>
+                    <h2 className="story-stagger-2">
+                      {orbitBlend.contrast?.headline || 'Cara a cara'}
+                    </h2>
+                    {orbitBlend.contrast && (
+                      <p className="story-desc story-stagger-2">{orbitBlend.contrast.detail}</p>
+                    )}
+
+                    {/* Pareja Face-to-Face Split Comparison */}
+                    <div className="blend-couple-split story-stagger-3">
+                      {orbitBlend.active_members.slice(0, 2).map((m, idx) => {
+                        const isStrictest =
+                          orbitBlend.contrast?.kind === 'contrast' &&
+                          orbitBlend.contrast.strictest.user_id === m.user_id;
+                        const isWarmest =
+                          orbitBlend.contrast?.kind === 'contrast' &&
+                          orbitBlend.contrast.warmest.user_id === m.user_id;
+                        return (
+                          <div
+                            key={m.user_id}
+                            className={`blend-person-card ${idx === 0 ? 'side-a' : 'side-b'}`}
+                          >
+                            <UserAvatar
+                              name={m.display_name}
+                              avatar={m.avatar}
+                              color={m.avatar_color}
+                              size={50}
+                              ring={m.dorus_count > 0}
+                            />
+                            <strong>{m.first_name}</strong>
+                            <span className="blend-person-tag">
+                              {isStrictest
+                                ? 'Crítico exigente'
+                                : isWarmest
+                                ? 'Disfruta el viaje'
+                                : 'En sintonía'}
+                            </span>
+                            <div className="blend-person-avg tabular">
+                              ★ {m.avg_score.toFixed(1)}
+                            </div>
+                            <span className="blend-person-meta tabular">
+                              {m.count} {m.count === 1 ? 'recuerdo' : 'recuerdos'} · {m.share_pct}%
+                            </span>
+                            {m.top_category && (
+                              <span className="blend-person-cat">
+                                <AppIcon name={m.top_category_icon} size={11} /> {m.top_category}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="story-stagger-2">
+                      {orbitBlend.active_count <= 1
+                        ? `El motor de ${orbitBlend.orbit_name}`
+                        : 'Roles de la Órbita'}
+                    </h2>
+                    {orbitBlend.contrast && (
+                      <p className="story-desc story-stagger-2">{orbitBlend.contrast.detail}</p>
+                    )}
+
+                    {/* Group / Single-Active Role Award Cards (up to 4) */}
+                    <div className="blend-awards-grid story-stagger-3">
+                      {orbitBlend.awards.slice(0, 4).map((aw: OrbitBlendAward) => (
+                        <div key={aw.id} className={`blend-award-card accent-${aw.accent}`}>
+                          <div className="blend-award-top">
+                            <span className="blend-award-icon">
+                              {aw.icon === 'camera' ? (
+                                <Camera size={13} strokeWidth={2} />
+                              ) : aw.icon === 'pen' ? (
+                                <PenLine size={13} strokeWidth={2} />
+                              ) : aw.icon === 'flame' ? (
+                                <Flame size={13} strokeWidth={2} />
+                              ) : aw.icon === 'star' ? (
+                                <Star size={13} strokeWidth={2} />
+                              ) : (
+                                <Sparkles size={13} strokeWidth={2} />
+                              )}
+                            </span>
+                            <span className="blend-award-role">{aw.role}</span>
+                          </div>
+                          <div className="blend-award-winner">
+                            <UserAvatar
+                              name={aw.winner.display_name}
+                              avatar={aw.winner.avatar}
+                              color={aw.winner.avatar_color}
+                              size={30}
+                            />
+                            <div>
+                              <strong>{aw.winner.first_name}</strong>
+                              <span className="tabular">{aw.metric}</span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {/* Active Contributors Balance Bar (only active contributors, positive tone!) */}
+                {orbitBlend.active_members.length > 0 && (
+                  <div className="blend-balance-box story-stagger-4">
+                    <div className="blend-balance-bar" aria-label="Aporte al Álbum">
+                      {orbitBlend.active_members.map((m) => (
+                        <span
+                          key={m.user_id}
+                          style={{
+                            width: `${Math.max(8, m.share_pct)}%`,
+                            background: m.avatar_color || '#F2B84B',
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <div className="blend-balance-legend tabular">
+                      {orbitBlend.active_members.map((m) => (
+                        <span key={m.user_id}>
+                          <i style={{ background: m.avatar_color || '#F2B84B' }} />
+                          {m.first_name} {m.share_pct}%
+                        </span>
+                      ))}
+                    </div>
+                    {orbitBlend.active_count < orbitBlend.total_members && (
+                      <span className="blend-positive-note">
+                        ¡Pronto más estrellas de la Órbita se suman al marcador!
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

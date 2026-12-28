@@ -14290,3 +14290,461 @@ a,
 :root[data-theme='light'] .manage-member-pill {
   color: #4f46e5;
 }
+
+
+/* ============================================================================
+   CONSTELLATION MINIMUM REQUIREMENT, COMPANION QUICK CHIPS & ORBIT WRAPPED BLEND
+   ============================================================================ */
+
+.const-req-pill {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(242, 184, 75, 0.14);
+  border: 1px solid rgba(242, 184, 75, 0.34);
+  color: #f6ce7c;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.const-req-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.const-req-dots i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(248, 250, 252, 0.25);
+  border: 1px solid rgba(242, 184, 75, 0.5);
+}
+
+.const-req-dots i.is-lit {
+  background: #f2b84b;
+  box-shadow: 0 0 8px rgba(242, 184, 75, 0.75);
+}
+
+.constellation-one-star-hint {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 6;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: rgba(14, 19, 32, 0.84);
+  border: 1px solid rgba(242, 184, 75, 0.32);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: rgba(248, 250, 252, 0.86);
+}
+
+.constellation-one-star-hint strong {
+  color: #f6ce7c;
+}
+
+.companion-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+/* --- Orbit Wrapped Opening: "Constelación de la Órbita" (60fps GPU Orbital Animation) --- */
+.orbit-blend-stage {
+  position: relative;
+  width: 224px;
+  height: 224px;
+  margin: 6px auto 12px;
+  display: grid;
+  place-items: center;
+}
+
+.orbit-blend-bridge-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.blend-bridge-arc {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: blendBridgeDraw 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.32s forwards;
+}
+
+.blend-bridge-arc.arc-b {
+  animation-delay: 0.44s;
+}
+
+@keyframes blendBridgeDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.blend-center-star {
+  position: relative;
+  z-index: 4;
+  animation: blendCenterIgnite 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+@keyframes blendCenterIgnite {
+  from {
+    opacity: 0;
+    transform: scale(0.55) rotate(-45deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.blend-couple-avatar {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.blend-couple-avatar.pos-0 {
+  top: 12px;
+  left: 14px;
+  animation: blendAvatarInTL 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.blend-couple-avatar.pos-1 {
+  bottom: 8px;
+  right: 14px;
+  animation: blendAvatarInBR 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
+@keyframes blendAvatarInTL {
+  from {
+    opacity: 0;
+    transform: translate3d(-56px, -46px, 0) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes blendAvatarInBR {
+  from {
+    opacity: 0;
+    transform: translate3d(56px, 46px, 0) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.blend-avatar-label {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.78);
+  border: 1px solid rgba(242, 184, 75, 0.34);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+/* Group (3+): Two counter-rotating concentric rings */
+.blend-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.blend-ring-outer {
+  border: 1px dashed rgba(242, 184, 75, 0.28);
+  animation: blendOrbitSpinCW 22s linear infinite;
+}
+
+.blend-ring-inner {
+  inset: 38px;
+  border: 1px dashed rgba(139, 133, 245, 0.32);
+  animation: blendOrbitSpinCCW 16s linear infinite;
+}
+
+.blend-ring-node {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(var(--deg)) translateY(calc(var(--rad) * -1))
+    rotate(calc(var(--deg) * -1));
+}
+
+.blend-ring-node-upright.outer {
+  animation: blendOrbitSpinCCW 22s linear infinite;
+}
+
+.blend-ring-node-upright.inner {
+  animation: blendOrbitSpinCW 16s linear infinite;
+}
+
+@keyframes blendOrbitSpinCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes blendOrbitSpinCCW {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+/* --- Orbit Blend Slide & Wrapped Card (Pareja Split + Group Awards + Balance Bar) --- */
+.orbit-blend-slide {
+  width: 100%;
+  gap: 12px;
+}
+
+.blend-couple-split {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.blend-person-card {
+  padding: 14px 10px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(242, 184, 75, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.blend-person-card strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.96rem;
+  color: #f8fafc;
+}
+
+.blend-person-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(242, 184, 75, 0.2);
+  color: #f6ce7c;
+  font-size: 0.66rem;
+  font-weight: 800;
+}
+
+.blend-person-avg {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #f2b84b;
+}
+
+.blend-person-meta {
+  font-size: 0.7rem;
+  color: rgba(248, 250, 252, 0.78);
+}
+
+.blend-person-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  color: rgba(248, 250, 252, 0.72);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.blend-awards-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+
+.blend-award-card {
+  padding: 11px 11px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.blend-award-card.on-surface {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
+}
+
+.blend-award-card.accent-gold { border-color: rgba(242, 184, 75, 0.36); }
+.blend-award-card.accent-coral { border-color: rgba(232, 122, 93, 0.36); }
+.blend-award-card.accent-indigo { border-color: rgba(139, 133, 245, 0.36); }
+
+.blend-award-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.blend-award-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(242, 184, 75, 0.16);
+  color: #f2b84b;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.accent-coral .blend-award-icon {
+  background: rgba(232, 122, 93, 0.18);
+  color: #e87a5d;
+}
+
+.accent-indigo .blend-award-icon {
+  background: rgba(139, 133, 245, 0.18);
+  color: #8b85f5;
+}
+
+.blend-award-role {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.blend-award-card.on-surface .blend-award-role {
+  color: var(--text-primary);
+}
+
+.blend-award-winner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.blend-award-winner strong {
+  display: block;
+  font-size: 0.82rem;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.blend-award-card.on-surface .blend-award-winner strong {
+  color: var(--text-primary);
+}
+
+.blend-award-winner span {
+  display: block;
+  font-size: 0.7rem;
+  color: rgba(248, 250, 252, 0.74);
+}
+
+.blend-award-card.on-surface .blend-award-winner span {
+  color: var(--text-secondary);
+}
+
+.blend-balance-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.blend-balance-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+  background: rgba(248, 250, 252, 0.12);
+}
+
+.blend-balance-bar span {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.blend-balance-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: rgba(248, 250, 252, 0.88);
+}
+
+.blend-balance-box.on-surface .blend-balance-legend {
+  justify-content: flex-start;
+  color: var(--text-secondary);
+}
+
+.blend-balance-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.blend-balance-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.blend-positive-note {
+  font-size: 0.72rem;
+  color: #f6ce7c;
+  text-align: center;
+}
+
+.wrapped-blend-card {
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blend-ring-outer,
+  .blend-ring-inner,
+  .blend-ring-node-upright,
+  .blend-bridge-arc,
+  .blend-couple-avatar,
+  .blend-center-star {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}

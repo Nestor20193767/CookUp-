@@ -327,8 +327,10 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     : [];
 
   const companionText =
-    experience.compania === 'Solo' && experience.quien_fue
-      ? `Solo • ${experience.quien_fue}`
+    experience.compania === 'Solo'
+      ? 'Solo'
+      : experience.quien_fue
+      ? `${experience.compania || 'En Pareja'} • ${experience.quien_fue}`
       : experience.compania || 'En Pareja';
 
   const budgetText =

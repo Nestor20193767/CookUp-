@@ -1446,7 +1446,11 @@ def create_experience(
     )
 
     compania_val = payload.compania.strip() or "En Pareja"
-    quien_fue_val = payload.quien_fue.strip() if compania_val == "Solo" else ""
+    quien_fue_val = (
+        user.display_name
+        if compania_val == "Solo"
+        else payload.quien_fue.strip()
+    )
 
     # Snapshot unlocked achievement IDs before insert to detect newly earned medals
     existing_for_badges = (
@@ -1984,8 +1988,8 @@ def update_experience(
             value = round(float(value), 2)
         setattr(exp, field, value)
 
-    if exp.compania != "Solo":
-        exp.quien_fue = ""
+    if exp.compania == "Solo" and not (exp.quien_fue or "").strip():
+        exp.quien_fue = user.display_name
 
     db.commit()
     db.refresh(exp)
@@ -2265,6 +2269,7 @@ def get_recap(
             "golden_month": None,
             "awards": None,
             "half_year_comparison": None,
+            "orbit_blend": None,
             "badges": unlocked_all,
             "locked_badges": locked_all,
             "total_badges_catalog": len(unlocked_all) + len(locked_all),
@@ -2449,6 +2454,221 @@ def get_recap(
     # (consecutive months, 50/100 memories, 50 km constellation, >6m nostalgia) track accurately
     unlocked_badges, locked_badges = compute_achievements(experiences)
 
+    # Compute Spotify-Blend-style Orbit Blend insights when space is a shared Órbita
+    orbit_blend = None
+    if space_id.startswith("orbit_"):
+        orbit_row = db.query(Orbit).filter(Orbit.id == space_id).first()
+        if orbit_row:
+            member_pairs = (
+                db.query(OrbitMember, User)
+                .join(User, User.id == OrbitMember.user_id)
+                .filter(OrbitMember.orbit_id == space_id)
+                .order_by(OrbitMember.joined_at.asc(), OrbitMember.id.asc())
+                .all()
+            )
+
+            def _photo_count_for(raw_foto: str) -> int:
+                s = (raw_foto or "").strip()
+                if not s:
+                    return 0
+                if s.startswith("["):
+                    try:
+                        arr = json.loads(s)
+                        return len(arr) if isinstance(arr, list) else 1
+                    except Exception:
+                        return 1
+                return 1
+
+            member_stats_map: dict[str, dict] = {}
+            for _m, u in member_pairs:
+                first_name = (u.display_name or "Usuario").strip().split(" ")[0]
+                member_stats_map[u.id] = {
+                    "user_id": u.id,
+                    "display_name": u.display_name,
+                    "first_name": first_name,
+                    "avatar": u.avatar or "",
+                    "avatar_color": u.avatar_color or "#F2B84B",
+                    "count": 0,
+                    "scores": [],
+                    "dorus_count": 0,
+                    "photos_count": 0,
+                    "photo_memories_count": 0,
+                    "note_chars": 0,
+                    "cat_counts": defaultdict(int),
+                    "cat_icons": {},
+                }
+
+            for e in filtered:
+                aid = e.author_user_id
+                if aid and aid in member_stats_map:
+                    st = member_stats_map[aid]
+                    st["count"] += 1
+                    st["scores"].append(float(e.puntaje or 0))
+                    if float(e.puntaje or 0) >= 9.0:
+                        st["dorus_count"] += 1
+                    pc = _photo_count_for(e.foto or "")
+                    st["photos_count"] += pc
+                    if pc > 0:
+                        st["photo_memories_count"] += 1
+                    st["note_chars"] += len((e.comentarios or "").strip())
+                    cname = e.category.name if e.category else "Recuerdos"
+                    st["cat_counts"][cname] += 1
+                    st["cat_icons"][cname] = e.category.icon if e.category else "sparkles"
+
+            total_attributed = sum(st["count"] for st in member_stats_map.values())
+            members_summary = []
+            for st in member_stats_map.values():
+                cnt = st["count"]
+                avg_s = round(sum(st["scores"]) / cnt, 2) if cnt > 0 else 0.0
+                top_cat = None
+                top_cat_icon = "sparkles"
+                if st["cat_counts"]:
+                    top_cat = max(st["cat_counts"].items(), key=lambda x: x[1])[0]
+                    top_cat_icon = st["cat_icons"].get(top_cat, "sparkles")
+                share_pct = (
+                    round((cnt / total_attributed) * 100)
+                    if total_attributed > 0 and cnt > 0
+                    else 0
+                )
+                members_summary.append(
+                    {
+                        "user_id": st["user_id"],
+                        "display_name": st["display_name"],
+                        "first_name": st["first_name"],
+                        "avatar": st["avatar"],
+                        "avatar_color": st["avatar_color"],
+                        "count": cnt,
+                        "share_pct": share_pct,
+                        "avg_score": avg_s,
+                        "dorus_count": st["dorus_count"],
+                        "photos_count": st["photos_count"],
+                        "photo_memories_count": st["photo_memories_count"],
+                        "avg_note_len": round(st["note_chars"] / cnt) if cnt > 0 else 0,
+                        "top_category": top_cat,
+                        "top_category_icon": top_cat_icon,
+                    }
+                )
+
+            active_members = [m for m in members_summary if m["count"] > 0]
+            # Normalize active share percentages so visual balance bar always totals 100%
+            if active_members:
+                pct_sum = sum(m["share_pct"] for m in active_members)
+                if pct_sum != 100:
+                    active_members[0]["share_pct"] = max(
+                        1, active_members[0]["share_pct"] + (100 - pct_sum)
+                    )
+
+            # Editorial Contrast ("El Contraste de Criterio") when >= 2 active contributors
+            contrast = None
+            if len(active_members) >= 2:
+                sorted_by_avg = sorted(active_members, key=lambda m: m["avg_score"])
+                strictest = sorted_by_avg[0]
+                warmest = sorted_by_avg[-1]
+                diff = round(warmest["avg_score"] - strictest["avg_score"], 2)
+                if diff < 0.25:
+                    contrast = {
+                        "kind": "sync",
+                        "headline": "Misma sintonía",
+                        "detail": f"{strictest['first_name']} ({strictest['avg_score']:.1f}) y {warmest['first_name']} ({warmest['avg_score']:.1f}) califican en la misma frecuencia.",
+                        "strictest": strictest,
+                        "warmest": warmest,
+                    }
+                else:
+                    contrast = {
+                        "kind": "contrast",
+                        "headline": "Contraste de criterio",
+                        "detail": f"{strictest['first_name']} es el crítico exigente ({strictest['avg_score']:.1f}) · {warmest['first_name']} disfruta más el viaje ({warmest['avg_score']:.1f}).",
+                        "strictest": strictest,
+                        "warmest": warmest,
+                    }
+
+            # Up to 4 positive Orbit Role Awards (only active contributors)
+            blend_awards = []
+            if active_members:
+                # 1. Cazador de Dorus (or Mejor Ojo if 0 Dorus)
+                doru_winner = max(
+                    active_members, key=lambda m: (m["dorus_count"], m["avg_score"])
+                )
+                if doru_winner["dorus_count"] > 0:
+                    blend_awards.append(
+                        {
+                            "id": "cazador_dorus",
+                            "role": "Cazador de Dorus",
+                            "icon": "sparkles",
+                            "accent": "gold",
+                            "metric": f"{doru_winner['dorus_count']} {'Doru' if doru_winner['dorus_count'] == 1 else 'Dorus'}",
+                            "winner": doru_winner,
+                        }
+                    )
+                else:
+                    blend_awards.append(
+                        {
+                            "id": "mejor_ojo",
+                            "role": "Mejor ojo del periodo",
+                            "icon": "star",
+                            "accent": "gold",
+                            "metric": f"Prom. {doru_winner['avg_score']:.1f}/10",
+                            "winner": doru_winner,
+                        }
+                    )
+
+                # 2. El Fotógrafo
+                photo_winner = max(
+                    active_members,
+                    key=lambda m: (m["photos_count"], m["photo_memories_count"]),
+                )
+                if photo_winner["photos_count"] > 0:
+                    blend_awards.append(
+                        {
+                            "id": "fotografo",
+                            "role": "El Fotógrafo",
+                            "icon": "camera",
+                            "accent": "coral",
+                            "metric": f"{photo_winner['photos_count']} {'foto' if photo_winner['photos_count'] == 1 else 'fotos'}",
+                            "winner": photo_winner,
+                        }
+                    )
+
+                # 3. El Cronista
+                chronicler = max(active_members, key=lambda m: m["avg_note_len"])
+                if chronicler["avg_note_len"] >= 10:
+                    blend_awards.append(
+                        {
+                            "id": "cronista",
+                            "role": "El Cronista",
+                            "icon": "pen",
+                            "accent": "indigo",
+                            "metric": "Historias con detalle",
+                            "winner": chronicler,
+                        }
+                    )
+
+                # 4. Motor de la Órbita
+                motor = max(active_members, key=lambda m: (m["count"], m["avg_score"]))
+                blend_awards.append(
+                    {
+                        "id": "motor",
+                        "role": "Motor de la Órbita",
+                        "icon": "flame",
+                        "accent": "gold",
+                        "metric": f"{motor['count']} {'recuerdo' if motor['count'] == 1 else 'recuerdos'}",
+                        "winner": motor,
+                    }
+                )
+
+            orbit_blend = {
+                "orbit_id": orbit_row.id,
+                "orbit_name": orbit_row.name,
+                "orbit_type": orbit_row.orbit_type,
+                "is_couple": orbit_row.orbit_type == "pareja" or len(members_summary) <= 2,
+                "total_members": len(members_summary),
+                "active_count": len(active_members),
+                "members": members_summary[:8],
+                "active_members": active_members[:8],
+                "contrast": contrast,
+                "awards": blend_awards[:4],
+            }
+
     return {
         "mode": mode,
         "selected_period": selected,
@@ -2468,6 +2688,7 @@ def get_recap(
         "golden_month": golden_month,
         "awards": awards,
         "half_year_comparison": half_year_comparison,
+        "orbit_blend": orbit_blend,
         "badges": unlocked_badges,
         "locked_badges": locked_badges,
         "total_badges_catalog": len(unlocked_badges) + len(locked_badges),

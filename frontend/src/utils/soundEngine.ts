@@ -516,6 +516,23 @@ class DoruletSoundEngine {
     });
   }
 
+  /** Arpegio cálido de apertura para "Constelación de la Órbita" (Wrapped Blend) */
+  public playOrbitBlendIntro(isCouple = true): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Gentle orbital whoosh + warm ascending Cmaj9 celesta arpeggio
+    this.playTone(261.63, now, 0.45, 'sine', 0.05, 523.25);
+    const notes = isCouple
+      ? [523.25, 659.25, 783.99, 987.77, 1046.5]
+      : [440.0, 523.25, 659.25, 783.99, 987.77, 1174.66];
+    notes.forEach((freq, i) => {
+      const t = now + 0.28 + i * 0.062;
+      this.playTone(freq, t, 0.65, 'sine', 0.1);
+      this.playTone(freq * 2, t, 0.34, 'triangle', 0.02);
+    });
+  }
+
   /** Alias semántico al unirse a una Órbita */
   public playCircleJoin(variant: 'pareja' | 'grupal' = 'pareja'): void {
     this.playCircleCreate(variant);
