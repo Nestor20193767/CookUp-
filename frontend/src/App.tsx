@@ -338,6 +338,7 @@ export function App() {
     orbit?: string;
     openMemory?: string;
     openWrapped?: 'monthly' | 'annual';
+    openDuel?: boolean;
     tab?: TabKey;
     fromPush?: boolean;
     kind?: string;
@@ -534,10 +535,11 @@ export function App() {
         tabRaw === 'analytics' || tabRaw === 'wrapped' || tabRaw === 'ranking' || tabRaw === 'settings'
           ? tabRaw
           : undefined;
+      const openDuel = sp.get('openDuel') === '1';
       const fromPush = sp.get('fromPush') === '1';
       const kind = sp.get('kind') || undefined;
-      if (orbit || openMemory || openWrapped || tab) {
-        return { orbit, openMemory, openWrapped, tab, fromPush, kind };
+      if (orbit || openMemory || openWrapped || openDuel || tab) {
+        return { orbit, openMemory, openWrapped, openDuel, tab, fromPush, kind };
       }
     } catch {
       // ignore invalid URL
@@ -636,6 +638,14 @@ export function App() {
         refreshAll().catch(() => {});
         return;
       }
+    }
+
+    if (pendingDeepLink.openDuel) {
+      setActiveTab('ranking');
+      setDuelsSheetOpen(true);
+      setPendingDeepLink(null);
+      window.history.replaceState({}, '', '/');
+      return;
     }
 
     if (pendingDeepLink.openWrapped) {
@@ -2136,12 +2146,21 @@ export function App() {
             onClose={() => setDuelsSheetOpen(false)}
             onSaveDuelAsMemory={(duel) => {
               setDuelsSheetOpen(false);
+              const voteSummary = duel.votes
+                .map((v) => {
+                  const first = (v.display_name || 'Integrante').split(' ')[0];
+                  const sc = v.puntaje != null ? v.puntaje.toFixed(1) : '?';
+                  return v.comentario
+                    ? `${first} (${sc}): "${v.comentario}"`
+                    : `${first}: ${sc}/10`;
+                })
+                .join(' · ');
               openExperienceModal(null, null, {
                 nombre: duel.nombre,
                 categoriaName: duel.categoria,
                 direccion: duel.direccion,
                 puntaje: duel.avg_score ?? 9.0,
-                comentarios: `Duelo en ${activeSpaceName} (${duel.sync_pct ?? 100}% sincronía)`,
+                comentarios: `Sincronía ${duel.sync_pct ?? 100}% · ${voteSummary}`,
               });
             }}
           />

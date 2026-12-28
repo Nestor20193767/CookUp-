@@ -530,6 +530,77 @@ def send_orbit_joined_push_task(
         db.close()
 
 
+def send_duel_push_task(
+    session_factory,
+    orbit_id: str,
+    duel_id: str,
+    duel_name: str,
+    actor_user_id: str,
+    actor_name: str,
+    event_kind: str = "created",
+) -> None:
+    """
+    Notifies the other members of a shared Orbit when:
+    - 'created': someone starts a secret Sincronía round waiting for their score
+    - 'revealed': all votes are in and Polvo Estelar is ready to scratch!
+    """
+    db: Session = session_factory()
+    try:
+        orbit_row = db.query(Orbit).filter(Orbit.id == orbit_id).first()
+        orbit_name = orbit_row.name if orbit_row else "tu Órbita"
+        clean_actor = (actor_name or "Tu pareja").strip().split(" ")[0]
+        clean_place = (duel_name or "una experiencia").strip()
+        deep_link = f"/?orbit={orbit_id}&openDuel=1&fromPush=1"
+
+        if event_kind == "revealed":
+            title = f"✦ ¡Sincronía lista en {orbit_name}!"
+            body = f'Despeja el Polvo Estelar para ver su resultado en "{clean_place}".'
+            dedup = f"duel-rev:{duel_id}"
+            notif_kind = "doru"
+        else:
+            title = f"✦ {clean_actor} inició una Sincronía en {orbit_name}"
+            body = f'Califica en secreto "{clean_place}" para revelar su % de sincronía.'
+            dedup = f"duel-new:{duel_id}"
+            notif_kind = "recuerdo"
+
+        record_space_notifications(
+            db,
+            space_id=orbit_id,
+            kind=notif_kind,
+            title=title,
+            body=body,
+            deep_link=deep_link,
+            dedup_key=dedup,
+            exclude_user_id=actor_user_id,
+        )
+
+        _, vapid_priv = get_or_create_vapid_keys(db, "default")
+        subs = _collect_orbit_recipient_subs(
+            db, orbit_id, exclude_user_id=actor_user_id
+        )
+        if subs:
+            _dispatch_to_subscriptions(
+                db,
+                subs,
+                {
+                    "type": notif_kind,
+                    "title": title,
+                    "body": body,
+                    "image": None,
+                    "icon": "/icon-512.png",
+                    "badge": "/badge-96.png",
+                    "tag": f"dorulet-duel-{duel_id}-{event_kind}",
+                    "deepLink": deep_link,
+                    "experienceId": None,
+                },
+                vapid_priv,
+            )
+    except Exception as exc:
+        logger.warning("send_duel_push_task error: %s", exc)
+    finally:
+        db.close()
+
+
 def send_experience_push_task(
     session_factory,
     space_id: str,

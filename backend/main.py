@@ -54,6 +54,7 @@ from backend.push_service import (
     extract_cover_photo_bytes,
     get_or_create_vapid_keys,
     run_daily_push_triggers,
+    send_duel_push_task,
     send_experience_push_task,
     send_orbit_joined_push_task,
     send_test_push,
@@ -3055,6 +3056,7 @@ def list_duels(
 @app.post("/api/duels", response_model=DuelOut, status_code=201)
 def create_duel(
     payload: DuelCreate,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
@@ -3096,6 +3098,16 @@ def create_duel(
     )
     db.commit()
     db.refresh(duel)
+    background_tasks.add_task(
+        send_duel_push_task,
+        SessionLocal,
+        space_id,
+        duel.id,
+        duel.nombre,
+        user.id,
+        user.display_name,
+        "created",
+    )
     return _serialize_duel(db, duel, user.id)
 
 
@@ -3103,6 +3115,7 @@ def create_duel(
 def vote_duel(
     duel_id: str,
     payload: DuelVoteRequest,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
@@ -3154,12 +3167,26 @@ def vote_duel(
         .scalar()
         or 2
     )
+    just_revealed = False
     if total_votes >= max(2, int(member_count)):
+        if duel.status != "revealed":
+            just_revealed = True
         duel.status = "revealed"
         duel.revealed_at = now_iso
 
     db.commit()
     db.refresh(duel)
+    if just_revealed:
+        background_tasks.add_task(
+            send_duel_push_task,
+            SessionLocal,
+            space_id,
+            duel.id,
+            duel.nombre,
+            user.id,
+            user.display_name,
+            "revealed",
+        )
     return _serialize_duel(db, duel, user.id)
 
 

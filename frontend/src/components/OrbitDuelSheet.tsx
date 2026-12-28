@@ -49,6 +49,7 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
   const [votingDuelId, setVotingDuelId] = useState<string | null>(null);
   const [voteScore, setVoteScore] = useState(8.5);
   const [voteComment, setVoteComment] = useState('');
+  const [scratchedMap, setScratchedMap] = useState<Record<string, boolean>>({});
   const [heroKey, setHeroKey] = useState(0);
   const [dragY, setDragY] = useState(0);
   const dragStartRef = useRef<number | null>(null);
@@ -370,7 +371,12 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
                     </div>
                   ) : (
                     <div className="duel-revealed-wrap">
-                      <ScratchRevealCanvas label="Desliza para despejar">
+                      <ScratchRevealCanvas
+                        label="Desliza para despejar"
+                        onRevealed={() =>
+                          setScratchedMap((prev) => ({ ...prev, [d.id]: true }))
+                        }
+                      >
                         <div className="duel-result-inner">
                           <div className="duel-sync-banner">
                             <span className="duel-sync-pct tabular">{d.sync_pct ?? 100}% sincronía</span>
@@ -400,16 +406,18 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
                         </div>
                       </ScratchRevealCanvas>
 
-                      <button
-                        type="button"
-                        className="btn-ghost btn-sm mt-8"
-                        onClick={() => {
-                          soundEngine.playTap();
-                          onSaveDuelAsMemory(d);
-                        }}
-                      >
-                        <Sparkles size={13} /> Guardar promedio en el Álbum
-                      </button>
+                      {scratchedMap[d.id] && (
+                        <button
+                          type="button"
+                          className="btn-gold btn-full mt-8 wish-card"
+                          onClick={() => {
+                            soundEngine.playTap();
+                            onSaveDuelAsMemory(d);
+                          }}
+                        >
+                          <Sparkles size={14} strokeWidth={2} /> Completar y guardar en el Álbum
+                        </button>
+                      )}
                     </div>
                   )}
                 </article>
