@@ -14756,8 +14756,12 @@ a,
 }
 
 @keyframes lbScrubberDismissOut {
+  from {
+    transform: translate3d(0, var(--scrub-start-y, 0px), 0) scale(var(--scrub-start-scale, 1));
+    opacity: var(--scrub-start-opacity, 1);
+  }
   to {
-    transform: translate3d(0, 90px, 0) scale(0.92);
+    transform: translate3d(0, calc(var(--scrub-start-y, 0px) + 96px), 0) scale(0.9);
     opacity: 0;
   }
 }

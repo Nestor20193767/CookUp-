@@ -1033,7 +1033,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
         </div>
       </div>
 
-      {/* Floating Bottom Card Navigator / Scrubber (Anchored OUTSIDE the card; glides & fades with swipe-down!) */}
+      {/* Floating Bottom Card Navigator / Scrubber (Anchored OUTSIDE the card; glides & fades continuously with swipe-down!) */}
       {hasBottomNavigator && navigationList && (
         <div
           className={`lb-bottom-scrubber ${scrubbing ? 'is-scrubbing' : ''} ${
@@ -1041,7 +1041,11 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
           }`}
           style={
             dismissingOut
-              ? undefined
+              ? ({
+                  '--scrub-start-y': `${Math.round(dismissY * 0.72)}px`,
+                  '--scrub-start-scale': Math.max(0.92, 1 - dismissY / 1100).toFixed(3),
+                  '--scrub-start-opacity': Math.max(0, 1 - dismissY / 135).toFixed(3),
+                } as React.CSSProperties)
               : dismissY > 0
               ? {
                   transition: 'none',
