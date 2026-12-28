@@ -1,25 +1,86 @@
 import type {
   AnalyticsData,
+  AuthSessionResponse,
   Category,
   CurrencyCode,
   Experience,
   ExperiencePayload,
   HealthInfo,
   InsightsData,
+  MeResponse,
   NotificationItem,
+  OrbitInfo,
+  OrbitPreviewResponse,
+  OrbitType,
   PlaceSuggestion,
   PushDeviceInfo,
   RecapData,
   SpaceSettings,
+  UserProfile,
   ZoneOption,
 } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const PIN_STORAGE_KEY = 'cookup_access_pin';
+const TOKEN_STORAGE_KEY = 'dorulet_auth_token';
+const ACTIVE_SPACE_KEY = 'dorulet_active_space';
 const PUSH_ENDPOINT_KEY = 'dorulet_push_endpoint';
 
 export function getSavedPin(): string {
   return localStorage.getItem(PIN_STORAGE_KEY) || '';
+}
+
+export function savePin(pin: string): void {
+  if (pin) {
+    localStorage.setItem(PIN_STORAGE_KEY, pin);
+  } else {
+    localStorage.removeItem(PIN_STORAGE_KEY);
+  }
+}
+
+export function getAuthToken(): string {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveAuthToken(token: string): void {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+export function getActiveSpaceId(): string {
+  try {
+    return localStorage.getItem(ACTIVE_SPACE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveActiveSpaceId(spaceId: string): void {
+  try {
+    if (spaceId) {
+      localStorage.setItem(ACTIVE_SPACE_KEY, spaceId);
+    } else {
+      localStorage.removeItem(ACTIVE_SPACE_KEY);
+    }
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+export function clearAuthSession(): void {
+  saveAuthToken('');
+  saveActiveSpaceId('');
 }
 
 export function getCachedPushEndpoint(): string {
@@ -42,14 +103,6 @@ export function setCachedPushEndpoint(endpoint: string): void {
   }
 }
 
-export function savePin(pin: string): void {
-  if (pin) {
-    localStorage.setItem(PIN_STORAGE_KEY, pin);
-  } else {
-    localStorage.removeItem(PIN_STORAGE_KEY);
-  }
-}
-
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -60,6 +113,14 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {});
+  const token = getAuthToken();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  const activeSpace = getActiveSpaceId();
+  if (activeSpace && !headers.has('X-CookUp-Space')) {
+    headers.set('X-CookUp-Space', activeSpace);
+  }
   const pin = getSavedPin();
   if (pin) {
     headers.set('X-CookUp-Code', pin);
@@ -78,7 +139,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     try {
       const data = await res.json();
       if (data?.detail) {
-        detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
+        if (typeof data.detail === 'string') {
+          detail = data.detail;
+        } else if (Array.isArray(data.detail) && data.detail[0]?.msg) {
+          detail = String(data.detail[0].msg).replace(/^Value error,\s*/i, '');
+        } else {
+          detail = JSON.stringify(data.detail);
+        }
       }
     } catch {
       // ignore json parse failure
@@ -91,12 +158,119 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const api = {
   health: () => request<HealthInfo>('/api/health'),
-  authStatus: () => request<{ auth_required: boolean }>('/api/auth/status'),
+  authStatus: () =>
+    request<{
+      auth_required: boolean;
+      account_mode?: boolean;
+      has_legacy_album?: boolean;
+      legacy_count?: number;
+      legacy_pin_required?: boolean;
+    }>('/api/auth/status'),
   verifyPin: (code: string) =>
     request<{ valid: boolean }>('/api/auth/verify', {
       method: 'POST',
       body: JSON.stringify({ code }),
     }),
+
+  // Accounts & Profile
+  register: (payload: {
+    display_name: string;
+    email: string;
+    password: string;
+    accepted_terms: boolean;
+  }) =>
+    request<AuthSessionResponse>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  login: (payload: { email: string; password: string }) =>
+    request<AuthSessionResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  me: () => request<MeResponse>('/api/auth/me'),
+  updateProfile: (payload: {
+    display_name?: string;
+    avatar?: string;
+    avatar_color?: string;
+    onboarding_done?: boolean;
+  }) =>
+    request<{ user: UserProfile }>('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ ok: boolean }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+  exportUserJson: async () => {
+    const headers = new Headers();
+    const token = getAuthToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const res = await fetch(`${API_BASE}/api/auth/export-json`, { headers });
+    if (!res.ok) throw new ApiError('No se pudo exportar tus datos.', res.status);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Dorulet_MisDatos_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+  deleteAccount: (password: string, confirm_text: string) =>
+    request<{ deleted: boolean }>('/api/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify({ password, confirm_text }),
+    }),
+
+  // Órbitas (Shared Spaces)
+  listOrbits: () => request<OrbitInfo[]>('/api/orbits'),
+  createOrbit: (payload: { name: string; orbit_type: OrbitType; icon?: string }) =>
+    request<OrbitInfo>('/api/orbits', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  previewOrbit: (code: string) =>
+    request<OrbitPreviewResponse>(`/api/orbits/preview/${encodeURIComponent(code)}`),
+  joinOrbit: (code: string) =>
+    request<{ already_member: boolean; orbit: OrbitInfo }>('/api/orbits/join', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+  updateOrbit: (
+    orbitId: string,
+    payload: { name?: string; orbit_type?: OrbitType; icon?: string }
+  ) =>
+    request<OrbitInfo>(`/api/orbits/${encodeURIComponent(orbitId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  regenerateOrbitCode: (orbitId: string) =>
+    request<OrbitInfo>(`/api/orbits/${encodeURIComponent(orbitId)}/regenerate-code`, {
+      method: 'POST',
+    }),
+  leaveOrbit: (orbitId: string) =>
+    request<{ left: boolean; orbit_id: string; backed_up_count: number }>(
+      `/api/orbits/${encodeURIComponent(orbitId)}/leave`,
+      { method: 'POST' }
+    ),
+  deleteOrbit: (orbitId: string) =>
+    request<{ deleted: boolean; orbit_id: string; backed_up_count: number }>(
+      `/api/orbits/${encodeURIComponent(orbitId)}`,
+      { method: 'DELETE' }
+    ),
+  claimLegacyAlbum: (orbit_name: string, pin?: string) =>
+    request<{ claimed: boolean; migrated_count: number; orbit: OrbitInfo }>(
+      '/api/orbits/claim-legacy',
+      {
+        method: 'POST',
+        body: JSON.stringify({ orbit_name, pin: pin || null }),
+      }
+    ),
+
   zones: () => request<ZoneOption[]>('/api/zones'),
   searchPlaces: (q: string, lat?: number | null, lon?: number | null) => {
     const qs = new URLSearchParams({ q });
@@ -181,9 +355,11 @@ export const api = {
     const qs = new URLSearchParams();
     if (params?.category_id != null) qs.set('category_id', String(params.category_id));
     if (params?.min_score != null) qs.set('min_score', String(params.min_score));
-    if (params?.razon_especial && params.razon_especial !== 'Todas') qs.set('razon_especial', params.razon_especial);
+    if (params?.razon_especial && params.razon_especial !== 'Todas')
+      qs.set('razon_especial', params.razon_especial);
     if (params?.compania && params.compania !== 'Todas') qs.set('compania', params.compania);
-    if (params?.rango_costo && params.rango_costo !== 'Todos') qs.set('rango_costo', params.rango_costo);
+    if (params?.rango_costo && params.rango_costo !== 'Todos')
+      qs.set('rango_costo', params.rango_costo);
     if (params?.search?.trim()) qs.set('search', params.search.trim());
     if (params?.sort_by) qs.set('sort_by', params.sort_by);
     const query = qs.toString();
@@ -276,8 +452,10 @@ export const api = {
   // Excel Backup
   exportExcel: async () => {
     const headers = new Headers();
-    const pin = getSavedPin();
-    if (pin) headers.set('X-CookUp-Code', pin);
+    const token = getAuthToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const activeSpace = getActiveSpaceId();
+    if (activeSpace) headers.set('X-CookUp-Space', activeSpace);
     const res = await fetch(`${API_BASE}/api/export/excel`, { headers });
     if (!res.ok) throw new ApiError('No se pudo descargar el respaldo Excel.', res.status);
     const blob = await res.blob();

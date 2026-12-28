@@ -11,6 +11,7 @@ import {
   Lock,
   Monitor,
   Moon,
+  Orbit,
   Plus,
   Send,
   Settings,
@@ -18,12 +19,13 @@ import {
   Tag,
   Trash2,
   Upload,
+  User,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { api, savePin } from '../api';
-import type { Category, CurrencyCode, HealthInfo, PushDeviceInfo } from '../types';
+import type { Category, CurrencyCode, HealthInfo, PushDeviceInfo, UserProfile } from '../types';
 import {
   disablePushNotifications,
   enablePushNotifications,
@@ -52,6 +54,10 @@ interface SettingsViewProps {
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
   onLockedOut: () => void;
+  user?: UserProfile | null;
+  orbitsCount?: number;
+  onOpenProfile?: () => void;
+  onOpenOrbits?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -66,6 +72,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRefresh,
   onNotify,
   onLockedOut,
+  user = null,
+  orbitsCount = 0,
+  onOpenProfile,
+  onOpenOrbits,
 }) => {
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(currency);
   const [savingCurrency, setSavingCurrency] = useState(false);
@@ -269,6 +279,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p className="muted-sub">Personaliza tu moneda, categorías y respaldo en Excel</p>
         </div>
       </div>
+
+      {/* Account & Órbitas Quick Access Card */}
+      {user && (
+        <section className="settings-card">
+          <h3 className="heading-with-icon">
+            <User size={16} strokeWidth={1.75} className="accent-icon" />
+            Cuenta y Mis Órbitas
+          </h3>
+          <p className="muted-sub">
+            Sesión iniciada como <strong>{user.display_name}</strong> ({user.email}) ·{' '}
+            {orbitsCount} {orbitsCount === 1 ? 'Órbita activa' : 'Órbitas activas'}
+          </p>
+          <div className="backup-actions mt-12">
+            {onOpenProfile && (
+              <button
+                type="button"
+                className="btn-gold"
+                onClick={() => {
+                  soundEngine.playTap();
+                  onOpenProfile();
+                }}
+              >
+                <User size={15} strokeWidth={1.85} /> Mi Perfil y Privacidad
+              </button>
+            )}
+            {onOpenOrbits && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => {
+                  soundEngine.playTap();
+                  onOpenOrbits();
+                }}
+              >
+                <Orbit size={15} strokeWidth={1.85} /> Mis Órbitas
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Theme Appearance Preference (Auto follows iOS / Android System) */}
       <section className="settings-card">

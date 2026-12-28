@@ -2,8 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   Camera,
+  Check,
   Coins,
   ImagePlus,
+  Lock,
+  Orbit,
   PenLine,
   Plus,
   Repeat,
@@ -15,7 +18,14 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { Category, CurrencyCode, Experience, ExperiencePayload, ZoneOption } from '../types';
+import type {
+  Category,
+  CurrencyCode,
+  Experience,
+  ExperiencePayload,
+  OrbitInfo,
+  ZoneOption,
+} from '../types';
 import { compressImageToDataUrl } from '../utils/imageCompress';
 import { MAX_PHOTOS_PER_EXPERIENCE, parsePhotos, serializePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
@@ -31,6 +41,9 @@ interface ExperienceModalProps {
   defaultCurrency: CurrencyCode;
   editing: Experience | null;
   initialDate?: string | null;
+  personalSpaceId?: string;
+  activeSpaceId?: string;
+  orbits?: OrbitInfo[];
   onClose: () => void;
   onSave: (payload: ExperiencePayload, editingId?: string) => Promise<void>;
   onDelete?: (exp: Experience) => void;
@@ -70,6 +83,9 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   defaultCurrency,
   editing,
   initialDate = null,
+  personalSpaceId = '',
+  activeSpaceId = '',
+  orbits = [],
   onClose,
   onSave,
   onDelete,
@@ -96,6 +112,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   const [etiquetas, setEtiquetas] = useState('');
   const [fotos, setFotos] = useState<string[]>([]);
   const [processingPhotos, setProcessingPhotos] = useState(false);
+  const [selectedDestinations, setSelectedDestinations] = useState<string[]>([]);
 
   const [showNewCat, setShowNewCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
@@ -167,8 +184,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       setComentarios('');
       setEtiquetas('');
       setFotos([]);
+      const defaultDest = activeSpaceId || personalSpaceId;
+      setSelectedDestinations(defaultDest ? [defaultDest] : []);
     }
-  }, [isOpen, editing, initialDate, categories, today, defaultCurrency]);
+  }, [isOpen, editing, initialDate, categories, today, defaultCurrency, activeSpaceId, personalSpaceId]);
 
   // Lock background page scroll while modal is open & prevent native pull-to-refresh when swiping down at form top
   useEffect(() => {
@@ -395,6 +414,8 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           volveria,
           etiquetas: etiquetas.trim(),
           foto: serializePhotos(fotos),
+          target_spaces:
+            !editing && selectedDestinations.length > 0 ? selectedDestinations : undefined,
         },
         editing?.id
       );
@@ -472,6 +493,55 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
           noValidate
         >
           {error && <div className="inline-error">{error}</div>}
+
+          {/* Guardar en: Compact Multi-Destination Selector (Mi Álbum + Órbitas) */}
+          {!editing && personalSpaceId && orbits.length > 0 && (
+            <div className="form-group dest-picker-group">
+              <label className="heading-with-icon">
+                <Orbit size={14} strokeWidth={1.85} className="accent-icon" />
+                Guardar en:
+              </label>
+              <div className="dest-chip-rail">
+                {[
+                  { id: personalSpaceId, label: 'Mi Álbum', isPrivate: true },
+                  ...orbits.map((o) => ({ id: o.id, label: o.name, isPrivate: false })),
+                ].map((dest) => {
+                  const isOn = selectedDestinations.includes(dest.id);
+                  return (
+                    <button
+                      key={dest.id}
+                      type="button"
+                      className={`dest-chip ${isOn ? 'active' : ''}`}
+                      onClick={() => {
+                        soundEngine.playChipTick();
+                        setSelectedDestinations((prev) => {
+                          if (prev.includes(dest.id)) {
+                            // Always keep at least 1 destination selected
+                            if (prev.length <= 1) return prev;
+                            return prev.filter((x) => x !== dest.id);
+                          }
+                          return [...prev, dest.id];
+                        });
+                      }}
+                    >
+                      {dest.isPrivate ? (
+                        <Lock size={12} strokeWidth={2} />
+                      ) : (
+                        <Orbit size={12} strokeWidth={2} />
+                      )}
+                      <span>{dest.label}</span>
+                      {isOn && <Check size={12} strokeWidth={2.5} />}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="field-hint">
+                {selectedDestinations.length === 1 && selectedDestinations[0] === personalSpaceId
+                  ? '100% privado en tu Mi Álbum.'
+                  : 'Solo se comparten los recuerdos elegidos · nunca tu ubicación en vivo.'}
+              </span>
+            </div>
+          )}
 
           {/* Nombre */}
           <div

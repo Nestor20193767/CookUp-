@@ -2,6 +2,7 @@
 CookUp REST API — FastAPI Backend for Azure Container Apps + Azure SQL Database
 """
 
+import json
 import os
 import threading
 import time
@@ -18,6 +19,16 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session, defer, joinedload
 
+from backend.auth_utils import (
+    create_access_token,
+    decode_access_token,
+    format_invite_code,
+    generate_invite_code,
+    get_jwt_secret,
+    hash_password,
+    normalize_invite_code,
+    verify_password,
+)
 from backend.database import Base, DB_ENGINE_KIND, SessionLocal, engine, get_db, wait_for_database_ready
 from backend.geocoder import reverse_geocode, search_places
 from backend.insights import (
@@ -25,30 +36,53 @@ from backend.insights import (
     extract_zone_display,
     pick_best_zone_display,
 )
-from backend.models import Category, Experience, NotificationEvent, PushSubscription, SpaceSetting, utc_now_iso
+from backend.models import (
+    Category,
+    Experience,
+    NotificationEvent,
+    Orbit,
+    OrbitMember,
+    PushSubscription,
+    SpaceSetting,
+    User,
+    utc_now_iso,
+)
 from backend.push_service import (
     extract_cover_photo_bytes,
     get_or_create_vapid_keys,
     run_daily_push_triggers,
     send_experience_push_task,
+    send_orbit_joined_push_task,
     send_test_push,
     verify_cover_token,
 )
 from backend.schemas import (
+    AuthLoginRequest,
+    AuthRegisterRequest,
     AuthVerifyRequest,
     CategoryCreate,
     CategoryOut,
     CategoryUpdate,
+    ChangePasswordRequest,
+    ClaimLegacyRequest,
+    DeleteAccountRequest,
     ExperienceCreate,
     ExperienceOut,
     ExperienceUpdate,
     NotificationItemOut,
+    OrbitCreateRequest,
+    OrbitJoinRequest,
+    OrbitMemberOut,
+    OrbitOut,
+    OrbitUpdateRequest,
     PushDeviceOut,
     PushPublicKeyOut,
     PushSubscribeRequest,
     PushUnsubscribeRequest,
     SpaceSettingsOut,
     SpaceSettingsUpdate,
+    UserProfileOut,
+    UserProfileUpdate,
 )
 from backend.seed import (
     export_db_to_excel_bytes,
@@ -131,21 +165,285 @@ app.add_middleware(
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
 
+ORBIT_DEFAULT_ICONS = {
+    "pareja": "heart",
+    "amigos": "users",
+    "familia": "home",
+    "trabajo": "briefcase",
+    "otro": "sparkles",
+}
+
+AVATAR_PALETTE = ["#F2B84B", "#E87A5D", "#8B85F5", "#38BDF8", "#34D399", "#F472B6"]
+
+
+def _personal_space_id(user_id: str) -> str:
+    return f"user_{user_id}"
+
+
+def _extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
+    if not authorization:
+        return None
+    parts = authorization.strip().split(" ", 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
+        return parts[1].strip()
+    return None
+
+
+def get_current_user(
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+) -> User:
+    token = _extract_bearer_token(authorization)
+    if not token:
+        raise HTTPException(status_code=401, detail="Inicia sesión para acceder a tu Álbum.")
+    secret = get_jwt_secret(db)
+    payload = decode_access_token(token, secret)
+    if not payload or not payload.get("sub"):
+        raise HTTPException(status_code=401, detail="Tu sesión expiró. Vuelve a iniciar sesión.")
+    user = db.query(User).filter(User.id == payload["sub"]).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Cuenta no encontrada. Vuelve a iniciar sesión.")
+    return user
+
+
+def _get_user_allowed_spaces(db: Session, user: User) -> list[str]:
+    orbit_rows = (
+        db.query(OrbitMember.orbit_id)
+        .filter(OrbitMember.user_id == user.id)
+        .all()
+    )
+    return [_personal_space_id(user.id)] + [r[0] for r in orbit_rows]
+
+
+def _ensure_space_initialized(db: Session, space_id: str) -> None:
+    has_cat = db.query(Category.id).filter(Category.space_id == space_id).first()
+    if not has_cat:
+        initialize_clean_space(db, space_id)
+
+
 def verify_access(
-    x_cookup_code: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
     x_cookup_space: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
 ) -> str:
     """
-    Validates optional shared access PIN (for private couple deployment)
-    and resolves tenant space_id for future multi-user scaling.
+    Validates Bearer JWT and strictly verifies that the authenticated user
+    owns the requested personal space (Mi Álbum) or is a member of the requested Órbita.
     """
-    if APP_ACCESS_CODE and x_cookup_code != APP_ACCESS_CODE:
-        raise HTTPException(status_code=401, detail="Código de acceso inválido o requerido.")
-    space = (x_cookup_space or "default").strip()[:64] or "default"
-    return space
+    user = get_current_user(authorization=authorization, db=db)
+    personal = _personal_space_id(user.id)
+    requested = (x_cookup_space or "").strip()[:64]
+
+    if not requested or requested == personal or requested == "default":
+        _ensure_space_initialized(db, personal)
+        return personal
+
+    membership = (
+        db.query(OrbitMember)
+        .filter(OrbitMember.orbit_id == requested, OrbitMember.user_id == user.id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=403, detail="No tienes acceso a esta Órbita.")
+    _ensure_space_initialized(db, requested)
+    return requested
 
 
-def _serialize_experience(exp: Experience) -> ExperienceOut:
+def _serialize_user(user: User) -> UserProfileOut:
+    return UserProfileOut(
+        id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        avatar=user.avatar or "",
+        avatar_color=user.avatar_color or "#F2B84B",
+        personal_space_id=_personal_space_id(user.id),
+        onboarding_done=bool(user.onboarding_done),
+        created_at=user.created_at or "",
+    )
+
+
+def _serialize_orbit(db: Session, orbit: Orbit, viewer_user_id: str) -> OrbitOut:
+    member_rows = (
+        db.query(OrbitMember, User)
+        .join(User, User.id == OrbitMember.user_id)
+        .filter(OrbitMember.orbit_id == orbit.id)
+        .order_by(OrbitMember.joined_at.asc(), OrbitMember.id.asc())
+        .all()
+    )
+    members_out: list[OrbitMemberOut] = []
+    viewer_role = "member"
+    for m, u in member_rows:
+        if u.id == viewer_user_id:
+            viewer_role = m.role or "member"
+        members_out.append(
+            OrbitMemberOut(
+                user_id=u.id,
+                display_name=u.display_name,
+                avatar=u.avatar or "",
+                avatar_color=u.avatar_color or "#F2B84B",
+                role=m.role or "member",
+                joined_at=m.joined_at or "",
+            )
+        )
+    return OrbitOut(
+        id=orbit.id,
+        name=orbit.name,
+        orbit_type=orbit.orbit_type if orbit.orbit_type in ORBIT_DEFAULT_ICONS else "otro",
+        icon=orbit.icon or ORBIT_DEFAULT_ICONS.get(orbit.orbit_type, "sparkles"),
+        invite_code=orbit.invite_code,
+        invite_code_formatted=format_invite_code(orbit.invite_code),
+        role=viewer_role,
+        is_admin=(viewer_role == "admin"),
+        members=members_out,
+        member_count=len(members_out),
+        created_at=orbit.created_at or "",
+    )
+
+
+def _list_user_orbits(db: Session, user_id: str) -> list[OrbitOut]:
+    rows = (
+        db.query(Orbit)
+        .join(OrbitMember, OrbitMember.orbit_id == Orbit.id)
+        .filter(OrbitMember.user_id == user_id)
+        .order_by(Orbit.created_at.asc())
+        .all()
+    )
+    return [_serialize_orbit(db, o, user_id) for o in rows]
+
+
+def _unique_invite_code(db: Session) -> str:
+    for _ in range(30):
+        code = generate_invite_code()
+        exists = db.query(Orbit.id).filter(Orbit.invite_code == code).first()
+        if not exists:
+            return code
+    return uuid.uuid4().hex[:6].upper()
+
+
+def _find_or_create_category_in_space(
+    db: Session, target_space_id: str, cat_name: str, cat_icon: str
+) -> Category:
+    _ensure_space_initialized(db, target_space_id)
+    clean_name = (cat_name or "Recuerdos").strip()[:60]
+    existing = (
+        db.query(Category)
+        .filter(
+            Category.space_id == target_space_id,
+            func.lower(Category.name) == clean_name.lower(),
+        )
+        .first()
+    )
+    if existing:
+        return existing
+    new_cat = Category(
+        space_id=target_space_id,
+        name=clean_name,
+        icon=(cat_icon or pick_category_icon(clean_name))[:16],
+        created_at=utc_now_iso(),
+    )
+    db.add(new_cat)
+    db.flush()
+    return new_cat
+
+
+def _backup_user_memories_to_personal(db: Session, orbit_id: str, user: User) -> int:
+    """
+    Copies all memories authored by `user` inside `orbit_id` into `user_<id>` (Mi Álbum),
+    strictly preventing duplicates via origin_id and (nombre, fecha, puntaje) fingerprint.
+    """
+    personal_space = _personal_space_id(user.id)
+    _ensure_space_initialized(db, personal_space)
+
+    authored = (
+        db.query(Experience)
+        .options(joinedload(Experience.category))
+        .filter(Experience.space_id == orbit_id, Experience.author_user_id == user.id)
+        .all()
+    )
+    if not authored:
+        return 0
+
+    existing_personal = (
+        db.query(Experience)
+        .options(defer(Experience.foto))
+        .filter(Experience.space_id == personal_space)
+        .all()
+    )
+    seen_origins: set[str] = set()
+    seen_fingerprints: set[tuple[str, str, float]] = set()
+    for p in existing_personal:
+        seen_origins.add(p.id)
+        if p.origin_id:
+            seen_origins.add(p.origin_id)
+        seen_fingerprints.add(
+            ((p.nombre or "").strip().lower(), (p.fecha or "")[:10], round(float(p.puntaje or 0), 1))
+        )
+
+    copied = 0
+    for mem in authored:
+        root_origin = mem.origin_id or mem.id
+        fp = (
+            (mem.nombre or "").strip().lower(),
+            (mem.fecha or "")[:10],
+            round(float(mem.puntaje or 0), 1),
+        )
+        if root_origin in seen_origins or mem.id in seen_origins or fp in seen_fingerprints:
+            continue
+
+        cat_name = mem.category.name if mem.category else "Eventos & Salidas"
+        cat_icon = mem.category.icon if mem.category else "sparkles"
+        dest_cat = _find_or_create_category_in_space(db, personal_space, cat_name, cat_icon)
+
+        clone = Experience(
+            id=f"exp-{uuid.uuid4().hex[:8]}",
+            space_id=personal_space,
+            category_id=dest_cat.id,
+            nombre=mem.nombre,
+            puntaje=mem.puntaje,
+            fecha=mem.fecha,
+            direccion=mem.direccion or "",
+            lat=mem.lat,
+            lon=mem.lon,
+            razon_especial=mem.razon_especial or "Casual / Salida cotidiana",
+            comentarios=mem.comentarios or "",
+            compania=mem.compania or "Solo",
+            quien_fue=mem.quien_fue or "",
+            rango_costo=mem.rango_costo or "$$",
+            monto=mem.monto,
+            moneda=mem.moneda or "PEN",
+            volveria=mem.volveria or "¡Sin duda!",
+            etiquetas=mem.etiquetas or "",
+            foto=mem.foto or "",
+            author_user_id=user.id,
+            author_name=user.display_name,
+            origin_id=root_origin,
+            fecha_registro=mem.fecha_registro or utc_now_iso(),
+        )
+        db.add(clone)
+        seen_origins.add(root_origin)
+        seen_fingerprints.add(fp)
+        copied += 1
+
+    if copied > 0:
+        _invalidate_space_cache(personal_space)
+    return copied
+
+
+def _legacy_album_count(db: Session) -> int:
+    return int(
+        db.query(func.count(Experience.id))
+        .filter(Experience.space_id == "default")
+        .scalar()
+        or 0
+    )
+
+
+def _serialize_experience(exp: Experience, viewer_user_id: Optional[str] = None) -> ExperienceOut:
+    is_orbit = (exp.space_id or "").startswith("orbit_")
+    can_edit = True
+    if is_orbit and viewer_user_id and exp.author_user_id:
+        can_edit = exp.author_user_id == viewer_user_id
+
     return ExperienceOut(
         id=exp.id,
         category_id=exp.category_id,
@@ -167,12 +465,15 @@ def _serialize_experience(exp: Experience) -> ExperienceOut:
         volveria=exp.volveria or "¡Sin duda!",
         etiquetas=exp.etiquetas or "",
         foto=exp.foto or "",
+        author_user_id=exp.author_user_id,
+        author_name=exp.author_name or "",
+        can_edit=can_edit,
         fecha_registro=exp.fecha_registro or "",
     )
 
 
 # ==============================================================================
-# HEALTH & AUTH
+# HEALTH, ACCOUNTS & AUTH
 # ==============================================================================
 
 
@@ -182,14 +483,22 @@ def health_check():
         "status": "ok",
         "service": "dorulet-api",
         "database": DB_ENGINE_KIND,
-        "auth_required": bool(APP_ACCESS_CODE),
+        "auth_required": True,
+        "account_mode": True,
         "timestamp": utc_now_iso(),
     }
 
 
 @app.get("/api/auth/status")
-def auth_status():
-    return {"auth_required": bool(APP_ACCESS_CODE)}
+def auth_status(db: Session = Depends(get_db)):
+    legacy_cnt = _legacy_album_count(db)
+    return {
+        "auth_required": True,
+        "account_mode": True,
+        "has_legacy_album": legacy_cnt > 0,
+        "legacy_count": legacy_cnt,
+        "legacy_pin_required": bool(APP_ACCESS_CODE),
+    }
 
 
 @app.post("/api/auth/verify")
@@ -199,6 +508,624 @@ def auth_verify(payload: AuthVerifyRequest):
     if payload.code.strip() != APP_ACCESS_CODE:
         raise HTTPException(status_code=401, detail="PIN incorrecto. Inténtalo de nuevo.")
     return {"valid": True}
+
+
+@app.post("/api/auth/register", status_code=201)
+def auth_register(payload: AuthRegisterRequest, db: Session = Depends(get_db)):
+    if not payload.accepted_terms:
+        raise HTTPException(
+            status_code=400,
+            detail="Debes aceptar la Política de Privacidad y Términos para crear tu cuenta.",
+        )
+
+    exists = db.query(User.id).filter(func.lower(User.email) == payload.email.lower()).first()
+    if exists:
+        raise HTTPException(
+            status_code=409,
+            detail="Ya existe una cuenta registrada con ese correo electrónico.",
+        )
+
+    user_id = f"usr_{uuid.uuid4().hex[:12]}"
+    color = AVATAR_PALETTE[sum(ord(c) for c in payload.email) % len(AVATAR_PALETTE)]
+    user = User(
+        id=user_id,
+        email=payload.email,
+        password_hash=hash_password(payload.password),
+        display_name=payload.display_name,
+        avatar="",
+        avatar_color=color,
+        onboarding_done=0,
+        accepted_terms_at=utc_now_iso(),
+        created_at=utc_now_iso(),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    # Initialize user's private Mi Álbum space immediately
+    initialize_clean_space(db, _personal_space_id(user.id))
+
+    secret = get_jwt_secret(db)
+    token = create_access_token(user.id, user.email, secret)
+    legacy_cnt = _legacy_album_count(db)
+    return {
+        "token": token,
+        "user": _serialize_user(user).model_dump(),
+        "orbits": [],
+        "has_legacy_album": legacy_cnt > 0,
+        "legacy_count": legacy_cnt,
+        "legacy_pin_required": bool(APP_ACCESS_CODE),
+    }
+
+
+@app.post("/api/auth/login")
+def auth_login(payload: AuthLoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(func.lower(User.email) == payload.email.lower()).first()
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Correo o contraseña incorrectos.")
+
+    _ensure_space_initialized(db, _personal_space_id(user.id))
+    secret = get_jwt_secret(db)
+    token = create_access_token(user.id, user.email, secret)
+    orbits = _list_user_orbits(db, user.id)
+    legacy_cnt = _legacy_album_count(db)
+    return {
+        "token": token,
+        "user": _serialize_user(user).model_dump(),
+        "orbits": [o.model_dump() for o in orbits],
+        "has_legacy_album": legacy_cnt > 0,
+        "legacy_count": legacy_cnt,
+        "legacy_pin_required": bool(APP_ACCESS_CODE),
+    }
+
+
+@app.get("/api/auth/me")
+def auth_me(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    personal = _personal_space_id(user.id)
+    _ensure_space_initialized(db, personal)
+    orbits = _list_user_orbits(db, user.id)
+    allowed_spaces = [personal] + [o.id for o in orbits]
+
+    # Personal stats across user's own Mi Álbum + memories they authored in Órbitas
+    own_exps = (
+        db.query(Experience)
+        .options(joinedload(Experience.category), defer(Experience.foto))
+        .filter(
+            Experience.space_id.in_(allowed_spaces),
+            (Experience.space_id == personal) | (Experience.author_user_id == user.id),
+        )
+        .all()
+    )
+    # Deduplicate by origin_id/id so shared copies aren't double-counted in personal stats
+    seen_roots: set[str] = set()
+    unique_own: list[Experience] = []
+    for e in own_exps:
+        root = e.origin_id or e.id
+        if root in seen_roots:
+            continue
+        seen_roots.add(root)
+        unique_own.append(e)
+
+    total_memories = len(unique_own)
+    total_dorus = sum(1 for e in unique_own if float(e.puntaje or 0) >= 9.0)
+    unlocked_badges, _ = compute_achievements(unique_own)
+    legacy_cnt = _legacy_album_count(db)
+
+    return {
+        "user": _serialize_user(user).model_dump(),
+        "orbits": [o.model_dump() for o in orbits],
+        "stats": {
+            "total_memories": total_memories,
+            "total_dorus": total_dorus,
+            "orbits_count": len(orbits),
+            "unlocked_badges": len(unlocked_badges),
+        },
+        "has_legacy_album": legacy_cnt > 0,
+        "legacy_count": legacy_cnt,
+        "legacy_pin_required": bool(APP_ACCESS_CODE),
+    }
+
+
+@app.patch("/api/auth/profile")
+def update_profile(
+    payload: UserProfileUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    name_changed = False
+    if payload.display_name is not None:
+        clean_name = payload.display_name.strip()
+        if len(clean_name) < 2:
+            raise HTTPException(status_code=400, detail="El nombre debe tener al menos 2 caracteres.")
+        if clean_name != user.display_name:
+            user.display_name = clean_name
+            name_changed = True
+    if payload.avatar is not None:
+        user.avatar = payload.avatar.strip()
+    if payload.avatar_color is not None and payload.avatar_color.strip():
+        user.avatar_color = payload.avatar_color.strip()[:16]
+    if payload.onboarding_done is not None:
+        user.onboarding_done = 1 if payload.onboarding_done else 0
+
+    if name_changed:
+        db.query(Experience).filter(Experience.author_user_id == user.id).update(
+            {Experience.author_name: user.display_name},
+            synchronize_session=False,
+        )
+
+    db.commit()
+    db.refresh(user)
+    return {"user": _serialize_user(user).model_dump()}
+
+
+@app.post("/api/auth/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="La contraseña actual no es correcta.")
+    user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/api/auth/export-json")
+def export_user_data_json(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    personal = _personal_space_id(user.id)
+    orbits = _list_user_orbits(db, user.id)
+    allowed_spaces = [personal] + [o.id for o in orbits]
+
+    rows = (
+        db.query(Experience)
+        .options(joinedload(Experience.category))
+        .filter(
+            Experience.space_id.in_(allowed_spaces),
+            (Experience.space_id == personal) | (Experience.author_user_id == user.id),
+        )
+        .order_by(Experience.fecha.desc())
+        .all()
+    )
+
+    export_payload = {
+        "exported_at": utc_now_iso(),
+        "law_reference": "Ley 29733 — Portabilidad de Datos Personales (Dorulet)",
+        "profile": _serialize_user(user).model_dump(),
+        "orbits": [
+            {
+                "id": o.id,
+                "name": o.name,
+                "orbit_type": o.orbit_type,
+                "role": o.role,
+                "member_count": o.member_count,
+            }
+            for o in orbits
+        ],
+        "memories": [
+            {
+                **_serialize_experience(e, user.id).model_dump(),
+                "space_id": e.space_id,
+            }
+            for e in rows
+        ],
+    }
+    raw_bytes = json.dumps(export_payload, ensure_ascii=False, indent=2).encode("utf-8")
+    filename = f"Dorulet_MisDatos_{datetime.now().strftime('%Y%m%d')}.json"
+    return StreamingResponse(
+        iter([raw_bytes]),
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.delete("/api/auth/account")
+def delete_user_account(
+    payload: DeleteAccountRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=400, detail="Contraseña incorrecta. No se eliminó la cuenta.")
+
+    personal = _personal_space_id(user.id)
+
+    # Handle memberships cleanly (promote oldest member if admin; delete empty orbits)
+    memberships = db.query(OrbitMember).filter(OrbitMember.user_id == user.id).all()
+    for m in memberships:
+        oid = m.orbit_id
+        was_admin = m.role == "admin"
+        db.delete(m)
+        db.flush()
+
+        remaining = (
+            db.query(OrbitMember)
+            .filter(OrbitMember.orbit_id == oid)
+            .order_by(OrbitMember.joined_at.asc(), OrbitMember.id.asc())
+            .all()
+        )
+        if not remaining:
+            db.query(Experience).filter(Experience.space_id == oid).delete(synchronize_session=False)
+            db.query(Category).filter(Category.space_id == oid).delete(synchronize_session=False)
+            db.query(SpaceSetting).filter(SpaceSetting.space_id == oid).delete(synchronize_session=False)
+            db.query(NotificationEvent).filter(NotificationEvent.space_id == oid).delete(synchronize_session=False)
+            db.query(Orbit).filter(Orbit.id == oid).delete(synchronize_session=False)
+            _invalidate_space_cache(oid)
+        elif was_admin and not any(r.role == "admin" for r in remaining):
+            remaining[0].role = "admin"
+
+    # Delete personal space data & push devices
+    db.query(Experience).filter(Experience.space_id == personal).delete(synchronize_session=False)
+    db.query(Category).filter(Category.space_id == personal).delete(synchronize_session=False)
+    db.query(SpaceSetting).filter(SpaceSetting.space_id == personal).delete(synchronize_session=False)
+    db.query(NotificationEvent).filter(NotificationEvent.space_id == personal).delete(synchronize_session=False)
+    db.query(PushSubscription).filter(
+        (PushSubscription.user_id == user.id) | (PushSubscription.space_id == personal)
+    ).delete(synchronize_session=False)
+    db.delete(user)
+    db.commit()
+    _invalidate_space_cache(personal)
+    return {"deleted": True}
+
+
+# ==============================================================================
+# ÓRBITAS (SHARED SPACES — LIFE360-INSPIRED)
+# ==============================================================================
+
+
+@app.get("/api/orbits", response_model=list[OrbitOut])
+def list_orbits(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return _list_user_orbits(db, user.id)
+
+
+@app.post("/api/orbits", response_model=OrbitOut, status_code=201)
+def create_orbit(
+    payload: OrbitCreateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    orbit_id = f"orbit_{uuid.uuid4().hex[:10]}"
+    icon = (payload.icon or "").strip() or ORBIT_DEFAULT_ICONS.get(payload.orbit_type, "sparkles")
+    code = _unique_invite_code(db)
+
+    orbit = Orbit(
+        id=orbit_id,
+        name=payload.name,
+        orbit_type=payload.orbit_type,
+        icon=icon[:24],
+        invite_code=code,
+        created_by=user.id,
+        created_at=utc_now_iso(),
+    )
+    db.add(orbit)
+    db.flush()
+    db.add(
+        OrbitMember(
+            orbit_id=orbit_id,
+            user_id=user.id,
+            role="admin",
+            joined_at=utc_now_iso(),
+        )
+    )
+    db.commit()
+    initialize_clean_space(db, orbit_id)
+    return _serialize_orbit(db, orbit, user.id)
+
+
+@app.get("/api/orbits/preview/{code}")
+def preview_orbit_by_code(
+    code: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    norm = normalize_invite_code(code)
+    if len(norm) < 4:
+        raise HTTPException(status_code=404, detail="Código de Órbita inválido o expirado.")
+
+    orbit = db.query(Orbit).filter(Orbit.invite_code == norm).first()
+    if not orbit:
+        raise HTTPException(status_code=404, detail="Código de Órbita inválido o expirado.")
+
+    serialized = _serialize_orbit(db, orbit, user.id)
+    already_member = any(m.user_id == user.id for m in serialized.members)
+    is_full = (orbit.orbit_type == "pareja") and (serialized.member_count >= 2) and (not already_member)
+    return {
+        "orbit": serialized.model_dump(),
+        "already_member": already_member,
+        "is_full": is_full,
+    }
+
+
+@app.post("/api/orbits/join")
+def join_orbit(
+    payload: OrbitJoinRequest,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    norm = normalize_invite_code(payload.code)
+    orbit = db.query(Orbit).filter(Orbit.invite_code == norm).first()
+    if not orbit:
+        raise HTTPException(status_code=404, detail="Código de Órbita inválido o expirado.")
+
+    existing = (
+        db.query(OrbitMember)
+        .filter(OrbitMember.orbit_id == orbit.id, OrbitMember.user_id == user.id)
+        .first()
+    )
+    if existing:
+        return {
+            "already_member": True,
+            "orbit": _serialize_orbit(db, orbit, user.id).model_dump(),
+        }
+
+    current_count = db.query(func.count(OrbitMember.id)).filter(OrbitMember.orbit_id == orbit.id).scalar() or 0
+    if orbit.orbit_type == "pareja" and current_count >= 2:
+        raise HTTPException(
+            status_code=409,
+            detail="Esta Órbita de Pareja ya está completa (máximo 2 personas).",
+        )
+
+    db.add(
+        OrbitMember(
+            orbit_id=orbit.id,
+            user_id=user.id,
+            role="member",
+            joined_at=utc_now_iso(),
+        )
+    )
+    db.commit()
+
+    background_tasks.add_task(
+        send_orbit_joined_push_task,
+        SessionLocal,
+        orbit.id,
+        orbit.name,
+        user.id,
+        user.display_name,
+    )
+
+    return {
+        "already_member": False,
+        "orbit": _serialize_orbit(db, orbit, user.id).model_dump(),
+    }
+
+
+@app.patch("/api/orbits/{orbit_id}", response_model=OrbitOut)
+def update_orbit(
+    orbit_id: str,
+    payload: OrbitUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    membership = (
+        db.query(OrbitMember)
+        .filter(OrbitMember.orbit_id == orbit_id, OrbitMember.user_id == user.id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=404, detail="Órbita no encontrada.")
+    if membership.role != "admin":
+        raise HTTPException(status_code=403, detail="Solo el administrador puede editar esta Órbita.")
+
+    orbit = db.query(Orbit).filter(Orbit.id == orbit_id).first()
+    if not orbit:
+        raise HTTPException(status_code=404, detail="Órbita no encontrada.")
+
+    if payload.orbit_type == "pareja":
+        cnt = db.query(func.count(OrbitMember.id)).filter(OrbitMember.orbit_id == orbit_id).scalar() or 0
+        if cnt > 2:
+            raise HTTPException(
+                status_code=400,
+                detail="No puedes cambiar a tipo Pareja una Órbita con más de 2 integrantes.",
+            )
+
+    if payload.name is not None:
+        orbit.name = payload.name.strip()
+    if payload.orbit_type is not None:
+        orbit.orbit_type = payload.orbit_type
+        if payload.icon is None:
+            orbit.icon = ORBIT_DEFAULT_ICONS.get(payload.orbit_type, "sparkles")
+    if payload.icon is not None and payload.icon.strip():
+        orbit.icon = payload.icon.strip()[:24]
+
+    db.commit()
+    db.refresh(orbit)
+    return _serialize_orbit(db, orbit, user.id)
+
+
+@app.post("/api/orbits/{orbit_id}/regenerate-code", response_model=OrbitOut)
+def regenerate_orbit_code(
+    orbit_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    membership = (
+        db.query(OrbitMember)
+        .filter(OrbitMember.orbit_id == orbit_id, OrbitMember.user_id == user.id)
+        .first()
+    )
+    if not membership or membership.role != "admin":
+        raise HTTPException(status_code=403, detail="Solo el administrador puede regenerar el código.")
+
+    orbit = db.query(Orbit).filter(Orbit.id == orbit_id).first()
+    if not orbit:
+        raise HTTPException(status_code=404, detail="Órbita no encontrada.")
+
+    orbit.invite_code = _unique_invite_code(db)
+    db.commit()
+    db.refresh(orbit)
+    return _serialize_orbit(db, orbit, user.id)
+
+
+@app.post("/api/orbits/{orbit_id}/leave")
+def leave_orbit(
+    orbit_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    membership = (
+        db.query(OrbitMember)
+        .filter(OrbitMember.orbit_id == orbit_id, OrbitMember.user_id == user.id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=404, detail="No perteneces a esta Órbita.")
+
+    # Rule 3: Backup user's authored memories to Mi Álbum with ZERO duplicates
+    backed_up = _backup_user_memories_to_personal(db, orbit_id, user)
+
+    was_admin = membership.role == "admin"
+    db.delete(membership)
+    db.flush()
+
+    remaining = (
+        db.query(OrbitMember)
+        .filter(OrbitMember.orbit_id == orbit_id)
+        .order_by(OrbitMember.joined_at.asc(), OrbitMember.id.asc())
+        .all()
+    )
+    if not remaining:
+        db.query(Experience).filter(Experience.space_id == orbit_id).delete(synchronize_session=False)
+        db.query(Category).filter(Category.space_id == orbit_id).delete(synchronize_session=False)
+        db.query(SpaceSetting).filter(SpaceSetting.space_id == orbit_id).delete(synchronize_session=False)
+        db.query(NotificationEvent).filter(NotificationEvent.space_id == orbit_id).delete(synchronize_session=False)
+        db.query(Orbit).filter(Orbit.id == orbit_id).delete(synchronize_session=False)
+    elif was_admin and not any(r.role == "admin" for r in remaining):
+        remaining[0].role = "admin"
+
+    db.commit()
+    _invalidate_space_cache(orbit_id)
+    return {"left": True, "orbit_id": orbit_id, "backed_up_count": backed_up}
+
+
+@app.delete("/api/orbits/{orbit_id}")
+def delete_orbit(
+    orbit_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    membership = (
+        db.query(OrbitMember)
+        .filter(OrbitMember.orbit_id == orbit_id, OrbitMember.user_id == user.id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=404, detail="Órbita no encontrada.")
+    if membership.role != "admin":
+        raise HTTPException(status_code=403, detail="Solo el administrador puede eliminar esta Órbita.")
+
+    # Rule 3: Every member keeps a duplicate-free copy of their own authored memories in Mi Álbum
+    member_users = (
+        db.query(User)
+        .join(OrbitMember, OrbitMember.user_id == User.id)
+        .filter(OrbitMember.orbit_id == orbit_id)
+        .all()
+    )
+    total_backed_up = 0
+    for mu in member_users:
+        total_backed_up += _backup_user_memories_to_personal(db, orbit_id, mu)
+
+    db.query(Experience).filter(Experience.space_id == orbit_id).delete(synchronize_session=False)
+    db.query(Category).filter(Category.space_id == orbit_id).delete(synchronize_session=False)
+    db.query(SpaceSetting).filter(SpaceSetting.space_id == orbit_id).delete(synchronize_session=False)
+    db.query(NotificationEvent).filter(NotificationEvent.space_id == orbit_id).delete(synchronize_session=False)
+    db.query(OrbitMember).filter(OrbitMember.orbit_id == orbit_id).delete(synchronize_session=False)
+    db.query(Orbit).filter(Orbit.id == orbit_id).delete(synchronize_session=False)
+    db.commit()
+    _invalidate_space_cache(orbit_id)
+    return {"deleted": True, "orbit_id": orbit_id, "backed_up_count": total_backed_up}
+
+
+@app.post("/api/orbits/claim-legacy")
+def claim_legacy_album(
+    payload: ClaimLegacyRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Zero-loss migration for pre-account memories stored in space_id='default':
+    Moves all legacy categories, experiences & settings into a brand-new 'Pareja' Órbita
+    owned by the claiming user (preserving VAPID keys on 'default').
+    """
+    if APP_ACCESS_CODE and (payload.pin or "").strip() != APP_ACCESS_CODE:
+        raise HTTPException(status_code=401, detail="El PIN anterior no coincide.")
+
+    legacy_cnt = _legacy_album_count(db)
+    if legacy_cnt == 0:
+        raise HTTPException(status_code=404, detail="No hay un álbum anterior pendiente por importar.")
+
+    orbit_id = f"orbit_{uuid.uuid4().hex[:10]}"
+    code = _unique_invite_code(db)
+    orbit = Orbit(
+        id=orbit_id,
+        name=payload.orbit_name.strip() or "Nuestra Órbita",
+        orbit_type="pareja",
+        icon="heart",
+        invite_code=code,
+        created_by=user.id,
+        created_at=utc_now_iso(),
+    )
+    db.add(orbit)
+    db.flush()
+    db.add(
+        OrbitMember(
+            orbit_id=orbit_id,
+            user_id=user.id,
+            role="admin",
+            joined_at=utc_now_iso(),
+        )
+    )
+
+    # Preserve currency/notification preferences from 'default' onto the new Orbit
+    legacy_setting = db.query(SpaceSetting).filter(SpaceSetting.space_id == "default").first()
+    db.add(
+        SpaceSetting(
+            space_id=orbit_id,
+            currency=legacy_setting.currency if legacy_setting else "PEN",
+            notify_memories=legacy_setting.notify_memories if legacy_setting else 1,
+            notify_achievements=legacy_setting.notify_achievements if legacy_setting else 1,
+            notify_wrapped=legacy_setting.notify_wrapped if legacy_setting else 1,
+            updated_at=utc_now_iso(),
+        )
+    )
+
+    # Move legacy categories & experiences cleanly into the new Orbit
+    db.query(Category).filter(Category.space_id == "default").update(
+        {Category.space_id: orbit_id},
+        synchronize_session=False,
+    )
+    legacy_exps = db.query(Experience).filter(Experience.space_id == "default").all()
+    for e in legacy_exps:
+        e.space_id = orbit_id
+        if not e.author_user_id:
+            e.author_user_id = user.id
+        if not e.author_name:
+            e.author_name = user.display_name
+        if not e.origin_id:
+            e.origin_id = e.id
+
+    db.query(NotificationEvent).filter(NotificationEvent.space_id == "default").update(
+        {NotificationEvent.space_id: orbit_id},
+        synchronize_session=False,
+    )
+    db.commit()
+    _invalidate_space_cache("default")
+    _invalidate_space_cache(orbit_id)
+    return {
+        "claimed": True,
+        "migrated_count": len(legacy_exps),
+        "orbit": _serialize_orbit(db, orbit, user.id).model_dump(),
+    }
 
 
 @app.get("/api/zones")
@@ -434,6 +1361,7 @@ def list_experiences(
     rango_costo: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
     sort_by: str = Query(default="score_desc"),
+    user: User = Depends(get_current_user),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
@@ -476,7 +1404,7 @@ def list_experiences(
             or needle in (e.quien_fue or "").lower()
         ]
 
-    return [_serialize_experience(e) for e in items]
+    return [_serialize_experience(e, user.id) for e in items]
 
 
 @app.post("/api/experiences", response_model=ExperienceOut, status_code=201)
@@ -485,16 +1413,38 @@ def create_experience(
     request: Request,
     background_tasks: BackgroundTasks,
     x_push_endpoint: Optional[str] = Header(default=None),
+    user: User = Depends(get_current_user),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
-    cat = (
+    allowed_spaces = set(_get_user_allowed_spaces(db, user))
+    requested_targets = [
+        s.strip() for s in (payload.target_spaces or []) if s and s.strip() in allowed_spaces
+    ]
+    # Primary target is the first requested destination (or active space_id)
+    primary_space = requested_targets[0] if requested_targets else space_id
+    extra_spaces = [s for s in dict.fromkeys(requested_targets) if s != primary_space]
+
+    # Resolve category in active space first to capture its name & icon
+    source_cat = (
         db.query(Category)
         .filter(Category.id == payload.category_id, Category.space_id == space_id)
         .first()
     )
-    if not cat:
+    if not source_cat:
+        source_cat = (
+            db.query(Category)
+            .filter(Category.id == payload.category_id, Category.space_id == primary_space)
+            .first()
+        )
+    if not source_cat:
         raise HTTPException(status_code=404, detail="La categoría seleccionada no existe.")
+
+    primary_cat = (
+        source_cat
+        if source_cat.space_id == primary_space
+        else _find_or_create_category_in_space(db, primary_space, source_cat.name, source_cat.icon)
+    )
 
     compania_val = payload.compania.strip() or "En Pareja"
     quien_fue_val = payload.quien_fue.strip() if compania_val == "Solo" else ""
@@ -503,15 +1453,17 @@ def create_experience(
     existing_for_badges = (
         db.query(Experience)
         .options(joinedload(Experience.category), defer(Experience.foto))
-        .filter(Experience.space_id == space_id)
+        .filter(Experience.space_id == primary_space)
         .all()
     )
     prev_unlocked_ids = {b["id"] for b in compute_achievements(existing_for_badges)[0]}
 
+    root_id = f"exp-{uuid.uuid4().hex[:8]}"
+    now_iso = utc_now_iso()
     exp = Experience(
-        id=f"exp-{uuid.uuid4().hex[:8]}",
-        space_id=space_id,
-        category_id=cat.id,
+        id=root_id,
+        space_id=primary_space,
+        category_id=primary_cat.id,
         nombre=payload.nombre,
         puntaje=payload.puntaje,
         fecha=payload.fecha,
@@ -528,12 +1480,62 @@ def create_experience(
         volveria=payload.volveria.strip() or "¡Sin duda!",
         etiquetas=payload.etiquetas.strip(),
         foto=payload.foto.strip(),
-        fecha_registro=utc_now_iso(),
+        author_user_id=user.id,
+        author_name=user.display_name,
+        origin_id=root_id,
+        fecha_registro=now_iso,
     )
     db.add(exp)
+
+    extra_created: list[tuple[str, str, list[dict]]] = []
+    for dest_space in extra_spaces:
+        dest_cat = _find_or_create_category_in_space(
+            db, dest_space, source_cat.name, source_cat.icon
+        )
+        dest_existing = (
+            db.query(Experience)
+            .options(joinedload(Experience.category), defer(Experience.foto))
+            .filter(Experience.space_id == dest_space)
+            .all()
+        )
+        dest_prev_ids = {b["id"] for b in compute_achievements(dest_existing)[0]}
+
+        clone_id = f"exp-{uuid.uuid4().hex[:8]}"
+        clone = Experience(
+            id=clone_id,
+            space_id=dest_space,
+            category_id=dest_cat.id,
+            nombre=payload.nombre,
+            puntaje=payload.puntaje,
+            fecha=payload.fecha,
+            direccion=payload.direccion.strip(),
+            lat=payload.lat,
+            lon=payload.lon,
+            razon_especial=payload.razon_especial.strip() or "Casual / Salida cotidiana",
+            comentarios=payload.comentarios.strip(),
+            compania=compania_val,
+            quien_fue=quien_fue_val,
+            rango_costo=payload.rango_costo.strip() or "$$",
+            monto=payload.monto,
+            moneda=payload.moneda,
+            volveria=payload.volveria.strip() or "¡Sin duda!",
+            etiquetas=payload.etiquetas.strip(),
+            foto=payload.foto.strip(),
+            author_user_id=user.id,
+            author_name=user.display_name,
+            origin_id=root_id,
+            fecha_registro=now_iso,
+        )
+        db.add(clone)
+        dest_after = compute_achievements([*dest_existing, clone])[0]
+        dest_new_badges = [b for b in dest_after if b["id"] not in dest_prev_ids]
+        extra_created.append((dest_space, clone_id, dest_new_badges))
+
     db.commit()
     db.refresh(exp)
-    _invalidate_space_cache(space_id)
+    _invalidate_space_cache(primary_space)
+    for dest_space, _, _ in extra_created:
+        _invalidate_space_cache(dest_space)
 
     after_unlocked = compute_achievements([*existing_for_badges, exp])[0]
     newly_unlocked_badges = [b for b in after_unlocked if b["id"] not in prev_unlocked_ids]
@@ -545,14 +1547,24 @@ def create_experience(
     background_tasks.add_task(
         send_experience_push_task,
         SessionLocal,
-        space_id,
+        primary_space,
         exp.id,
         api_base_url,
         x_push_endpoint,
         newly_unlocked_badges,
     )
+    for dest_space, clone_id, dest_badges in extra_created:
+        background_tasks.add_task(
+            send_experience_push_task,
+            SessionLocal,
+            dest_space,
+            clone_id,
+            api_base_url,
+            x_push_endpoint,
+            dest_badges,
+        )
 
-    return _serialize_experience(exp)
+    return _serialize_experience(exp, user.id)
 
 
 @app.get("/api/experiences/{exp_id}/cover.jpg")
@@ -569,8 +1581,12 @@ def get_experience_cover_photo(
     if not exp:
         raise HTTPException(status_code=404, detail="Imagen no encontrada.")
 
-    _, vapid_priv = get_or_create_vapid_keys(db, exp.space_id)
-    if not verify_cover_token(exp.id, t, vapid_priv):
+    _, canonical_priv = get_or_create_vapid_keys(db, "default")
+    valid = verify_cover_token(exp.id, t, canonical_priv)
+    if not valid and exp.space_id != "default":
+        _, legacy_priv = get_or_create_vapid_keys(db, exp.space_id)
+        valid = verify_cover_token(exp.id, t, legacy_priv)
+    if not valid:
         raise HTTPException(status_code=403, detail="Token de imagen inválido.")
 
     extracted = extract_cover_photo_bytes(exp.foto or "")
@@ -623,12 +1639,12 @@ def _format_device_label(raw_ua: str, endpoint: str) -> str:
     return "Dispositivo web"
 
 
-def _list_space_push_devices(
-    db: Session, space_id: str, current_endpoint: Optional[str] = None
+def _list_user_push_devices(
+    db: Session, user_id: str, current_endpoint: Optional[str] = None
 ) -> list[PushDeviceOut]:
     rows = (
         db.query(PushSubscription)
-        .filter(PushSubscription.space_id == space_id)
+        .filter(PushSubscription.user_id == user_id)
         .order_by(PushSubscription.id.desc())
         .all()
     )
@@ -647,11 +1663,11 @@ def _list_space_push_devices(
 @app.get("/api/push/public-key", response_model=PushPublicKeyOut)
 def get_push_public_key(
     x_push_endpoint: Optional[str] = Header(default=None),
-    space_id: str = Depends(verify_access),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    pub, _ = get_or_create_vapid_keys(db, space_id)
-    devices = _list_space_push_devices(db, space_id, current_endpoint=x_push_endpoint)
+    pub, _ = get_or_create_vapid_keys(db, "default")
+    devices = _list_user_push_devices(db, user.id, current_endpoint=x_push_endpoint)
     return PushPublicKeyOut(
         public_key=pub,
         subscribed_count=len(devices),
@@ -663,22 +1679,22 @@ def get_push_public_key(
 @app.post("/api/push/subscribe")
 def subscribe_push(
     payload: PushSubscribeRequest,
-    space_id: str = Depends(verify_access),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    personal = _personal_space_id(user.id)
     clean_ep = payload.endpoint.strip()
     prev_ep = (payload.previous_endpoint or "").strip()
     dev_id = (payload.device_id or "").strip()[:36]
     base_ua = _strip_device_tag(payload.user_agent)[:190]
     tagged_ua = f"{base_ua} [dev:{dev_id}]"[:250] if dev_id else base_ua[:250]
 
-    # Remove stale rows belonging to the exact same physical device:
-    # 1) Previous endpoint reported by client
-    # 2) Same stable device_id tag
-    # 3) Legacy untagged duplicate with identical base user_agent (cleans pre-fix phantom clones)
     all_subs = (
         db.query(PushSubscription)
-        .filter(PushSubscription.space_id == space_id)
+        .filter(
+            (PushSubscription.user_id == user.id)
+            | (PushSubscription.endpoint == clean_ep)
+        )
         .all()
     )
     existing = None
@@ -695,13 +1711,16 @@ def subscribe_push(
             db.delete(row)
 
     if existing:
+        existing.space_id = personal
+        existing.user_id = user.id
         existing.p256dh = payload.p256dh.strip()
         existing.auth = payload.auth.strip()
         existing.user_agent = tagged_ua
     else:
         db.add(
             PushSubscription(
-                space_id=space_id,
+                space_id=personal,
+                user_id=user.id,
                 endpoint=clean_ep,
                 p256dh=payload.p256dh.strip(),
                 auth=payload.auth.strip(),
@@ -710,7 +1729,7 @@ def subscribe_push(
             )
         )
     db.commit()
-    devices = _list_space_push_devices(db, space_id, current_endpoint=clean_ep)
+    devices = _list_user_push_devices(db, user.id, current_endpoint=clean_ep)
     return {
         "subscribed": True,
         "subscribed_count": len(devices),
@@ -721,15 +1740,15 @@ def subscribe_push(
 @app.post("/api/push/unsubscribe")
 def unsubscribe_push(
     payload: PushUnsubscribeRequest,
-    space_id: str = Depends(verify_access),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     db.query(PushSubscription).filter(
-        PushSubscription.space_id == space_id,
+        PushSubscription.user_id == user.id,
         PushSubscription.endpoint == payload.endpoint.strip(),
     ).delete(synchronize_session=False)
     db.commit()
-    devices = _list_space_push_devices(db, space_id)
+    devices = _list_user_push_devices(db, user.id)
     return {
         "subscribed": False,
         "subscribed_count": len(devices),
@@ -741,19 +1760,19 @@ def unsubscribe_push(
 def delete_push_device(
     sub_id: int,
     x_push_endpoint: Optional[str] = Header(default=None),
-    space_id: str = Depends(verify_access),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     row = (
         db.query(PushSubscription)
-        .filter(PushSubscription.id == sub_id, PushSubscription.space_id == space_id)
+        .filter(PushSubscription.id == sub_id, PushSubscription.user_id == user.id)
         .first()
     )
     if not row:
         raise HTTPException(status_code=404, detail="Dispositivo no encontrado.")
     db.delete(row)
     db.commit()
-    devices = _list_space_push_devices(db, space_id, current_endpoint=x_push_endpoint)
+    devices = _list_user_push_devices(db, user.id, current_endpoint=x_push_endpoint)
     return {
         "deleted": True,
         "subscribed_count": len(devices),
@@ -764,10 +1783,13 @@ def delete_push_device(
 @app.post("/api/push/test")
 def test_push_notification(
     x_push_endpoint: Optional[str] = Header(default=None),
+    user: User = Depends(get_current_user),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
-    result = send_test_push(db, space_id, target_endpoint=x_push_endpoint)
+    result = send_test_push(
+        db, space_id, target_endpoint=x_push_endpoint, user_id=user.id
+    )
     return result
 
 
@@ -799,7 +1821,11 @@ def run_daily_cron_notifications(
     host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
     api_base_url = f"{proto}://{host}" if host else str(request.base_url).rstrip("/")
 
-    space_ids = [r[0] for r in db.query(SpaceSetting.space_id).distinct().all()] or ["default"]
+    space_ids = [
+        r[0]
+        for r in db.query(SpaceSetting.space_id).distinct().all()
+        if r[0] and not r[0].startswith("__")
+    ] or ["default"]
     results = [run_daily_push_triggers(db, sid, api_base_url) for sid in space_ids]
     return {"ok": True, "spaces": results}
 
@@ -811,14 +1837,15 @@ def run_daily_cron_notifications(
 
 @app.get("/api/notifications")
 def list_notifications(
-    space_id: str = Depends(verify_access),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    allowed = _get_user_allowed_spaces(db, user)
     rows = (
         db.query(NotificationEvent)
-        .filter(NotificationEvent.space_id == space_id)
+        .filter(NotificationEvent.space_id.in_(allowed))
         .order_by(NotificationEvent.id.desc())
-        .limit(30)
+        .limit(35)
         .all()
     )
     unread_count = sum(1 for r in rows if not r.is_read)
@@ -843,11 +1870,12 @@ def list_notifications(
 
 @app.post("/api/notifications/read-all")
 def mark_all_notifications_read(
-    space_id: str = Depends(verify_access),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    allowed = _get_user_allowed_spaces(db, user)
     db.query(NotificationEvent).filter(
-        NotificationEvent.space_id == space_id,
+        NotificationEvent.space_id.in_(allowed),
         NotificationEvent.is_read == 0,
     ).update({NotificationEvent.is_read: 1}, synchronize_session=False)
     db.commit()
@@ -857,12 +1885,13 @@ def mark_all_notifications_read(
 @app.post("/api/notifications/{notif_id}/read")
 def mark_notification_read(
     notif_id: int,
-    space_id: str = Depends(verify_access),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    allowed = _get_user_allowed_spaces(db, user)
     row = (
         db.query(NotificationEvent)
-        .filter(NotificationEvent.id == notif_id, NotificationEvent.space_id == space_id)
+        .filter(NotificationEvent.id == notif_id, NotificationEvent.space_id.in_(allowed))
         .first()
     )
     if row and not row.is_read:
@@ -870,7 +1899,7 @@ def mark_notification_read(
         db.commit()
     unread = (
         db.query(func.count(NotificationEvent.id))
-        .filter(NotificationEvent.space_id == space_id, NotificationEvent.is_read == 0)
+        .filter(NotificationEvent.space_id.in_(allowed), NotificationEvent.is_read == 0)
         .scalar()
         or 0
     )
@@ -880,12 +1909,13 @@ def mark_notification_read(
 @app.delete("/api/notifications/{notif_id}")
 def delete_notification(
     notif_id: int,
-    space_id: str = Depends(verify_access),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    allowed = _get_user_allowed_spaces(db, user)
     row = (
         db.query(NotificationEvent)
-        .filter(NotificationEvent.id == notif_id, NotificationEvent.space_id == space_id)
+        .filter(NotificationEvent.id == notif_id, NotificationEvent.space_id.in_(allowed))
         .first()
     )
     if row:
@@ -893,7 +1923,7 @@ def delete_notification(
         db.commit()
     unread = (
         db.query(func.count(NotificationEvent.id))
-        .filter(NotificationEvent.space_id == space_id, NotificationEvent.is_read == 0)
+        .filter(NotificationEvent.space_id.in_(allowed), NotificationEvent.is_read == 0)
         .scalar()
         or 0
     )
@@ -902,10 +1932,11 @@ def delete_notification(
 
 @app.delete("/api/notifications")
 def clear_all_notifications(
-    space_id: str = Depends(verify_access),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    db.query(NotificationEvent).filter(NotificationEvent.space_id == space_id).delete(
+    allowed = _get_user_allowed_spaces(db, user)
+    db.query(NotificationEvent).filter(NotificationEvent.space_id.in_(allowed)).delete(
         synchronize_session=False
     )
     db.commit()
@@ -916,6 +1947,7 @@ def clear_all_notifications(
 def update_experience(
     exp_id: str,
     payload: ExperienceUpdate,
+    user: User = Depends(get_current_user),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
@@ -926,6 +1958,13 @@ def update_experience(
     )
     if not exp:
         raise HTTPException(status_code=404, detail="Experiencia no encontrada.")
+
+    # Rule 4: Inside an Órbita, only the author may edit their memory
+    if space_id.startswith("orbit_") and exp.author_user_id and exp.author_user_id != user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo el autor puede editar este recuerdo dentro de la Órbita.",
+        )
 
     update_data = payload.model_dump(exclude_unset=True)
     if "category_id" in update_data and update_data["category_id"] is not None:
@@ -952,12 +1991,13 @@ def update_experience(
     db.commit()
     db.refresh(exp)
     _invalidate_space_cache(space_id)
-    return _serialize_experience(exp)
+    return _serialize_experience(exp, user.id)
 
 
 @app.delete("/api/experiences/{exp_id}")
 def delete_experience(
     exp_id: str,
+    user: User = Depends(get_current_user),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
@@ -968,6 +2008,13 @@ def delete_experience(
     )
     if not exp:
         raise HTTPException(status_code=404, detail="Experiencia no encontrada.")
+
+    # Rule 4: Inside an Órbita, only the author may delete their memory
+    if space_id.startswith("orbit_") and exp.author_user_id and exp.author_user_id != user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo el autor puede eliminar este recuerdo dentro de la Órbita.",
+        )
 
     db.delete(exp)
     db.commit()
@@ -1183,6 +2230,7 @@ def get_analytics(
 def get_recap(
     mode: str = Query(default="monthly", pattern="^(monthly|annual)$"),
     period: Optional[str] = Query(default=None),
+    user: User = Depends(get_current_user),
     space_id: str = Depends(verify_access),
     db: Session = Depends(get_db),
 ):
@@ -1424,11 +2472,11 @@ def get_recap(
         "badges": unlocked_badges,
         "locked_badges": locked_badges,
         "total_badges_catalog": len(unlocked_badges) + len(locked_badges),
-        "doru_of_period": _serialize_experience(doru_of_period) if doru_of_period else None,
-        "doru_items": [_serialize_experience(e) for e in doru_items[:12]],
-        "para_repetir": [_serialize_experience(e) for e in para_repetir],
-        "top_items": [_serialize_experience(e) for e in filtered[:5]],
-        "photo_memories": [_serialize_experience(e) for e in photo_items[:16]],
+        "doru_of_period": _serialize_experience(doru_of_period, user.id) if doru_of_period else None,
+        "doru_items": [_serialize_experience(e, user.id) for e in doru_items[:12]],
+        "para_repetir": [_serialize_experience(e, user.id) for e in para_repetir],
+        "top_items": [_serialize_experience(e, user.id) for e in filtered[:5]],
+        "photo_memories": [_serialize_experience(e, user.id) for e in photo_items[:16]],
     }
 
 

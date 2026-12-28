@@ -50,6 +50,8 @@ interface RankingViewProps {
   highlightedExpId?: string | null;
   exitingMap?: Record<string, 'recuerdo' | 'doru'>;
   restoredExpId?: string | null;
+  activeSpaceName?: string;
+  isSharedOrbit?: boolean;
 }
 
 export const RankingView: React.FC<RankingViewProps> = ({
@@ -74,6 +76,8 @@ export const RankingView: React.FC<RankingViewProps> = ({
   highlightedExpId = null,
   exitingMap = {},
   restoredExpId = null,
+  activeSpaceName = 'Mi Álbum',
+  isSharedOrbit = false,
 }) => {
   const [showFilters, setShowFilters] = useState(false);
   const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
@@ -221,6 +225,17 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 : 'Desliza para actualizar'}
             </span>
           </div>
+        </div>
+      )}
+
+      {/* Compact Active Space Summary Strip */}
+      {summary && (
+        <div className="space-context-strip">
+          <strong className="space-context-name">{activeSpaceName}</strong>
+          <span className="space-context-counts tabular">
+            {summary.total} {summary.total === 1 ? 'recuerdo' : 'recuerdos'} · {summary.dorus_count}{' '}
+            {summary.dorus_count === 1 ? 'Doru' : 'Dorus'}
+          </span>
         </div>
       )}
 
@@ -725,26 +740,34 @@ export const RankingView: React.FC<RankingViewProps> = ({
                         )}
 
                         <div className="exp-actions">
-                          <button
-                            type="button"
-                            className="action-btn"
-                            onClick={() => {
-                              soundEngine.playTap();
-                              onEdit(exp);
-                            }}
-                            disabled={!!exitingKind}
-                          >
-                            <Edit3 size={14} strokeWidth={1.75} /> Editar
-                          </button>
+                          {isSharedOrbit && exp.author_name && (
+                            <span className="exp-author-pill">Por {exp.author_name}</span>
+                          )}
 
-                          <button
-                            type="button"
-                            className="action-btn action-muted action-delete-trigger"
-                            onClick={() => onDelete(exp)}
-                            disabled={!!exitingKind}
-                          >
-                            <Trash2 size={14} strokeWidth={1.75} /> Eliminar
-                          </button>
+                          {exp.can_edit !== false && (
+                            <>
+                              <button
+                                type="button"
+                                className="action-btn"
+                                onClick={() => {
+                                  soundEngine.playTap();
+                                  onEdit(exp);
+                                }}
+                                disabled={!!exitingKind}
+                              >
+                                <Edit3 size={14} strokeWidth={1.75} /> Editar
+                              </button>
+
+                              <button
+                                type="button"
+                                className="action-btn action-muted action-delete-trigger"
+                                onClick={() => onDelete(exp)}
+                                disabled={!!exitingKind}
+                              >
+                                <Trash2 size={14} strokeWidth={1.75} /> Eliminar
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     </article>

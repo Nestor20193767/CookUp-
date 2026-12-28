@@ -15,6 +15,66 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Unicode(36), primary_key=True)
+    email = Column(Unicode(180), nullable=False, unique=True, index=True)
+    password_hash = Column(Unicode(255), nullable=False)
+    display_name = Column(Unicode(80), nullable=False)
+    avatar = Column(UnicodeText, nullable=False, default="")
+    avatar_color = Column(Unicode(16), nullable=False, default="#F2B84B")
+    onboarding_done = Column(Integer, nullable=False, default=0)
+    accepted_terms_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+    created_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+
+class Orbit(Base):
+    __tablename__ = "orbits"
+
+    id = Column(Unicode(64), primary_key=True)  # Matches space_id (e.g. orbit_xxxxxxxx)
+    name = Column(Unicode(80), nullable=False)
+    orbit_type = Column(Unicode(24), nullable=False, default="pareja")  # pareja|amigos|familia|trabajo|otro
+    icon = Column(Unicode(24), nullable=False, default="heart")
+    invite_code = Column(Unicode(12), nullable=False, unique=True, index=True)
+    created_by = Column(Unicode(36), nullable=True)
+    created_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+    members = relationship(
+        "OrbitMember",
+        back_populates="orbit",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class OrbitMember(Base):
+    __tablename__ = "orbit_members"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    orbit_id = Column(
+        Unicode(64),
+        ForeignKey("orbits.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id = Column(
+        Unicode(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    role = Column(Unicode(16), nullable=False, default="member")  # admin | member
+    joined_at = Column(Unicode(32), nullable=False, default=utc_now_iso)
+
+    orbit = relationship("Orbit", back_populates="members")
+    user = relationship("User")
+
+    __table_args__ = (
+        Index("ix_orbit_member_unique", "orbit_id", "user_id", unique=True),
+    )
+
+
 class SpaceSetting(Base):
     __tablename__ = "space_settings"
 
@@ -53,6 +113,7 @@ class PushSubscription(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     space_id = Column(Unicode(64), nullable=False, default="default", index=True)
+    user_id = Column(Unicode(36), nullable=True, index=True)
     endpoint = Column(Unicode(700), nullable=False)
     p256dh = Column(Unicode(255), nullable=False)
     auth = Column(Unicode(128), nullable=False)
@@ -112,6 +173,9 @@ class Experience(Base):
     volveria = Column(Unicode(40), nullable=False, default="¡Sin duda!")
     etiquetas = Column(Unicode(300), nullable=False, default="")
     foto = Column(UnicodeText, nullable=False, default="")  # Compressed data URL or Blob URL
+    author_user_id = Column(Unicode(36), nullable=True, index=True)
+    author_name = Column(Unicode(80), nullable=False, default="")
+    origin_id = Column(Unicode(36), nullable=True, index=True)
     fecha_registro = Column(Unicode(32), nullable=False, default=utc_now_iso)
 
     category = relationship("Category", back_populates="experiences")

@@ -20,7 +20,16 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy.orm import Session
 
-from backend.models import Experience, NotificationEvent, PushSubscription, SpaceSetting, utc_now_iso
+from backend.models import (
+    Experience,
+    NotificationEvent,
+    Orbit,
+    OrbitMember,
+    PushSubscription,
+    SpaceSetting,
+    User,
+    utc_now_iso,
+)
 
 try:
     from pywebpush import WebPushException, webpush
@@ -173,27 +182,43 @@ def build_experience_push_payload(
     exp: Experience,
     api_base_url: str,
     secret_material: str,
+    orbit_name: Optional[str] = None,
+    author_name: Optional[str] = None,
 ) -> dict:
     """
-    Builds the differentiated Rich Push Notification payload without requiring usernames:
-    - Doru (9.0 - 10.0): celebratory star title + place + short reason/quote + cover photo + highlight deep-link
-    - Recuerdo (< 9.0): clean warm title + place + score + cover photo + deep-link
+    Builds the differentiated Rich Push Notification payload:
+    - Includes author display name + Orbit name when saved in a shared Orbit
+    - Deep-links directly with ?orbit=<space_id>&openMemory=<exp_id> so the app switches
+      to the right Orbit before opening the 3D Flip Card.
     """
     is_doru = float(exp.puntaje or 0) >= 9.0
     score_str = f"{float(exp.puntaje):.1f}"
     place = (exp.nombre or "Nuevo lugar").strip()
+    clean_author = (author_name or exp.author_name or "").strip()
+    clean_orbit = (orbit_name or "").strip()
 
     if is_doru:
-        title = f"✦ ¡Nuevo Doru! ({score_str}/10)"
+        if clean_author and clean_orbit:
+            title = f"✦ {clean_author} desbloqueó un Doru en {clean_orbit}"
+        elif clean_orbit:
+            title = f"✦ ¡Nuevo Doru en {clean_orbit}! ({score_str}/10)"
+        else:
+            title = f"✦ ¡Nuevo Doru! ({score_str}/10)"
+
         extra = (exp.comentarios or "").strip() or (exp.razon_especial or "").strip()
         if extra:
             snippet = extra if len(extra) <= 72 else f"{extra[:69].rstrip()}..."
-            body = f'"{place}" se convirtió en un Doru. "{snippet}"'
+            body = f'"{place}" ({score_str}/10) · "{snippet}"'
         else:
-            body = f'"{place}" se convirtió en un nuevo Doru.'
+            body = f'"{place}" se convirtió en un Doru ({score_str}/10).'
     else:
-        title = "Nuevo recuerdo en Dorulet"
-        body = f'Se guardó "{place}" · {score_str}/10'
+        if clean_author and clean_orbit:
+            title = f"{clean_author} guardó un recuerdo en {clean_orbit}"
+        elif clean_orbit:
+            title = f"Nuevo recuerdo en {clean_orbit}"
+        else:
+            title = "Nuevo recuerdo en Dorulet"
+        body = f'"{place}" · {score_str}/10'
 
     image_url = None
     if api_base_url and extract_cover_photo_bytes(exp.foto or "") is not None:
@@ -202,6 +227,7 @@ def build_experience_push_payload(
 
     kind = "doru" if is_doru else "recuerdo"
     has_location = bool((exp.direccion or "").strip()) or (exp.lat is not None and exp.lon is not None)
+    orbit_qs = f"orbit={exp.space_id}&" if exp.space_id else ""
     return {
         "type": kind,
         "title": title,
@@ -210,10 +236,11 @@ def build_experience_push_payload(
         "icon": "/icon-512.png",
         "badge": "/badge-96.png",
         "tag": f"dorulet-{kind}-{exp.id}",
-        "deepLink": f"/?openMemory={exp.id}&fromPush=1&kind={kind}",
-        "mapDeepLink": "/?tab=analytics&fromPush=1",
+        "deepLink": f"/?{orbit_qs}openMemory={exp.id}&fromPush=1&kind={kind}",
+        "mapDeepLink": f"/?{orbit_qs}tab=analytics&fromPush=1",
         "hasLocation": has_location,
         "experienceId": exp.id,
+        "orbitId": exp.space_id,
         "score": round(float(exp.puntaje), 1),
     }
 
@@ -333,6 +360,113 @@ def _dispatch_to_subscriptions(
     return result
 
 
+def _collect_orbit_recipient_subs(
+    db: Session,
+    space_id: str,
+    exclude_user_id: Optional[str] = None,
+    exclude_endpoint: Optional[str] = None,
+) -> list[PushSubscription]:
+    """
+    Collects deduplicated PushSubscription rows for all members of an Orbit
+    (excluding the triggering author so they never get self-notified).
+    """
+    if space_id.startswith("orbit_"):
+        member_rows = (
+            db.query(OrbitMember.user_id)
+            .filter(OrbitMember.orbit_id == space_id)
+            .all()
+        )
+        target_user_ids = [
+            r[0] for r in member_rows if r[0] and r[0] != exclude_user_id
+        ]
+        if not target_user_ids:
+            return []
+        subs = (
+            db.query(PushSubscription)
+            .filter(PushSubscription.user_id.in_(target_user_ids))
+            .all()
+        )
+    elif space_id.startswith("user_"):
+        owner_id = space_id[len("user_") :]
+        if exclude_user_id and owner_id == exclude_user_id:
+            return []
+        subs = (
+            db.query(PushSubscription)
+            .filter(
+                (PushSubscription.user_id == owner_id)
+                | (PushSubscription.space_id == space_id)
+            )
+            .all()
+        )
+    else:
+        subs = (
+            db.query(PushSubscription)
+            .filter(PushSubscription.space_id == space_id)
+            .all()
+        )
+
+    clean_ex = (exclude_endpoint or "").strip()
+    seen_ep: set[str] = set()
+    unique: list[PushSubscription] = []
+    for s in subs:
+        if clean_ex and s.endpoint == clean_ex:
+            continue
+        if s.endpoint in seen_ep:
+            continue
+        seen_ep.add(s.endpoint)
+        unique.append(s)
+    return unique
+
+
+def send_orbit_joined_push_task(
+    session_factory,
+    orbit_id: str,
+    orbit_name: str,
+    joined_user_id: str,
+    joined_user_name: str,
+) -> None:
+    """Notifies existing members of an Orbit when someone new joins."""
+    db: Session = session_factory()
+    try:
+        title = f"✦ {joined_user_name} se unió a tu Órbita {orbit_name}"
+        body = "Ya pueden compartir recuerdos, mapas y Wrapped juntos en Dorulet."
+        deep_link = f"/?orbit={orbit_id}&tab=ranking&fromPush=1"
+        record_notification_event(
+            db,
+            space_id=orbit_id,
+            kind="doru",
+            title=title,
+            body=body,
+            deep_link=deep_link,
+            dedup_key=f"join:{orbit_id}:{joined_user_id}",
+        )
+        _, vapid_priv = get_or_create_vapid_keys(db, "default")
+        subs = _collect_orbit_recipient_subs(
+            db, orbit_id, exclude_user_id=joined_user_id
+        )
+        if subs:
+            _dispatch_to_subscriptions(
+                db,
+                subs,
+                {
+                    "type": "doru",
+                    "title": title,
+                    "body": body,
+                    "image": None,
+                    "icon": "/icon-512.png",
+                    "badge": "/badge-96.png",
+                    "tag": f"dorulet-join-{orbit_id}-{joined_user_id}",
+                    "deepLink": deep_link,
+                    "experienceId": None,
+                },
+                vapid_priv,
+            )
+    except Exception as exc:
+        logger.warning("send_orbit_joined_push_task error: %s", exc)
+    finally:
+        db.close()
+
+
 def send_experience_push_task(
     session_factory,
     space_id: str,
@@ -343,9 +477,10 @@ def send_experience_push_task(
 ) -> None:
     """
     Background task invoked after creating an experience:
-    1) Logs the new Recuerdo/Doru & any newly unlocked Achievements in Notification Center
-    2) Respects granular space preferences (notify_memories / notify_achievements)
-    3) Dispatches Rich Web Push notifications without blocking the HTTP response.
+    1) Resolves Orbit name + author display name so shared notifications state who & where
+    2) Logs the new Recuerdo/Doru & any newly unlocked Achievements in Notification Center
+    3) Dispatches Rich Web Push notifications to other Orbit members (never self-notifying,
+       never pushing private Mi Álbum memories to anyone else).
     """
     db: Session = session_factory()
     try:
@@ -361,58 +496,81 @@ def send_experience_push_task(
         allow_memories = bool(getattr(setting, "notify_memories", 1)) if setting else True
         allow_achievements = bool(getattr(setting, "notify_achievements", 1)) if setting else True
 
-        _, vapid_priv = get_or_create_vapid_keys(db, space_id)
-        payload = build_experience_push_payload(exp, api_base_url, vapid_priv)
+        orbit_name: Optional[str] = None
+        if space_id.startswith("orbit_"):
+            orbit_row = db.query(Orbit).filter(Orbit.id == space_id).first()
+            orbit_name = orbit_row.name if orbit_row else "tu Órbita"
 
-        # Always store in Notification Center so the bell icon has history even if push is off
-        record_notification_event(
-            db,
-            space_id=space_id,
-            kind=payload["type"],
-            title=payload["title"],
-            body=payload["body"],
-            deep_link=payload["deepLink"],
-            experience_id=exp.id,
-            score=payload.get("score"),
-            dedup_key=f"exp:{exp.id}",
+        author_name = (exp.author_name or "").strip()
+        if not author_name and exp.author_user_id:
+            author_row = db.query(User).filter(User.id == exp.author_user_id).first()
+            if author_row:
+                author_name = author_row.display_name
+
+        # Canonical VAPID key lives on 'default' space so all user subscriptions share 1 keypair
+        _, vapid_priv = get_or_create_vapid_keys(db, "default")
+        payload = build_experience_push_payload(
+            exp,
+            api_base_url,
+            vapid_priv,
+            orbit_name=orbit_name,
+            author_name=author_name,
         )
 
-        # 1. Dispatch Memory / Doru push to other devices
-        if allow_memories:
-            subs_q = db.query(PushSubscription).filter(PushSubscription.space_id == space_id)
-            if exclude_endpoint and exclude_endpoint.strip():
-                subs_q = subs_q.filter(PushSubscription.endpoint != exclude_endpoint.strip())
-            other_subs = subs_q.all()
+        # Store in Notification Center (for shared Orbits or legacy spaces)
+        if not space_id.startswith("user_"):
+            record_notification_event(
+                db,
+                space_id=space_id,
+                kind=payload["type"],
+                title=payload["title"],
+                body=payload["body"],
+                deep_link=payload["deepLink"],
+                experience_id=exp.id,
+                score=payload.get("score"),
+                dedup_key=f"exp:{exp.id}",
+            )
+
+        # 1. Dispatch Memory / Doru push to other members (never for private Mi Álbum!)
+        if allow_memories and not space_id.startswith("user_"):
+            other_subs = _collect_orbit_recipient_subs(
+                db,
+                space_id,
+                exclude_user_id=exp.author_user_id,
+                exclude_endpoint=exclude_endpoint,
+            )
             if other_subs:
                 _dispatch_to_subscriptions(db, other_subs, payload, vapid_priv)
 
-        # 2. Dispatch Achievement Unlocked notification (to all devices in space)
+        # 2. Dispatch Achievement Unlocked notification
         if newly_unlocked_badges:
             first_badge = newly_unlocked_badges[0]
             extra_cnt = len(newly_unlocked_badges) - 1
+            where_suffix = f" en {orbit_name}" if orbit_name else ""
             badge_title = (
-                f"✦ Logro desbloqueado: {first_badge.get('title', 'Nueva medalla')}"
+                f"✦ Logro desbloqueado{where_suffix}: {first_badge.get('title', 'Nueva medalla')}"
                 if extra_cnt == 0
-                else f"✦ ¡{len(newly_unlocked_badges)} nuevos logros desbloqueados!"
+                else f"✦ ¡{len(newly_unlocked_badges)} nuevos logros{where_suffix}!"
             )
             badge_body = (
                 str(first_badge.get("desc", "Completaste una nueva medalla en Dorulet."))
                 if extra_cnt == 0
                 else f"Desbloquearon {first_badge.get('title', '')} y {extra_cnt} más en su vitrina."
             )
+            ach_deep_link = f"/?orbit={space_id}&tab=wrapped&section=medals&fromPush=1"
             record_notification_event(
                 db,
                 space_id=space_id,
                 kind="achievement",
                 title=badge_title,
                 body=badge_body,
-                deep_link="/?tab=wrapped&section=medals&fromPush=1",
+                deep_link=ach_deep_link,
                 experience_id=exp.id,
                 dedup_key=f"ach:{exp.id}:{first_badge.get('id', 'new')}",
             )
 
             if allow_achievements:
-                all_subs = db.query(PushSubscription).filter(PushSubscription.space_id == space_id).all()
+                all_subs = _collect_orbit_recipient_subs(db, space_id, exclude_user_id=None)
                 if all_subs:
                     ach_payload = {
                         "type": "achievement",
@@ -422,7 +580,7 @@ def send_experience_push_task(
                         "icon": "/icon-512.png",
                         "badge": "/badge-96.png",
                         "tag": f"dorulet-ach-{first_badge.get('id', exp.id)}",
-                        "deepLink": "/?tab=wrapped&section=medals&fromPush=1",
+                        "deepLink": ach_deep_link,
                         "experienceId": None,
                     }
                     _dispatch_to_subscriptions(db, all_subs, ach_payload, vapid_priv)
@@ -457,8 +615,8 @@ def run_daily_push_triggers(
     allow_wrapped = bool(getattr(setting, "notify_wrapped", 1)) if setting else True
     allow_memories = bool(getattr(setting, "notify_memories", 1)) if setting else True
 
-    subs = db.query(PushSubscription).filter(PushSubscription.space_id == space_id).all()
-    _, vapid_priv = get_or_create_vapid_keys(db, space_id)
+    subs = _collect_orbit_recipient_subs(db, space_id, exclude_user_id=None)
+    _, vapid_priv = get_or_create_vapid_keys(db, "default")
 
     summary = {"space_id": space_id, "date": today_iso, "wrapped_sent": 0, "nostalgia_sent": 0}
 
@@ -615,28 +773,30 @@ def send_test_push(
     db: Session,
     space_id: str,
     target_endpoint: Optional[str] = None,
+    user_id: Optional[str] = None,
 ) -> dict:
     subs: list[PushSubscription] = []
     if target_endpoint and target_endpoint.strip():
-        subs = (
-            db.query(PushSubscription)
-            .filter(
-                PushSubscription.space_id == space_id,
-                PushSubscription.endpoint == target_endpoint.strip(),
-            )
-            .all()
+        q = db.query(PushSubscription).filter(
+            PushSubscription.endpoint == target_endpoint.strip()
         )
-    # Fallback to all active subscriptions of the space if caller header didn't match
+        if user_id:
+            q = q.filter(PushSubscription.user_id == user_id)
+        else:
+            q = q.filter(PushSubscription.space_id == space_id)
+        subs = q.all()
+    if not subs and user_id:
+        subs = db.query(PushSubscription).filter(PushSubscription.user_id == user_id).all()
     if not subs:
         subs = db.query(PushSubscription).filter(PushSubscription.space_id == space_id).all()
     if not subs:
         return {"sent": 0, "failed": 0, "reason": "no_subscriptions"}
 
-    _, vapid_priv = get_or_create_vapid_keys(db, space_id)
+    _, vapid_priv = get_or_create_vapid_keys(db, "default")
     payload = {
         "type": "doru",
         "title": "✦ Dorulet listo para avisarte",
-        "body": "Cuando se guarde un nuevo recuerdo o Doru, te llegará una notificación aquí.",
+        "body": "Cuando se guarde un nuevo recuerdo o Doru en tus Órbitas, te llegará una notificación aquí.",
         "image": None,
         "icon": "/icon-512.png",
         "badge": "/badge-96.png",

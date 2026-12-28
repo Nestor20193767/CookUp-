@@ -2,9 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
   Bell,
+  Briefcase,
   Camera,
+  ChevronDown,
   Crown,
   Footprints,
+  Heart,
+  Home,
   Play,
   Plus,
   Settings,
@@ -12,30 +16,52 @@ import {
   Sparkles,
   Star,
   Trophy,
+  Users,
   X,
 } from 'lucide-react';
-import { ApiError, api } from './api';
+import {
+  ApiError,
+  api,
+  clearAuthSession,
+  getActiveSpaceId,
+  getAuthToken,
+  saveActiveSpaceId,
+} from './api';
 import type {
   AnalyticsData,
+  AuthSessionResponse,
   Category,
   CurrencyCode,
   Experience,
   ExperiencePayload,
   HealthInfo,
   NotificationItem,
+  OrbitInfo,
+  ProfileStats,
+  UserProfile,
   ZoneOption,
 } from './types';
 import { AnalyticsView } from './components/AnalyticsView';
+import { AuthScreen } from './components/AuthScreen';
+import { CircleRitualOverlay, type CircleRitualEvent } from './components/CircleRitualOverlay';
 import { CreationFeedback, type CreationFeedbackEvent } from './components/CreationFeedback';
 import { DoruDeleteSheet } from './components/DoruDeleteSheet';
 import { DoruletLogo } from './components/DoruletLogo';
 import { ExperienceModal } from './components/ExperienceModal';
 import { NotificationCenterSheet } from './components/NotificationCenterSheet';
+import { OnboardingFlow } from './components/OnboardingFlow';
+import { OrbitsSelectorSheet, type OrbitsSubView } from './components/OrbitsSelectorSheet';
 import { PhotoLightbox } from './components/PhotoLightbox';
-import { PinGate } from './components/PinGate';
+import { ProfileSheet } from './components/ProfileSheet';
 import { RankingView } from './components/RankingView';
 import { SettingsView, type NotifyPrefs } from './components/SettingsView';
+import { UserAvatar } from './components/UserAvatar';
 import { WrappedView } from './components/WrappedView';
+import {
+  clearPendingJoinCode,
+  getPendingJoinCode,
+  savePendingJoinCode,
+} from './utils/pendingJoin';
 import { registerDoruletServiceWorker } from './utils/push';
 import { soundEngine } from './utils/soundEngine';
 import {
@@ -134,6 +160,48 @@ export function App() {
   const [bootFailed, setBootFailed] = useState(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
 
+  // Account, Profile & Órbitas (Life360-inspired multi-space) state
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [orbits, setOrbits] = useState<OrbitInfo[]>([]);
+  const [activeSpaceId, setActiveSpaceId] = useState<string>(() => getActiveSpaceId());
+  const [profileStats, setProfileStats] = useState<ProfileStats>({
+    total_memories: 0,
+    total_dorus: 0,
+    orbits_count: 0,
+    unlocked_badges: 0,
+  });
+  const [legacyInfo, setLegacyInfo] = useState({
+    hasLegacy: false,
+    count: 0,
+    pinRequired: false,
+  });
+  const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const fromUrl = sp.get('join');
+      if (fromUrl) {
+        const saved = savePendingJoinCode(fromUrl);
+        sp.delete('join');
+        const nextQs = sp.toString();
+        window.history.replaceState(
+          {},
+          '',
+          `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}`
+        );
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return getPendingJoinCode();
+  });
+
+  const [orbitsSheetOpen, setOrbitsSheetOpen] = useState(false);
+  const [orbitsSheetView, setOrbitsSheetView] = useState<OrbitsSubView>('list');
+  const [orbitPillPulseKey, setOrbitPillPulseKey] = useState(0);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [ritualEvent, setRitualEvent] = useState<CircleRitualEvent | null>(null);
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [experiences, setExperiences] = useState<Experience[]>([]);
   const [allExperiences, setAllExperiences] = useState<Experience[]>([]);
@@ -210,6 +278,7 @@ export function App() {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [deepLinkLightboxExp, setDeepLinkLightboxExp] = useState<Experience | null>(null);
   const [pendingDeepLink, setPendingDeepLink] = useState<{
+    orbit?: string;
     openMemory?: string;
     openWrapped?: 'monthly' | 'annual';
     tab?: TabKey;
@@ -296,6 +365,27 @@ export function App() {
     }
   }, []);
 
+  const refreshMe = useCallback(async () => {
+    const me = await api.me();
+    setCurrentUser(me.user);
+    setOrbits(me.orbits || []);
+    setProfileStats(me.stats);
+    setLegacyInfo({
+      hasLegacy: Boolean(me.has_legacy_album),
+      count: me.legacy_count || 0,
+      pinRequired: Boolean(me.legacy_pin_required),
+    });
+
+    const allowed = [me.user.personal_space_id, ...(me.orbits || []).map((o) => o.id)];
+    const savedSpace = getActiveSpaceId();
+    const resolvedSpace = allowed.includes(savedSpace)
+      ? savedSpace
+      : me.user.personal_space_id;
+    saveActiveSpaceId(resolvedSpace);
+    setActiveSpaceId(resolvedSpace);
+    return { me, resolvedSpace };
+  }, []);
+
   const refreshAll = useCallback(async () => {
     try {
       const [cats, an, zns, st, allItems, notifs] = await Promise.all([
@@ -324,6 +414,8 @@ export function App() {
       setLocked(false);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
+        clearAuthSession();
+        setCurrentUser(null);
         setLocked(true);
       } else {
         throw err;
@@ -335,6 +427,7 @@ export function App() {
     try {
       const parsed = new URL(rawUrl, window.location.origin);
       const sp = parsed.searchParams;
+      const orbit = sp.get('orbit') || sp.get('circle') || undefined;
       const openMemory = sp.get('openMemory') || sp.get('highlight') || undefined;
       const openWrappedRaw = sp.get('openWrapped');
       const openWrapped: 'monthly' | 'annual' | undefined =
@@ -350,8 +443,8 @@ export function App() {
           : undefined;
       const fromPush = sp.get('fromPush') === '1';
       const kind = sp.get('kind') || undefined;
-      if (openMemory || openWrapped || tab) {
-        return { openMemory, openWrapped, tab, fromPush, kind };
+      if (orbit || openMemory || openWrapped || tab) {
+        return { orbit, openMemory, openWrapped, tab, fromPush, kind };
       }
     } catch {
       // ignore invalid URL
@@ -430,9 +523,26 @@ export function App() {
     };
   }, [parseDeepLinkUrl, refreshAll]);
 
-  // Execute queued Deep-Link cleanly ONLY once splash finished & experiences loaded (fixes cold-start race!)
+  // Execute queued Deep-Link cleanly ONLY once splash finished, authenticated & active Orbit matches!
   useEffect(() => {
-    if (!pendingDeepLink || splashStage !== 'done' || locked) return;
+    if (!pendingDeepLink || splashStage !== 'done' || locked || !currentUser || !currentUser.onboarding_done) {
+      return;
+    }
+
+    // If deep-link targets a specific Orbit (?orbit=<space_id> or ?circle=<space_id>), switch cleanly first!
+    if (pendingDeepLink.orbit && pendingDeepLink.orbit !== activeSpaceId) {
+      const allowed = [currentUser.personal_space_id, ...orbits.map((o) => o.id)];
+      if (allowed.includes(pendingDeepLink.orbit)) {
+        const nextSpace = pendingDeepLink.orbit;
+        saveActiveSpaceId(nextSpace);
+        setActiveSpaceId(nextSpace);
+        setSelectedCategoryId(null);
+        setOrbitPillPulseKey((k) => k + 1);
+        setPendingDeepLink((prev) => (prev ? { ...prev, orbit: undefined } : null));
+        refreshAll().catch(() => {});
+        return;
+      }
+    }
 
     if (pendingDeepLink.openWrapped) {
       setWrappedMode(pendingDeepLink.openWrapped);
@@ -457,7 +567,7 @@ export function App() {
           setHighlightedExpId((prev) => (prev === target.id ? null : prev));
         }, 3200);
         setPendingDeepLink(null);
-      } else if (allExperiences.length > 0) {
+      } else if (allExperiences.length > 0 && !pendingDeepLink.orbit) {
         setPendingDeepLink(null);
       }
       return;
@@ -467,8 +577,35 @@ export function App() {
       setActiveTab(pendingDeepLink.tab);
       if (pendingDeepLink.fromPush) soundEngine.playTap();
       setPendingDeepLink(null);
+    } else if (pendingDeepLink.orbit) {
+      setPendingDeepLink(null);
     }
-  }, [pendingDeepLink, splashStage, locked, allExperiences]);
+  }, [
+    pendingDeepLink,
+    splashStage,
+    locked,
+    currentUser,
+    activeSpaceId,
+    orbits,
+    allExperiences,
+    refreshAll,
+  ]);
+
+  // If user is authenticated & completed onboarding and has a persisted 24h ?join=CODE magic link,
+  // auto-open Mis Órbitas right on the Join Preview screen for 1-tap joining!
+  useEffect(() => {
+    if (
+      pendingJoinCode &&
+      !locked &&
+      currentUser &&
+      currentUser.onboarding_done &&
+      splashStage === 'done' &&
+      !orbitsSheetOpen
+    ) {
+      setOrbitsSheetView('join');
+      setOrbitsSheetOpen(true);
+    }
+  }, [pendingJoinCode, locked, currentUser, splashStage, orbitsSheetOpen]);
 
   // Rotate warm Dorulet tips if loading takes more than 1.6s
   useEffect(() => {
@@ -517,11 +654,19 @@ export function App() {
       try {
         const h = await api.health();
         setHealth(h);
+        if (!getAuthToken()) {
+          setLocked(true);
+          finishWithTwitterLaunch(startedAt);
+          return;
+        }
+        await refreshMe();
         await refreshAll();
         finishWithTwitterLaunch(startedAt);
         return;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
+          clearAuthSession();
+          setCurrentUser(null);
           setLocked(true);
           finishWithTwitterLaunch(startedAt);
           return;
@@ -534,7 +679,7 @@ export function App() {
 
     setBootFailed(true);
     setSplashStage('done');
-  }, [refreshAll, finishWithTwitterLaunch]);
+  }, [refreshMe, refreshAll, finishWithTwitterLaunch]);
 
   useEffect(() => {
     bootApp();
@@ -802,6 +947,160 @@ export function App() {
     }
   }, []);
 
+  const handleSelectSpace = useCallback(
+    async (nextSpaceId: string, silentSound = false) => {
+      if (!nextSpaceId || nextSpaceId === activeSpaceId) return;
+      saveActiveSpaceId(nextSpaceId);
+      setActiveSpaceId(nextSpaceId);
+      setSelectedCategoryId(null);
+      setSearchQuery('');
+      setMinScore(1.0);
+      setSelectedReason('Todas');
+      setOrbitPillPulseKey((k) => k + 1);
+      if (!silentSound) {
+        soundEngine.playCircleSwitch();
+      }
+      try {
+        await refreshAll();
+      } catch {
+        // handled inside refreshAll
+      }
+    },
+    [activeSpaceId, refreshAll]
+  );
+
+  const handleAuthenticated = useCallback(
+    async (session: AuthSessionResponse, _isNewAccount: boolean) => {
+      setCurrentUser(session.user);
+      setOrbits(session.orbits || []);
+      setLegacyInfo({
+        hasLegacy: Boolean(session.has_legacy_album),
+        count: session.legacy_count || 0,
+        pinRequired: Boolean(session.legacy_pin_required),
+      });
+      const defaultSpace = session.user.personal_space_id;
+      saveActiveSpaceId(defaultSpace);
+      setActiveSpaceId(defaultSpace);
+      setLocked(false);
+
+      const startedAt = performance.now();
+      setSplashStage('loading');
+      try {
+        await Promise.all([refreshMe(), refreshAll()]);
+      } finally {
+        finishWithTwitterLaunch(startedAt);
+      }
+    },
+    [refreshMe, refreshAll, finishWithTwitterLaunch]
+  );
+
+  const handleLogout = useCallback(() => {
+    clearAuthSession();
+    setProfileOpen(false);
+    setOrbitsSheetOpen(false);
+    setCurrentUser(null);
+    setOrbits([]);
+    setExperiences([]);
+    setAllExperiences([]);
+    setAnalytics(null);
+    setNotifications([]);
+    setUnreadNotifications(0);
+    setLocked(true);
+    notify('Sesión cerrada.');
+  }, [notify]);
+
+  const handleOrbitCreated = useCallback(
+    (orbit: OrbitInfo) => {
+      setOrbits((prev) => [...prev.filter((o) => o.id !== orbit.id), orbit]);
+      setRitualEvent({
+        id: Date.now(),
+        mode: 'create',
+        variant: orbit.orbit_type === 'pareja' ? 'pareja' : 'grupal',
+        title: `Órbita ${orbit.name} creada`,
+        subtitle: `Código ${orbit.invite_code_formatted} listo para compartir`,
+      });
+      refreshMe().catch(() => {});
+    },
+    [refreshMe]
+  );
+
+  const handleOrbitJoined = useCallback(
+    async (orbit: OrbitInfo, alreadyMember: boolean) => {
+      clearPendingJoinCode();
+      setPendingJoinCode(null);
+      setOrbits((prev) => [...prev.filter((o) => o.id !== orbit.id), orbit]);
+      if (alreadyMember) {
+        notify(`Cambiaste a tu Órbita ${orbit.name}.`);
+      } else {
+        setRitualEvent({
+          id: Date.now(),
+          mode: 'create',
+          variant: orbit.orbit_type === 'pareja' ? 'pareja' : 'grupal',
+          title: `Te uniste a ${orbit.name}`,
+          subtitle: `${orbit.member_count} integrantes en órbita`,
+        });
+      }
+      saveActiveSpaceId(orbit.id);
+      setActiveSpaceId(orbit.id);
+      setSelectedCategoryId(null);
+      setOrbitPillPulseKey((k) => k + 1);
+      await Promise.all([refreshMe().catch(() => {}), refreshAll().catch(() => {})]);
+    },
+    [notify, refreshMe, refreshAll]
+  );
+
+  const handleOrbitUpdated = useCallback((updated: OrbitInfo) => {
+    setOrbits((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+    notify(`Órbita "${updated.name}" actualizada.`);
+  }, [notify]);
+
+  const handleOrbitLeftOrDeleted = useCallback(
+    async (orbit: OrbitInfo, kind: 'leave' | 'delete', backedUp: number) => {
+      setOrbits((prev) => prev.filter((o) => o.id !== orbit.id));
+      setRitualEvent({
+        id: Date.now(),
+        mode: 'dissolve',
+        variant: orbit.orbit_type === 'pareja' ? 'pareja' : 'grupal',
+        title:
+          kind === 'leave'
+            ? `Saliste de ${orbit.name}`
+            : `Órbita ${orbit.name} eliminada`,
+        subtitle:
+          backedUp > 0
+            ? `${backedUp} ${backedUp === 1 ? 'recuerdo propio respaldado' : 'recuerdos propios respaldados'} en Mi Álbum`
+            : 'Volviendo a tu Mi Álbum privado',
+      });
+
+      if (currentUser) {
+        saveActiveSpaceId(currentUser.personal_space_id);
+        setActiveSpaceId(currentUser.personal_space_id);
+        setSelectedCategoryId(null);
+        setOrbitPillPulseKey((k) => k + 1);
+      }
+      await Promise.all([refreshMe().catch(() => {}), refreshAll().catch(() => {})]);
+    },
+    [currentUser, refreshMe, refreshAll]
+  );
+
+  const handleLegacyClaimed = useCallback(
+    async (orbit: OrbitInfo, migratedCount: number) => {
+      setLegacyInfo({ hasLegacy: false, count: 0, pinRequired: false });
+      setOrbits((prev) => [...prev.filter((o) => o.id !== orbit.id), orbit]);
+      setRitualEvent({
+        id: Date.now(),
+        mode: 'create',
+        variant: 'pareja',
+        title: `${migratedCount} recuerdos importados`,
+        subtitle: `Órbita ${orbit.name} lista (${orbit.invite_code_formatted})`,
+      });
+      saveActiveSpaceId(orbit.id);
+      setActiveSpaceId(orbit.id);
+      setOrbitPillPulseKey((k) => k + 1);
+      await Promise.all([refreshMe().catch(() => {}), refreshAll().catch(() => {})]);
+    },
+    [refreshMe, refreshAll]
+  );
+
   const handleQuickCreateCategory = async (name: string): Promise<Category | null> => {
     try {
       const created = await api.createCategory(name, 'sparkles');
@@ -885,6 +1184,22 @@ export function App() {
   const isSplashLaunching = splashStage === 'launching' || splashStage === 'fading';
   const isAppVisible = splashStage === 'fading' || splashStage === 'done';
 
+  const activeOrbit = React.useMemo(
+    () => orbits.find((o) => o.id === activeSpaceId) || null,
+    [orbits, activeSpaceId]
+  );
+  const activeSpaceName = activeOrbit ? activeOrbit.name : 'Mi Álbum';
+  const isSharedOrbit = Boolean(activeOrbit);
+
+  const renderOrbitTypeIcon = (orbit: OrbitInfo | null) => {
+    if (!orbit) return <DoruletLogo size={14} mode="static" />;
+    if (orbit.orbit_type === 'pareja') return <Heart size={13} strokeWidth={2.1} className="coral-icon" />;
+    if (orbit.orbit_type === 'amigos') return <Users size={13} strokeWidth={2.1} className="accent-icon" />;
+    if (orbit.orbit_type === 'familia') return <Home size={13} strokeWidth={2.1} className="indigo-icon" />;
+    if (orbit.orbit_type === 'trabajo') return <Briefcase size={13} strokeWidth={2.1} style={{ color: '#38BDF8' }} />;
+    return <Sparkles size={13} strokeWidth={2.1} className="accent-icon" />;
+  };
+
   return (
     <>
       {/* Splash Screen Overlay (Loop with splitting rays -> Authentic Twitter/X iOS Zoom Launch) */}
@@ -922,18 +1237,48 @@ export function App() {
         </div>
       )}
 
-      {locked ? (
-        <PinGate
-          onUnlocked={async () => {
-            const startedAt = performance.now();
-            setSplashStage('loading');
-            try {
-              await refreshAll();
-            } finally {
-              finishWithTwitterLaunch(startedAt);
-            }
-          }}
+      {locked || !currentUser ? (
+        <AuthScreen
+          pendingJoinCode={pendingJoinCode}
+          onAuthenticated={handleAuthenticated}
         />
+      ) : !currentUser.onboarding_done ? (
+        <>
+          <OnboardingFlow
+            user={currentUser}
+            hasLegacyAlbum={legacyInfo.hasLegacy}
+            legacyCount={legacyInfo.count}
+            legacyPinRequired={legacyInfo.pinRequired}
+            pendingJoinCode={pendingJoinCode}
+            onProfileUpdated={(u) => setCurrentUser(u)}
+            onOrbitCreatedOrJoined={(orbit, _mode, title, subtitle) => {
+              clearPendingJoinCode();
+              setPendingJoinCode(null);
+              setOrbits((prev) => [...prev.filter((o) => o.id !== orbit.id), orbit]);
+              saveActiveSpaceId(orbit.id);
+              setActiveSpaceId(orbit.id);
+              setRitualEvent({
+                id: Date.now(),
+                mode: 'create',
+                variant: orbit.orbit_type === 'pareja' ? 'pareja' : 'grupal',
+                title,
+                subtitle,
+              });
+              refreshMe().catch(() => {});
+              refreshAll().catch(() => {});
+            }}
+            onFinish={async (openMemoryModal) => {
+              await Promise.all([refreshMe().catch(() => {}), refreshAll().catch(() => {})]);
+              if (openMemoryModal) {
+                window.setTimeout(() => openExperienceModal(null), 260);
+              }
+            }}
+          />
+          <CircleRitualOverlay
+            event={ritualEvent}
+            onComplete={() => setRitualEvent(null)}
+          />
+        </>
       ) : (
         <>
           <div
@@ -952,6 +1297,21 @@ export function App() {
                 <span>Tus recuerdos, tu Wrapped</span>
               </div>
             </div>
+
+            {/* Desktop Orbit Switcher Pill */}
+            <button
+              type="button"
+              className={`sidebar-orbit-pill ${orbitsSheetOpen ? 'is-open' : ''}`}
+              onClick={() => {
+                soundEngine.playTap();
+                setOrbitsSheetView('list');
+                setOrbitsSheetOpen(true);
+              }}
+            >
+              {renderOrbitTypeIcon(activeOrbit)}
+              <span className="truncate">{activeSpaceName}</span>
+              <ChevronDown size={15} strokeWidth={2} className="orbit-pill-chevron" />
+            </button>
 
             <button
               type="button"
@@ -1010,6 +1370,28 @@ export function App() {
               </button>
             </nav>
 
+            <button
+              type="button"
+              className="sidebar-profile-btn"
+              onClick={() => {
+                soundEngine.playTap();
+                refreshMe().catch(() => {});
+                setProfileOpen(true);
+              }}
+            >
+              <UserAvatar
+                name={currentUser.display_name}
+                avatar={currentUser.avatar}
+                color={currentUser.avatar_color}
+                size={32}
+                ring={profileStats.total_dorus > 0}
+              />
+              <div className="sidebar-profile-meta">
+                <strong>{currentUser.display_name}</strong>
+                <span>Ver perfil y privacidad</span>
+              </div>
+            </button>
+
             <div className="sidebar-footer">
               <div className="mini-stat">
                 <span>Recuerdos</span>
@@ -1026,21 +1408,45 @@ export function App() {
 
           {/* Main Content Area */}
           <main className="main-content">
-            {/* Mobile Top Bar */}
-            <header className="mobile-header">
-              <div className="mobile-brand">
-                <DoruletLogo size={34} mode="static" />
-                <div>
-                  <h1>Dorulet</h1>
-                  <span
-                    key={headerPulseKey > 0 ? `cnt-${headerPulseKey}` : 'cnt-init'}
-                    className={`tabular ${headerPulseKey > 0 ? 'metric-pop-subtle' : ''}`}
-                  >
-                    {totalMemories} {totalMemories === 1 ? 'recuerdo' : 'recuerdos'} · {totalDorus}{' '}
-                    {totalDorus === 1 ? 'Doru' : 'Dorus'}
-                  </span>
-                </div>
-              </div>
+            {/* Mobile Top Bar (Life360-inspired: Avatar Left | Centered Órbita Pill | Bell + ★ Right) */}
+            <header className="mobile-header mobile-header-orbits">
+              <button
+                type="button"
+                className="header-avatar-btn"
+                aria-label="Abrir mi perfil"
+                onClick={() => {
+                  soundEngine.playTap();
+                  refreshMe().catch(() => {});
+                  setProfileOpen(true);
+                }}
+              >
+                <UserAvatar
+                  name={currentUser.display_name}
+                  avatar={currentUser.avatar}
+                  color={currentUser.avatar_color}
+                  size={34}
+                  ring={profileStats.total_dorus > 0}
+                />
+              </button>
+
+              <button
+                key={orbitPillPulseKey > 0 ? `opill-${orbitPillPulseKey}` : 'opill-init'}
+                type="button"
+                className={`header-orbit-pill ${orbitsSheetOpen ? 'is-open' : ''} ${
+                  orbitPillPulseKey > 0 ? 'orbit-pill-pulse' : ''
+                }`}
+                onClick={() => {
+                  soundEngine.playTap();
+                  setOrbitsSheetView('list');
+                  setOrbitsSheetOpen(true);
+                }}
+                aria-label={`Cambiar Órbita, actual: ${activeSpaceName}`}
+              >
+                {renderOrbitTypeIcon(activeOrbit)}
+                <span className="header-orbit-name">{activeSpaceName}</span>
+                <ChevronDown size={14} strokeWidth={2.2} className="orbit-pill-chevron" />
+              </button>
+
               <div className="mobile-header-right">
                 <button
                   type="button"
@@ -1065,7 +1471,7 @@ export function App() {
               </div>
             </header>
 
-            <div key={activeTab} className="content-container view-transition">
+            <div key={`${activeTab}-${activeSpaceId}`} className="content-container view-transition">
               {/* Automatic Celebration Banner on Last Day of Month & Dec 31 */}
               {specialWrap && activeTab !== 'wrapped' && totalMemories > 0 && (
                 <section
@@ -1129,11 +1535,14 @@ export function App() {
                   highlightedExpId={highlightedExpId}
                   exitingMap={exitingMap}
                   restoredExpId={restoredExpId}
+                  activeSpaceName={activeSpaceName}
+                  isSharedOrbit={isSharedOrbit}
                 />
               )}
 
               {activeTab === 'analytics' && (
                 <AnalyticsView
+                  key={activeSpaceId}
                   data={analytics}
                   experiences={allExperiences.filter((e) => !hiddenDeletedIds[e.id])}
                   onEditExperience={(exp) => openExperienceModal(exp)}
@@ -1143,6 +1552,7 @@ export function App() {
 
               {activeTab === 'wrapped' && (
                 <WrappedView
+                  key={activeSpaceId}
                   initialMode={wrappedMode}
                   autoStartStory={autoLaunchStory}
                   onStoryAutoStarted={() => setAutoLaunchStory(false)}
@@ -1163,7 +1573,17 @@ export function App() {
                   onChangeNotifyPrefs={handleChangeNotifyPrefs}
                   onRefresh={refreshAll}
                   onNotify={notify}
-                  onLockedOut={() => setLocked(true)}
+                  onLockedOut={handleLogout}
+                  user={currentUser}
+                  orbitsCount={orbits.length}
+                  onOpenProfile={() => {
+                    refreshMe().catch(() => {});
+                    setProfileOpen(true);
+                  }}
+                  onOpenOrbits={() => {
+                    setOrbitsSheetView('list');
+                    setOrbitsSheetOpen(true);
+                  }}
                 />
               )}
             </div>
@@ -1254,6 +1674,9 @@ export function App() {
             defaultCurrency={currency}
             editing={editingExp}
             initialDate={modalInitialDate}
+            personalSpaceId={currentUser.personal_space_id}
+            activeSpaceId={activeSpaceId}
+            orbits={orbits}
             onClose={closeExperienceModal}
             onSave={handleSaveExperience}
             onDelete={(exp) => {
@@ -1261,6 +1684,64 @@ export function App() {
               handleRequestDeleteExperience(exp);
             }}
             onQuickCreateCategory={handleQuickCreateCategory}
+          />
+
+          {/* Life360-Inspired "Mis Órbitas" Floating Selector Sheet */}
+          <OrbitsSelectorSheet
+            isOpen={orbitsSheetOpen}
+            initialView={orbitsSheetView}
+            prefillJoinCode={pendingJoinCode}
+            user={currentUser}
+            orbits={orbits}
+            activeSpaceId={activeSpaceId}
+            hasLegacyAlbum={legacyInfo.hasLegacy}
+            legacyCount={legacyInfo.count}
+            legacyPinRequired={legacyInfo.pinRequired}
+            onClose={() => {
+              setOrbitsSheetOpen(false);
+              if (pendingJoinCode && orbitsSheetView === 'join') {
+                clearPendingJoinCode();
+                setPendingJoinCode(null);
+              }
+            }}
+            onSelectSpace={(spaceId) => handleSelectSpace(spaceId)}
+            onOrbitCreated={handleOrbitCreated}
+            onOrbitJoined={handleOrbitJoined}
+            onOrbitUpdated={handleOrbitUpdated}
+            onOrbitLeftOrDeleted={handleOrbitLeftOrDeleted}
+            onLegacyClaimed={handleLegacyClaimed}
+          />
+
+          {/* User Profile & Ley 29733 Privacy Sheet */}
+          <ProfileSheet
+            isOpen={profileOpen}
+            user={currentUser}
+            orbits={orbits}
+            stats={profileStats}
+            onClose={() => setProfileOpen(false)}
+            onProfileUpdated={(u) => setCurrentUser(u)}
+            onOpenOrbits={() => {
+              setOrbitsSheetView('list');
+              setOrbitsSheetOpen(true);
+            }}
+            onGoToMedals={() => {
+              setActiveTab('wrapped');
+              window.setTimeout(() => {
+                document.getElementById('wrap-sec-logros')?.scrollIntoView({ behavior: 'smooth' });
+              }, 220);
+            }}
+            onLogout={handleLogout}
+            onAccountDeleted={() => {
+              handleLogout();
+              notify('Tu cuenta y tu Álbum fueron eliminados.');
+            }}
+            onNotify={notify}
+          />
+
+          {/* Orbital Star Ritual Overlay (Create / Join & Leave / Dissolve) */}
+          <CircleRitualOverlay
+            event={ritualEvent}
+            onComplete={() => setRitualEvent(null)}
           />
 
           {/* Compact Bottom Sheet Confirmation for Deleting a Doru (9.0 - 10.0) */}

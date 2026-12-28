@@ -48,6 +48,9 @@ export interface Experience {
   volveria: string;
   etiquetas: string;
   foto: string;
+  author_user_id?: string | null;
+  author_name?: string;
+  can_edit?: boolean;
   fecha_registro: string;
 }
 
@@ -69,6 +72,74 @@ export interface ExperiencePayload {
   volveria: string;
   etiquetas: string;
   foto: string;
+  target_spaces?: string[];
+}
+
+export type OrbitType = 'pareja' | 'amigos' | 'familia' | 'trabajo' | 'otro';
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  display_name: string;
+  avatar: string;
+  avatar_color: string;
+  personal_space_id: string;
+  onboarding_done: boolean;
+  created_at: string;
+}
+
+export interface OrbitMemberInfo {
+  user_id: string;
+  display_name: string;
+  avatar: string;
+  avatar_color: string;
+  role: 'admin' | 'member' | string;
+  joined_at: string;
+}
+
+export interface OrbitInfo {
+  id: string;
+  name: string;
+  orbit_type: OrbitType;
+  icon: string;
+  invite_code: string;
+  invite_code_formatted: string;
+  role: 'admin' | 'member' | string;
+  is_admin: boolean;
+  members: OrbitMemberInfo[];
+  member_count: number;
+  created_at: string;
+}
+
+export interface OrbitPreviewResponse {
+  orbit: OrbitInfo;
+  already_member: boolean;
+  is_full: boolean;
+}
+
+export interface ProfileStats {
+  total_memories: number;
+  total_dorus: number;
+  orbits_count: number;
+  unlocked_badges: number;
+}
+
+export interface AuthSessionResponse {
+  token: string;
+  user: UserProfile;
+  orbits: OrbitInfo[];
+  has_legacy_album: boolean;
+  legacy_count: number;
+  legacy_pin_required: boolean;
+}
+
+export interface MeResponse {
+  user: UserProfile;
+  orbits: OrbitInfo[];
+  stats: ProfileStats;
+  has_legacy_album: boolean;
+  legacy_count: number;
+  legacy_pin_required: boolean;
 }
 
 export interface ZoneOption {

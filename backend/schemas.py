@@ -123,7 +123,7 @@ class ExperienceBase(BaseModel):
 
 
 class ExperienceCreate(ExperienceBase):
-    pass
+    target_spaces: Optional[list[str]] = None
 
 
 class ExperienceUpdate(BaseModel):
@@ -167,11 +167,130 @@ class ExperienceOut(BaseModel):
     volveria: str
     etiquetas: str
     foto: str
+    author_user_id: Optional[str] = None
+    author_name: str = ""
+    can_edit: bool = True
     fecha_registro: str
 
 
 class AuthVerifyRequest(BaseModel):
     code: str
+
+
+OrbitType = Literal["pareja", "amigos", "familia", "trabajo", "otro"]
+
+
+class AuthRegisterRequest(BaseModel):
+    display_name: str = Field(..., min_length=2, max_length=80)
+    email: str = Field(..., min_length=5, max_length=180)
+    password: str = Field(..., min_length=6, max_length=128)
+    accepted_terms: bool = False
+
+    @field_validator("display_name")
+    @classmethod
+    def clean_display_name(cls, v: str) -> str:
+        clean = v.strip()
+        if len(clean) < 2:
+            raise ValueError("Ingresa un nombre visible de al menos 2 caracteres.")
+        return clean
+
+    @field_validator("email")
+    @classmethod
+    def clean_email(cls, v: str) -> str:
+        clean = v.strip().lower()
+        if "@" not in clean or "." not in clean.split("@")[-1]:
+            raise ValueError("Ingresa un correo electrónico válido.")
+        return clean
+
+
+class AuthLoginRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=180)
+    password: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def clean_login_email(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class UserProfileUpdate(BaseModel):
+    display_name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    avatar: Optional[str] = Field(default=None, max_length=800000)
+    avatar_color: Optional[str] = Field(default=None, max_length=16)
+    onboarding_done: Optional[bool] = None
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(..., min_length=1, max_length=128)
+    confirm_text: str = Field(default="")
+
+
+class UserProfileOut(BaseModel):
+    id: str
+    email: str
+    display_name: str
+    avatar: str
+    avatar_color: str
+    personal_space_id: str
+    onboarding_done: bool
+    created_at: str
+
+
+class OrbitMemberOut(BaseModel):
+    user_id: str
+    display_name: str
+    avatar: str
+    avatar_color: str
+    role: str
+    joined_at: str
+
+
+class OrbitOut(BaseModel):
+    id: str
+    name: str
+    orbit_type: OrbitType
+    icon: str
+    invite_code: str
+    invite_code_formatted: str
+    role: str
+    is_admin: bool
+    members: list[OrbitMemberOut]
+    member_count: int
+    created_at: str
+
+
+class OrbitCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    orbit_type: OrbitType = "pareja"
+    icon: Optional[str] = Field(default=None, max_length=24)
+
+    @field_validator("name")
+    @classmethod
+    def clean_orbit_name(cls, v: str) -> str:
+        clean = v.strip()
+        if len(clean) < 2:
+            raise ValueError("Escribe un nombre para la Órbita.")
+        return clean
+
+
+class OrbitUpdateRequest(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    orbit_type: Optional[OrbitType] = None
+    icon: Optional[str] = Field(default=None, max_length=24)
+
+
+class OrbitJoinRequest(BaseModel):
+    code: str = Field(..., min_length=4, max_length=16)
+
+
+class ClaimLegacyRequest(BaseModel):
+    orbit_name: str = Field(default="Nuestra Órbita", min_length=2, max_length=80)
+    pin: Optional[str] = Field(default=None, max_length=32)
 
 
 class PushSubscribeRequest(BaseModel):

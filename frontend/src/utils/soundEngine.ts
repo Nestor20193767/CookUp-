@@ -466,6 +466,126 @@ class DoruletSoundEngine {
       this.playTone(freq * 2, t, 0.52, 'triangle', 0.02);
     });
   }
+
+  /* ========================================================================
+     ÓRBITAS (SHARED SPACES) — CONTEXT SWITCH, COPY CODE & ORBITAL RITUALS
+     ======================================================================== */
+
+  /** Barrido aéreo suave (340Hz -> 480Hz, 65ms) al cambiar entre Mi Álbum y una Órbita */
+  public playCircleSwitch(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(340, ctx.currentTime, 0.065, 'sine', 0.09, 480);
+  }
+
+  /** Doble tic cristalino muy corto (620Hz + 780Hz) al copiar código o enlace de Órbita */
+  public playCopyCode(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(620, now, 0.022, 'sine', 0.085);
+    this.playTone(780, now + 0.036, 0.028, 'sine', 0.095);
+  }
+
+  /**
+   * Ritual de creación / unión a una Órbita:
+   * - 0–520ms: barrido orbital continuo en dos voces (acompaña el viaje en espiral)
+   * - 550ms: acorde cálido de celesta sincronizado con el encaje del anillo
+   *   ('pareja': dúo íntimo E5–G5–C6 | 'grupal': tríada abierta C5–E5–G5–C6)
+   */
+  public playCircleCreate(variant: 'pareja' | 'grupal' = 'pareja'): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // 1. Orbital spiral convergence sweep (0–520ms)
+    this.playTone(261.63, now, 0.52, 'sine', 0.055, 523.25);
+    this.playTone(392.0, now + 0.04, 0.48, 'triangle', 0.028, 587.33);
+
+    // 2. Ring lock-in celesta chord at 550ms
+    const lockAt = now + 0.54;
+    const notes =
+      variant === 'pareja'
+        ? [659.25, 783.99, 1046.5] // E5, G5, C6 (intimate couple harmonic)
+        : [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6 (3-star orbital triad)
+
+    notes.forEach((freq, i) => {
+      const t = lockAt + i * 0.045;
+      this.playTone(freq, t, 0.58, 'sine', 0.11);
+      this.playTone(freq * 2, t, 0.32, 'triangle', 0.022);
+    });
+  }
+
+  /** Alias semántico al unirse a una Órbita */
+  public playCircleJoin(variant: 'pareja' | 'grupal' = 'pareja'): void {
+    this.playCircleCreate(variant);
+  }
+
+  /**
+   * Ritual de salida / eliminación de Órbita (0–650ms):
+   * - 0–280ms: descenso suave con filtro lowpass cerrándose (pérdida de brillo y arcos)
+   * - 280–620ms: polvo estelar en ruido filtrado bandpass descendente (gravedad suave)
+   */
+  public playCircleDissolve(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Act 1: Dimming lowpass descent (0–280ms)
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1600, now);
+    lp.frequency.exponentialRampToValueAtTime(340, now + 0.36);
+    lp.connect(ctx.destination);
+
+    [783.99, 587.33, 523.25].forEach((freq, i) => {
+      const start = now + i * 0.085;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.095, start + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.24);
+      osc.connect(gain);
+      gain.connect(lp);
+      osc.start(start);
+      osc.stop(start + 0.26);
+    });
+
+    // Act 2: Synthesized soft stardust noise (280–620ms, zero external MP3)
+    try {
+      const sampleRate = ctx.sampleRate || 44100;
+      const length = Math.floor(sampleRate * 0.34);
+      const buffer = ctx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2400, now + 0.26);
+      bp.frequency.exponentialRampToValueAtTime(700, now + 0.6);
+      bp.Q.setValueAtTime(1.8, now + 0.26);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now + 0.26);
+      nGain.gain.linearRampToValueAtTime(0.036, now + 0.31);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+
+      noise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(ctx.destination);
+      noise.start(now + 0.26);
+      noise.stop(now + 0.62);
+    } catch {
+      // ignore audio buffer restriction on older WebKit
+    }
+  }
 }
 
 export const soundEngine = new DoruletSoundEngine();

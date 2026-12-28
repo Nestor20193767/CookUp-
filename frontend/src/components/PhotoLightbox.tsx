@@ -987,7 +987,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
 
                 {/* Quick Bottom Action Bar */}
                 <div className="lb-back-actions">
-                  {onEdit && (
+                  {onEdit && experience.can_edit !== false && (
                     <button
                       type="button"
                       className="lb-action-btn"

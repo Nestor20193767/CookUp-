@@ -118,6 +118,32 @@ def run_schema_migrations(engine: Engine) -> None:
             else:
                 alter_statements.append("ALTER TABLE experiences ADD COLUMN moneda VARCHAR(8) NOT NULL DEFAULT 'PEN'")
 
+        if "author_user_id" not in existing_cols:
+            if is_mssql:
+                alter_statements.append("ALTER TABLE experiences ADD author_user_id NVARCHAR(36) NULL")
+            else:
+                alter_statements.append("ALTER TABLE experiences ADD COLUMN author_user_id VARCHAR(36) NULL")
+
+        if "author_name" not in existing_cols:
+            if is_mssql:
+                alter_statements.append("ALTER TABLE experiences ADD author_name NVARCHAR(80) NOT NULL DEFAULT N''")
+            else:
+                alter_statements.append("ALTER TABLE experiences ADD COLUMN author_name VARCHAR(80) NOT NULL DEFAULT ''")
+
+        if "origin_id" not in existing_cols:
+            if is_mssql:
+                alter_statements.append("ALTER TABLE experiences ADD origin_id NVARCHAR(36) NULL")
+            else:
+                alter_statements.append("ALTER TABLE experiences ADD COLUMN origin_id VARCHAR(36) NULL")
+
+    if "push_subscriptions" in tables:
+        push_cols = {c["name"].lower() for c in inspector.get_columns("push_subscriptions")}
+        if "user_id" not in push_cols:
+            if is_mssql:
+                alter_statements.append("ALTER TABLE push_subscriptions ADD user_id NVARCHAR(36) NULL")
+            else:
+                alter_statements.append("ALTER TABLE push_subscriptions ADD COLUMN user_id VARCHAR(36) NULL")
+
     if "space_settings" in tables:
         settings_cols = {c["name"].lower() for c in inspector.get_columns("space_settings")}
         if "vapid_public_key" not in settings_cols:
