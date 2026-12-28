@@ -14,9 +14,15 @@ import {
   TrendingUp,
   Volume2,
   VolumeX,
+  Waypoints,
   X,
 } from 'lucide-react';
 import type { Experience, RecapData } from '../types';
+import {
+  buildConstellation,
+  buildSpiralConstellation,
+  type ConstellationMode,
+} from '../utils/constellation';
 import { getCoverPhoto } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
@@ -55,6 +61,7 @@ interface WrappedStoryModalProps {
   mode: 'monthly' | 'annual';
   periodTitle: string;
   recap: RecapData;
+  yearExperiences?: Experience[];
   photos: PhotoCardItem[];
   spentSummary: string[];
   onClose: () => void;
@@ -102,18 +109,6 @@ const SKY_STARS = Array.from({ length: 28 }, (_, i) => ({
   dur: `${2.8 + (i % 4) * 0.9}s`,
 }));
 
-// Deterministic constellation coordinates in a 300x190 SVG canvas
-const CONSTELLATION_NODES = [
-  { x: 46, y: 122 },
-  { x: 96, y: 58 },
-  { x: 158, y: 102 },
-  { x: 214, y: 44 },
-  { x: 256, y: 126 },
-  { x: 128, y: 152 },
-  { x: 208, y: 154 },
-  { x: 66, y: 54 },
-];
-
 const OVERTURE_PARTICLES = [
   { x: '-44vw', y: '-22vh', d: 0 },
   { x: '44vw', y: '-20vh', d: 35 },
@@ -132,6 +127,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   mode,
   periodTitle,
   recap,
+  yearExperiences = [],
   photos,
   spentSummary,
   onClose,
@@ -145,6 +141,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
   // Annual-specific interactive states
   const [selectedStarIdx, setSelectedStarIdx] = useState(0);
+  const [annualConstMode, setAnnualConstMode] = useState<ConstellationMode>('astronomical');
   const [annualSuspenseDone, setAnnualSuspenseDone] = useState(false);
 
   // Gestures: Long Press (>180ms pause & clean view) + Swipe Down to Close + Horizontal Swipe
@@ -171,11 +168,30 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
   const unlockedBadges = recap.badges ?? [];
   const lockedBadges = recap.locked_badges ?? [];
 
-  // Constellation items for Annual Slide 3: Dorus of the year, or Top 5 fallback if 0 Dorus
-  const constellationItems = useMemo(() => {
-    const base = (recap.doru_items?.length ? recap.doru_items : recap.top_items) ?? [];
-    return base.slice(0, CONSTELLATION_NODES.length);
-  }, [recap]);
+  // Real Annual Constellation Graph from all geolocated memories of the year
+  // (falls back to artistic Golden Spiral if < 2 memories have lat/lon)
+  const annualConstellationGraph = useMemo(() => {
+    const pool = yearExperiences.length > 0 ? yearExperiences : [...(recap.doru_items ?? []), ...(recap.top_items ?? [])];
+    const uniqueById = new Map<string, Experience>();
+    pool.forEach((e) => uniqueById.set(e.id, e));
+    const allYear = Array.from(uniqueById.values());
+
+    const geoItems = allYear
+      .filter((e) => e.lat != null && e.lon != null && Number.isFinite(e.lat) && Number.isFinite(e.lon))
+      .map((e) => ({ exp: e, lat: e.lat!, lon: e.lon! }));
+
+    if (geoItems.length >= 2) {
+      return buildConstellation(geoItems, annualConstMode, 300, 210, 0.14);
+    }
+
+    const fallbackList = (recap.doru_items?.length ? recap.doru_items : recap.top_items) ?? allYear;
+    return buildSpiralConstellation(fallbackList, 300, 210);
+  }, [yearExperiences, recap, annualConstMode]);
+
+  const constellationItems = useMemo(
+    () => annualConstellationGraph.nodes.map((n) => n.exp),
+    [annualConstellationGraph]
+  );
 
   // Slide sequences: 7 exclusive slides for Annual Constellation vs. up to 8 slides for Monthly
   const slides = useMemo<AnySlideKind[]>(() => {
@@ -325,7 +341,19 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
       timers.push(window.setTimeout(() => soundEngine.playBadgePop(2), 620));
       timers.push(window.setTimeout(() => soundEngine.playBadgePop(4), 960));
     } else if (activeKind === 'annual_constellation') {
-      timers.push(window.setTimeout(() => soundEngine.playBadgePop(2), 260));
+      const nodes = annualConstellationGraph.nodes;
+      const sampleCount = Math.min(6, Math.max(1, nodes.length));
+      for (let i = 0; i < sampleCount; i += 1) {
+        const nodeIdx = Math.floor((i * nodes.length) / sampleCount);
+        const isDoruNode = Boolean(nodes[nodeIdx]?.isDoru);
+        timers.push(
+          window.setTimeout(
+            () => soundEngine.playConstellationStep(i, isDoruNode),
+            620 + i * 480
+          )
+        );
+      }
+      timers.push(window.setTimeout(() => soundEngine.playWrappedReveal(), 3800));
     } else if (activeKind === 'climax') {
       timers.push(
         window.setTimeout(() => {
@@ -1179,78 +1207,189 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
               </div>
             )}
 
-            {/* Annual 3: Tu Constelación de Dorus (Interactive Connected Star Map) */}
+            {/* Annual 3: Tu Constelación Real de {AÑO} (Haversine + Prim Animated Star Map) */}
             {activeKind === 'annual_constellation' && (
               <div className="story-center annual-constellation-wrap">
                 <span className="story-kicker story-stagger-1">
-                  {recap.dorus_count > 0 ? 'TU CONSTELACIÓN DE DORUS' : 'TU CONSTELACIÓN TOP'}
+                  TU CONSTELACIÓN {periodTitle}
                 </span>
-                <h2 className="story-stagger-2">Toca una estrella para verla</h2>
+                <h2 className="story-stagger-2">
+                  {annualConstellationGraph.isFallbackSpiral
+                    ? 'Tus estrellas más brillantes del año'
+                    : 'El mapa estelar real de tu año'}
+                </h2>
 
-                <div className="constellation-map-box story-stagger-3">
-                  <svg className="constellation-map-svg" viewBox="0 0 300 190">
-                    {/* Connecting golden constellation lines */}
-                    {constellationItems.map((_, idx) => {
-                      if (idx === constellationItems.length - 1) return null;
-                      const a = CONSTELLATION_NODES[idx];
-                      const b = CONSTELLATION_NODES[idx + 1];
+                {!annualConstellationGraph.isFallbackSpiral && (
+                  <div
+                    className="annual-const-mode-pills story-ui-chrome"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      className={annualConstMode === 'astronomical' ? 'active' : ''}
+                      onClick={() => {
+                        soundEngine.playChipTick();
+                        setAnnualConstMode('astronomical');
+                      }}
+                    >
+                      <Sparkles size={11} strokeWidth={2} /> Constelación
+                    </button>
+                    <button
+                      type="button"
+                      className={annualConstMode === 'chronological' ? 'active' : ''}
+                      onClick={() => {
+                        soundEngine.playChipTick();
+                        setAnnualConstMode('chronological');
+                      }}
+                    >
+                      <Waypoints size={11} strokeWidth={2} /> Ruta
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  key={`ac-${annualConstMode}-${slide}`}
+                  className="constellation-map-box annual-real-constellation-box story-stagger-3"
+                >
+                  <svg className="constellation-map-svg" viewBox="0 0 300 210">
+                    <defs>
+                      <linearGradient id="storyConstGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#F2B84B" />
+                        <stop offset="100%" stopColor="#E87A5D" />
+                      </linearGradient>
+                      <radialGradient id="storyConstHalo" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stopColor="#F2B84B" stopOpacity="0.6" />
+                        <stop offset="100%" stopColor="#F2B84B" stopOpacity="0" />
+                      </radialGradient>
+                    </defs>
+
+                    {/* Astronomical Coordinate Ring N · E · S · O */}
+                    <circle
+                      cx="150"
+                      cy="105"
+                      r="88"
+                      fill="none"
+                      stroke="rgba(248, 250, 252, 0.12)"
+                      strokeWidth="1"
+                      strokeDasharray="3 5"
+                    />
+                    <text x="150" y="13" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
+                      N
+                    </text>
+                    <text x="150" y="205" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
+                      S
+                    </text>
+                    <text x="52" y="108" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
+                      O
+                    </text>
+                    <text x="248" y="108" textAnchor="middle" fill="rgba(248,250,252,0.4)" fontSize="8" fontWeight="700">
+                      E
+                    </text>
+
+                    {/* Live Animated Constellation Edges (stroke-dashoffset 600ms -> 3600ms) */}
+                    {annualConstellationGraph.edges.map((ed, idx) => {
+                      const len = Math.max(1, ed.lengthPx);
+                      const delayMs = 600 + Math.min(idx * 240, 2400);
                       return (
                         <line
-                          key={`line-${idx}`}
-                          x1={a.x}
-                          y1={a.y}
-                          x2={b.x}
-                          y2={b.y}
-                          stroke="rgba(242, 184, 75, 0.45)"
-                          strokeWidth="1.5"
-                          strokeDasharray="4 4"
-                          className="constellation-line-draw"
+                          key={ed.id}
+                          x1={ed.x1}
+                          y1={ed.y1}
+                          x2={ed.x2}
+                          y2={ed.y2}
+                          stroke={ed.involvesDoru ? 'url(#storyConstGold)' : 'rgba(139, 133, 245, 0.55)'}
+                          strokeWidth={ed.involvesDoru ? 1.6 : 1.15}
+                          strokeLinecap="round"
+                          strokeDasharray={len}
+                          style={
+                            {
+                              '--edge-len': len,
+                              '--edge-delay': `${delayMs}ms`,
+                            } as React.CSSProperties
+                          }
+                          className="story-const-edge-draw"
                         />
                       );
                     })}
 
-                    {/* Interactive clickable star nodes */}
-                    {constellationItems.map((exp, idx) => {
-                      const pos = CONSTELLATION_NODES[idx];
+                    {/* Interactive Clickable Star Nodes */}
+                    {annualConstellationGraph.nodes.map((nd, idx) => {
                       const isSel = idx === selectedStarIdx;
+                      const delayMs = 520 + Math.min(idx * 210, 2400);
                       return (
                         <g
-                          key={exp.id}
-                          className="constellation-star-node"
+                          key={nd.id}
+                          transform={`translate(${nd.x}, ${nd.y})`}
+                          className="constellation-star-node story-const-node-appear"
+                          style={{ '--node-delay': `${delayMs}ms` } as React.CSSProperties}
                           onClick={(e) => {
                             e.stopPropagation();
-                            soundEngine.playBadgePop(idx);
+                            soundEngine.playConstellationStep(idx, nd.isDoru);
                             setSelectedStarIdx(idx);
                           }}
                         >
-                          <circle
-                            cx={pos.x}
-                            cy={pos.y}
-                            r={isSel ? 18 : 13}
-                            fill={isSel ? 'rgba(242, 184, 75, 0.24)' : 'rgba(242, 184, 75, 0.08)'}
-                          />
-                          <circle
-                            cx={pos.x}
-                            cy={pos.y}
-                            r={isSel ? 7 : 5}
-                            fill={exp.puntaje >= 9.0 ? '#F2B84B' : '#CBD5E1'}
-                            stroke="#FFF"
-                            strokeWidth={isSel ? 2 : 1}
-                          />
-                          <text
-                            x={pos.x}
-                            y={pos.y + 22}
-                            textAnchor="middle"
-                            fill="#F8FAFC"
-                            fontSize="8.5"
-                            fontWeight="700"
-                          >
-                            {exp.puntaje.toFixed(1)}
-                          </text>
+                          <circle cx={0} cy={0} r={16} fill="transparent" />
+                          {nd.isDoru ? (
+                            <>
+                              <circle
+                                cx={0}
+                                cy={0}
+                                r={isSel ? 18 : 13}
+                                fill="url(#storyConstHalo)"
+                              />
+                              <g transform={`scale(${isSel ? 0.1 : 0.08}) translate(-100, -100)`}>
+                                <path
+                                  d="M 100 74 L 144 56 L 126 100 L 144 144 L 100 126 L 56 144 L 74 100 L 56 56 Z"
+                                  fill="#DE6B4F"
+                                />
+                                <path
+                                  d="M 98.5 22 Q 100 18.5 101.5 22 C 107 73 127 93 178 98.5 Q 181.5 100 178 101.5 C 127 107 107 127 101.5 178 Q 100 181.5 98.5 178 C 93 127 73 107 22 101.5 Q 18.5 100 22 98.5 C 73 93 93 73 98.5 22 Z"
+                                  fill="url(#storyConstGold)"
+                                />
+                              </g>
+                            </>
+                          ) : (
+                            <circle
+                              cx={0}
+                              cy={0}
+                              r={isSel ? 5 : 3.2}
+                              fill="#F8FAFC"
+                              stroke="#8B85F5"
+                              strokeWidth={isSel ? 1.8 : 1.1}
+                            />
+                          )}
                         </g>
                       );
                     })}
                   </svg>
+                </div>
+
+                {/* Live KM Count-Up Metric Strip */}
+                <div className="annual-const-km-strip tabular">
+                  <span>
+                    <strong>{annualConstellationGraph.nodes.length}</strong> estrellas
+                  </span>
+                  <em>·</em>
+                  <span className="annual-km-gold">
+                    <strong>{annualConstellationGraph.dorusCount}</strong>{' '}
+                    {annualConstellationGraph.dorusCount === 1 ? 'Doru' : 'Dorus'}
+                  </span>
+                  {!annualConstellationGraph.isFallbackSpiral && (
+                    <>
+                      <em>·</em>
+                      <span>
+                        <strong>
+                          <StoryCountUp
+                            target={annualConstellationGraph.totalKm}
+                            decimals={1}
+                            durationMs={2600}
+                            suffix=" km"
+                          />
+                        </strong>{' '}
+                        en recuerdos
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 {activeStarExp && (

@@ -229,6 +229,24 @@ class DoruletSoundEngine {
     this.playTone(freq * 2, now, 0.14, 'triangle', 0.02);
   }
 
+  /** Nota pentatónica en timbre de celesta al encender cada estrella de la constelación */
+  public playConstellationStep(index = 0, isDoru = false): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    // C major pentatonic across two registers (warm nocturnal celesta)
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+    const freq = pentatonic[Math.max(0, index) % pentatonic.length];
+    const now = ctx.currentTime;
+
+    this.playTone(freq, now, isDoru ? 0.56 : 0.3, 'sine', isDoru ? 0.13 : 0.09);
+    this.playTone(freq * 2, now, isDoru ? 0.34 : 0.16, 'triangle', isDoru ? 0.032 : 0.016);
+    if (isDoru) {
+      // Shimmering fifth + crystal octave accent for Doru stars (9.0+)
+      this.playTone(freq * 1.498, now + 0.045, 0.48, 'sine', 0.075);
+      this.playTone(freq * 3, now + 0.03, 0.24, 'sine', 0.014);
+    }
+  }
+
   /** Acorde luminoso expansivo al revelar el arquetipo o el Recuerdo #1 */
   public playWrappedReveal(): void {
     const ctx = this.getContext();

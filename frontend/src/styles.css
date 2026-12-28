@@ -9994,3 +9994,890 @@ a,
   color: var(--text-secondary);
   line-height: 1.35;
 }
+
+/* ============================================================================
+   MODO CONSTELACIÓN, RECORRIDO 3D CINEMATOGRÁFICO & CARTA ASTRAL 2D (9:16)
+   100% GPU-accelerated (transform, opacity, stroke-dashoffset) + 60fps mobile
+   ============================================================================ */
+
+.doru-map-widget-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Sliding Switch: Mapa <-> Constelación */
+.map-mode-switch-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+:root[data-theme='light'] .map-mode-switch-bar {
+  background: #ffffff;
+  border-color: rgba(14, 19, 32, 0.08);
+}
+
+.map-mode-slider {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f2b84b 0%, #e87a5d 100%);
+  box-shadow: 0 4px 14px rgba(242, 184, 75, 0.3);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.map-mode-slider.is-right {
+  transform: translate3d(100%, 0, 0);
+}
+
+.map-mode-switch-bar button {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  transition: color 0.22s ease;
+}
+
+.map-mode-switch-bar button.active {
+  color: #0e1320;
+}
+
+/* Smooth 350ms Crossfade between Leaflet Map & Deep-Sky Constellation (#070B14) */
+.doru-map-frame.is-constellation-mode {
+  background: #070b14 !important;
+  border-color: rgba(242, 184, 75, 0.32) !important;
+  box-shadow: 0 18px 40px rgba(4, 8, 20, 0.45), 0 0 28px rgba(242, 184, 75, 0.1) !important;
+}
+
+.doru-map-layer-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 1;
+  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.doru-map-layer-wrap.is-faded-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.doru-constellation-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(139, 133, 245, 0.12), transparent 58%),
+    radial-gradient(circle at 75% 24%, rgba(242, 184, 75, 0.1), transparent 48%),
+    #070b14;
+  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.doru-constellation-layer.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.constellation-sky-dots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.constellation-controls-left {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.doru-const-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgba(248, 250, 252, 0.78);
+  transition: transform 0.15s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.doru-const-chip:active {
+  transform: scale(0.95);
+}
+
+.doru-const-chip.active {
+  background: linear-gradient(135deg, #f2b84b, #e87a5d);
+  color: #0e1320;
+}
+
+.constellation-distance-badge {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.78);
+  border: 1px solid rgba(242, 184, 75, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 0.72rem;
+  color: rgba(248, 250, 252, 0.8);
+}
+
+.constellation-distance-badge strong {
+  color: #f6ce7c;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-weight: 800;
+}
+
+.constellation-interactive-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 440px;
+  position: relative;
+  z-index: 4;
+  padding: 40px 10px 44px;
+}
+
+.const-edge-reveal {
+  stroke-dashoffset: var(--edge-len, 120);
+  filter: drop-shadow(0 0 4px rgba(242, 184, 75, 0.38));
+  animation: constEdgeDraw 0.65s cubic-bezier(0.22, 1, 0.36, 1) var(--edge-delay, 0ms) forwards;
+}
+
+@keyframes constEdgeDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.const-star-hit {
+  cursor: pointer;
+}
+
+.const-node-pop {
+  opacity: 0;
+  animation: constNodeFadeIn 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) var(--node-delay, 0ms) forwards;
+}
+
+@keyframes constNodeFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.const-node-halo-pulse {
+  animation: doruPinHaloPulse 2.8s ease-in-out infinite;
+}
+
+.constellation-empty-sky {
+  position: relative;
+  z-index: 6;
+  padding: 24px;
+  max-width: 280px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.constellation-empty-sky strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.98rem;
+  color: #f8fafc;
+}
+
+.constellation-empty-sky p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: rgba(248, 250, 252, 0.72);
+}
+
+.constellation-bottom-actions {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.const-action-play,
+.const-action-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.76rem;
+  font-weight: 800;
+  transition: transform 0.16s ease, box-shadow 0.2s ease;
+}
+
+.const-action-play {
+  background: linear-gradient(135deg, #f2b84b 0%, #e87a5d 100%);
+  color: #0e1320;
+  box-shadow: 0 8px 20px rgba(242, 184, 75, 0.34);
+}
+
+.const-action-share {
+  background: rgba(14, 19, 32, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f8fafc;
+}
+
+.const-action-play:active,
+.const-action-share:active {
+  transform: scale(0.95);
+}
+
+/* ============================================================================
+   3D CINEMATIC CONSTELLATION FLYTHROUGH OVERLAY
+   ============================================================================ */
+.flythrough-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+.flythrough-shell {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-width: 480px;
+  max-height: 900px;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(242, 184, 75, 0.12), transparent 56%),
+    radial-gradient(circle at 20% 80%, rgba(139, 133, 245, 0.14), transparent 54%),
+    #070b14;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (min-width: 640px) {
+  .flythrough-shell {
+    height: min(86dvh, 760px);
+    border-radius: 28px;
+    border: 1px solid rgba(242, 184, 75, 0.25);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+  }
+}
+
+.flythrough-sky-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.flythrough-header {
+  position: relative;
+  z-index: 10;
+  padding: max(16px, env(safe-area-inset-top)) 16px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.flythrough-title-group {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.flythrough-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f6ce7c;
+}
+
+.flythrough-km-live {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.flythrough-km-live strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.flythrough-km-delta {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(242, 184, 75, 0.2);
+  color: #f6ce7c;
+  font-size: 0.72rem;
+  font-weight: 800;
+  animation: doruChipPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.flythrough-km-live small {
+  font-size: 0.74rem;
+  color: rgba(248, 250, 252, 0.62);
+}
+
+.flythrough-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.flythrough-progress-track {
+  position: relative;
+  z-index: 10;
+  margin: 0 16px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(248, 250, 252, 0.14);
+  overflow: hidden;
+}
+
+.flythrough-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f2b84b, #e87a5d);
+  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flythrough-stage {
+  position: relative;
+  z-index: 5;
+  flex: 1;
+  min-height: 0;
+  perspective: 1100px;
+  -webkit-perspective: 1100px;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.flythrough-plane {
+  width: 100%;
+  max-width: 390px;
+  aspect-ratio: 360 / 320;
+  transform-style: preserve-3d;
+  transition: transform 0.95s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.flythrough-plane.is-zenith {
+  transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flythrough-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.flythrough-edge {
+  opacity: 0;
+  transition: stroke-dashoffset 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+
+.flythrough-edge.is-drawn {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px rgba(242, 184, 75, 0.45));
+}
+
+.flythrough-node {
+  opacity: 0.14;
+  transition: opacity 0.38s ease;
+}
+
+.flythrough-node.is-lit {
+  opacity: 1;
+}
+
+.flythrough-active-pulse {
+  animation: doruPinHaloPulse 1.4s ease-in-out infinite;
+}
+
+.flythrough-footer {
+  position: relative;
+  z-index: 10;
+  padding: 12px 16px max(20px, env(safe-area-inset-bottom));
+}
+
+.flythrough-arrival-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(22, 30, 49, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: mapDetailSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.flythrough-arrival-card.is-doru {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(rgba(22, 30, 49, 0.94), rgba(22, 30, 49, 0.94)) padding-box,
+    linear-gradient(135deg, #f2b84b, #e87a5d) border-box;
+  box-shadow: 0 0 24px rgba(242, 184, 75, 0.2);
+}
+
+.flythrough-arrival-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(14, 19, 32, 0.8);
+  display: grid;
+  place-items: center;
+}
+
+.flythrough-arrival-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.flythrough-arrival-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.flythrough-arrival-info strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flythrough-arrival-info span {
+  font-size: 0.74rem;
+  color: rgba(248, 250, 252, 0.68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flythrough-finale-box {
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: rgba(22, 30, 49, 0.9);
+  border: 1px solid rgba(242, 184, 75, 0.34);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  text-align: center;
+  animation: mapDetailSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.flythrough-finale-summary {
+  margin: 0;
+  font-size: 0.86rem;
+  color: rgba(248, 250, 252, 0.86);
+}
+
+.flythrough-finale-summary strong {
+  color: #f6ce7c;
+}
+
+.flythrough-finale-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+/* ============================================================================
+   2D SHAREABLE "CARTA ASTRAL DORULET" POSTER MODAL (9:16)
+   ============================================================================ */
+.astral-poster-backdrop {
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px;
+}
+
+.astral-modal-container {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: lightboxZoomIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.astral-modal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.astral-mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(22, 30, 49, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.astral-mode-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: rgba(248, 250, 252, 0.78);
+}
+
+.astral-mode-switch button.active {
+  background: linear-gradient(135deg, #f2b84b, #e87a5d);
+  color: #0e1320;
+}
+
+/* 9:16 Exportable Editorial Poster */
+.astral-poster-916 {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 68dvh;
+  margin: 0 auto;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #0e1320;
+  border: 1px solid rgba(242, 184, 75, 0.28);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  padding: 24px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #f8fafc;
+}
+
+.astral-poster-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 44%, rgba(242, 184, 75, 0.15), transparent 56%),
+    radial-gradient(circle at 20% 82%, rgba(139, 133, 245, 0.14), transparent 52%);
+  pointer-events: none;
+}
+
+.astral-bg-dot {
+  position: absolute;
+  border-radius: 50%;
+  background: #f8fafc;
+  pointer-events: none;
+}
+
+.astral-poster-head {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.astral-poster-eyebrow {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #f2b84b;
+}
+
+.astral-poster-head h3 {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+}
+
+.astral-poster-art {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+
+.astral-poster-svg {
+  width: 100%;
+  max-height: 100%;
+}
+
+.astral-poster-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.astral-poster-metrics {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: rgba(248, 250, 252, 0.82);
+}
+
+.astral-poster-metrics strong {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  color: #f8fafc;
+}
+
+.astral-metric-gold strong {
+  color: #f2b84b;
+}
+
+.astral-poster-metrics em {
+  font-style: normal;
+  opacity: 0.45;
+}
+
+.astral-poster-mode-tag {
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(248, 250, 252, 0.54);
+}
+
+.astral-poster-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(248, 250, 252, 0.1);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: rgba(248, 250, 252, 0.9);
+}
+
+.astral-actions-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.astral-desktop-share {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* ============================================================================
+   ANNUAL WRAPPED STORY SLIDE 3 — LIVE REAL CONSTELLATION CHOREOGRAPHY
+   ============================================================================ */
+.annual-const-mode-pills {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.annual-const-mode-pills button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: rgba(248, 250, 252, 0.78);
+}
+
+.annual-const-mode-pills button.active {
+  background: linear-gradient(135deg, #f2b84b, #e87a5d);
+  color: #0e1320;
+}
+
+.annual-real-constellation-box {
+  perspective: 1100px;
+}
+
+.annual-real-constellation-box .constellation-map-svg {
+  animation: annualConstTiltSettle 4.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center center;
+}
+
+@keyframes annualConstTiltSettle {
+  0% {
+    transform: perspective(1100px) rotateX(14deg) scale(1.05);
+  }
+  75% {
+    transform: perspective(1100px) rotateX(12deg) scale(1.03);
+  }
+  100% {
+    transform: perspective(1100px) rotateX(0deg) scale(1);
+  }
+}
+
+.story-const-edge-draw {
+  stroke-dashoffset: var(--edge-len, 120);
+  filter: drop-shadow(0 0 4px rgba(242, 184, 75, 0.42));
+  animation: constEdgeDraw 0.72s cubic-bezier(0.22, 1, 0.36, 1) var(--edge-delay, 600ms) forwards;
+}
+
+.story-const-node-appear {
+  opacity: 0;
+  animation: constNodeFadeIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) var(--node-delay, 520ms) forwards;
+}
+
+.annual-const-km-strip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(14, 19, 32, 0.7);
+  border: 1px solid rgba(242, 184, 75, 0.25);
+  font-size: 0.76rem;
+  color: rgba(248, 250, 252, 0.85);
+}
+
+.annual-const-km-strip strong {
+  color: #f8fafc;
+}
+
+.annual-const-km-strip .annual-km-gold strong {
+  color: #f2b84b;
+}
+
+.annual-const-km-strip em {
+  font-style: normal;
+  opacity: 0.45;
+}
+
+/* Freeze Annual Constellation at 100% drawn when exporting slide as PNG */
+.exporting-slide .story-const-edge-draw,
+.exporting-slide .story-const-node-appear {
+  animation: none !important;
+  stroke-dashoffset: 0 !important;
+  opacity: 1 !important;
+}
+
+.exporting-slide .annual-real-constellation-box .constellation-map-svg {
+  animation: none !important;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .const-edge-reveal,
+  .story-const-edge-draw {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+
+  .const-node-pop,
+  .story-const-node-appear {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .const-node-halo-pulse,
+  .flythrough-active-pulse,
+  .annual-real-constellation-box .constellation-map-svg {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .flythrough-plane {
+    transition: none !important;
+    transform: none !important;
+  }
+}

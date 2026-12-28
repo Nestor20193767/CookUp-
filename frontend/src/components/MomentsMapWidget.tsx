@@ -5,13 +5,26 @@ import {
   Crosshair,
   ExternalLink,
   Eye,
+  Map as MapIcon,
   MapPin,
+  Play,
+  Share2,
+  Sparkles,
   Star,
+  Waypoints,
   X,
 } from 'lucide-react';
 import type { Experience } from '../types';
+import {
+  buildConstellation,
+  formatKm,
+  suggestConstellationTitle,
+  type ConstellationMode,
+} from '../utils/constellation';
 import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
+import { ConstellationFlythroughModal } from './ConstellationFlythroughModal';
+import { ConstellationPosterModal } from './ConstellationPosterModal';
 import { DoruletLogo } from './DoruletLogo';
 
 interface ResolvedCoord {
@@ -23,14 +36,22 @@ interface ResolvedCoord {
 interface MomentsMapWidgetProps {
   experiences: Experience[];
   resolvedCoords: Record<string, ResolvedCoord>;
+  rangeLabel?: string;
   onOpenCard: (exp: Experience) => void;
 }
 
 const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
+const TILE_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
 
-// Lima default center when no geolocated memories exist yet
 const DEFAULT_CENTER: [number, number] = [-12.1165, -77.0282];
+
+const CONSTELLATION_BG_STARS = Array.from({ length: 28 }, (_, i) => ({
+  top: `${((i * 37 + 7) % 88) + 4}%`,
+  left: `${((i * 53 + 11) % 90) + 5}%`,
+  size: i % 5 === 0 ? 2.6 : i % 3 === 0 ? 1.8 : 1.3,
+  delay: `${(i % 7) * 0.45}s`,
+}));
 
 function buildDoruPinHtml(isSelected: boolean): string {
   return `
@@ -74,22 +95,27 @@ function buildGoogleMapsUrl(exp: Experience, coord?: ResolvedCoord): string {
 export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
   experiences,
   resolvedCoords,
+  rangeLabel = 'Todo',
   onOpenCard,
 }) => {
+  const [viewMode, setViewMode] = useState<'map' | 'constellation'>('map');
   const [filterMode, setFilterMode] = useState<'all' | 'dorus'>('all');
+  const [constellationMode, setConstellationMode] = useState<ConstellationMode>('astronomical');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [drawAnimKey, setDrawAnimKey] = useState(0);
+
+  // Overlays for 3D Flythrough & 2D Shareable Astral Poster
+  const [flythroughOpen, setFlythroughOpen] = useState(false);
+  const [posterOpen, setPosterOpen] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
-  // Build pinned items list (exact lat/lon OR backend district-resolved coordinates)
-  const mappedItems = useMemo(() => {
+  // Resolve all geolocated experiences (exact lat/lon OR backend district-resolved coordinates)
+  const allGeoItems = useMemo(() => {
     const out: Array<{ exp: Experience; coord: ResolvedCoord; isDoru: boolean }> = [];
     for (const exp of experiences) {
-      const isDoru = exp.puntaje >= 9.0;
-      if (filterMode === 'dorus' && !isDoru) continue;
-
       let coord: ResolvedCoord | null = null;
       if (exp.lat != null && exp.lon != null && Number.isFinite(exp.lat) && Number.isFinite(exp.lon)) {
         coord = { lat: exp.lat, lon: exp.lon, approximate: false };
@@ -97,32 +123,55 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
         coord = resolvedCoords[exp.id];
       }
       if (coord) {
-        out.push({ exp, coord, isDoru });
+        out.push({ exp, coord, isDoru: exp.puntaje >= 9.0 });
       }
     }
     return out;
-  }, [experiences, resolvedCoords, filterMode]);
+  }, [experiences, resolvedCoords]);
+
+  const mappedItems = useMemo(
+    () => (filterMode === 'dorus' ? allGeoItems.filter((i) => i.isDoru) : allGeoItems),
+    [allGeoItems, filterMode]
+  );
 
   const doruPinCount = useMemo(
+    () => allGeoItems.filter((i) => i.isDoru).length,
+    [allGeoItems]
+  );
+
+  // Build real Haversine + Prim / Chronological constellation graph
+  const constellationGraph = useMemo(
     () =>
-      experiences.filter((e) => {
-        if (e.puntaje < 9.0) return false;
-        return (e.lat != null && e.lon != null) || Boolean(resolvedCoords[e.id]);
-      }).length,
-    [experiences, resolvedCoords]
+      buildConstellation(
+        allGeoItems.map((i) => ({ exp: i.exp, lat: i.coord.lat, lon: i.coord.lon })),
+        constellationMode,
+        360,
+        320,
+        0.16
+      ),
+    [allGeoItems, constellationMode]
   );
 
-  const selectedEntry = useMemo(
-    () => mappedItems.find((item) => item.exp.id === selectedId) ?? null,
-    [mappedItems, selectedId]
+  const constellationTitle = useMemo(
+    () =>
+      suggestConstellationTitle(
+        allGeoItems.map((i) => i.exp),
+        rangeLabel
+      ),
+    [allGeoItems, rangeLabel]
   );
 
-  // Clear selection if filtered out
+  const selectedEntry = useMemo(() => {
+    const pool = viewMode === 'constellation' ? allGeoItems : mappedItems;
+    return pool.find((item) => item.exp.id === selectedId) ?? null;
+  }, [allGeoItems, mappedItems, selectedId, viewMode]);
+
   useEffect(() => {
-    if (selectedId && !mappedItems.some((m) => m.exp.id === selectedId)) {
+    const pool = viewMode === 'constellation' ? allGeoItems : mappedItems;
+    if (selectedId && !pool.some((m) => m.exp.id === selectedId)) {
       setSelectedId(null);
     }
-  }, [mappedItems, selectedId]);
+  }, [allGeoItems, mappedItems, selectedId, viewMode]);
 
   const fitMapToPins = (animate = true) => {
     const map = mapRef.current;
@@ -155,7 +204,7 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
     const map = L.map(el, {
       center: DEFAULT_CENTER,
       zoom: 12,
-      zoomControl: false, // Clean mobile UX: pinch-to-zoom, zero default gray +/- buttons
+      zoomControl: false,
       attributionControl: true,
     });
 
@@ -176,7 +225,6 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
     mapRef.current = map;
     markersLayerRef.current = group;
 
-    // Ensure Leaflet measures container cleanly after tab animation
     const t = window.setTimeout(() => map.invalidateSize(), 260);
 
     return () => {
@@ -185,8 +233,15 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
       mapRef.current = null;
       markersLayerRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Re-measure Leaflet cleanly when switching back from Constellation -> Map
+  useEffect(() => {
+    if (viewMode === 'map' && mapRef.current) {
+      const t = window.setTimeout(() => mapRef.current?.invalidateSize(), 200);
+      return () => window.clearTimeout(t);
+    }
+  }, [viewMode]);
 
   // Render custom L.divIcon markers & refit bounds when dataset/filter changes
   const prevPinKeyRef = useRef<string>('');
@@ -233,152 +288,453 @@ export const MomentsMapWidget: React.FC<MomentsMapWidgetProps> = ({
 
   const selectedThumb = selectedEntry ? parsePhotos(selectedEntry.exp.foto)[0] || '' : '';
 
+  const handleToggleViewMode = (next: 'map' | 'constellation') => {
+    if (next === viewMode) return;
+    soundEngine.playSwitch(next === 'constellation');
+    setSelectedId(null);
+    setViewMode(next);
+    if (next === 'constellation') {
+      setDrawAnimKey((k) => k + 1);
+    }
+  };
+
   return (
-    <section className="doru-map-frame" aria-label="Mapa interactivo de recuerdos">
-      <div ref={mapContainerRef} className="doru-map-canvas" />
-
-      {/* Subtle top & bottom perimeter vignette so floating controls always remain legible */}
-      <div className="doru-map-vignette" aria-hidden="true" />
-
-      {/* Top-Left Floating Glassmorphism Filter Bar (Todos / Solo Dorus) */}
-      <div className="doru-map-controls-left">
+    <div className="doru-map-widget-shell">
+      {/* Compact Sliding Switch: Mapa <-> Constelación */}
+      <div className="map-mode-switch-bar" role="tablist" aria-label="Vista del mapa">
+        <span
+          className={`map-mode-slider ${viewMode === 'constellation' ? 'is-right' : ''}`}
+          aria-hidden="true"
+        />
         <button
           type="button"
-          className={`doru-map-chip ${filterMode === 'all' ? 'active-neutral' : ''}`}
-          onClick={() => {
-            soundEngine.playChipTick();
-            setFilterMode('all');
-          }}
+          role="tab"
+          aria-selected={viewMode === 'map'}
+          className={viewMode === 'map' ? 'active' : ''}
+          onClick={() => handleToggleViewMode('map')}
         >
-          Todos
+          <MapIcon size={14} strokeWidth={1.85} />
+          <span>Mapa</span>
         </button>
         <button
           type="button"
-          className={`doru-map-chip doru-map-chip-doru ${
-            filterMode === 'dorus' ? 'active-doru' : ''
-          }`}
-          onClick={() => {
-            soundEngine.playChipTick();
-            setFilterMode('dorus');
-          }}
+          role="tab"
+          aria-selected={viewMode === 'constellation'}
+          className={viewMode === 'constellation' ? 'active' : ''}
+          onClick={() => handleToggleViewMode('constellation')}
         >
-          <DoruletLogo size={13} mode="static" />
-          <span>Solo Dorus</span>
-          {doruPinCount > 0 && <em className="tabular">{doruPinCount}</em>}
+          <Sparkles size={14} strokeWidth={1.85} />
+          <span>Constelación</span>
         </button>
       </div>
 
-      {/* Top-Right Circular "Centrar" Button */}
-      <button
-        type="button"
-        className="doru-map-recenter-btn"
-        onClick={() => {
-          soundEngine.playTap();
-          setSelectedId(null);
-          fitMapToPins(true);
-        }}
-        aria-label="Centrar mapa"
-        title="Centrar mapa"
+      {/* Shared Editorial Frame (Smooth 350ms crossfade between Leaflet Map & Deep-Sky Constellation) */}
+      <section
+        className={`doru-map-frame ${viewMode === 'constellation' ? 'is-constellation-mode' : ''}`}
+        aria-label={viewMode === 'map' ? 'Mapa interactivo de recuerdos' : 'Constelación de recuerdos'}
       >
-        <Crosshair size={16} strokeWidth={1.85} />
-      </button>
-
-      {/* Empty Map Overlay if no memories have a recognized location */}
-      {mappedItems.length === 0 && (
-        <div className="doru-map-empty-pill">
-          <MapPin size={14} strokeWidth={1.75} />
-          <span>
-            {filterMode === 'dorus'
-              ? 'Aún no hay Dorus con ubicación en este periodo'
-              : 'Agrega una zona o dirección a tus recuerdos para verlos en el mapa'}
-          </span>
-        </div>
-      )}
-
-      {/* Anchored Bottom Floating Detail Card (Replaces generic Leaflet white popup!) */}
-      {selectedEntry && (
+        {/* LAYER A: Interactive OpenStreetMap Canvas */}
         <div
-          key={selectedEntry.exp.id}
-          className={`doru-map-detail-card ${selectedEntry.isDoru ? 'is-doru' : ''}`}
-          role="region"
-          aria-label={`Detalle de ${selectedEntry.exp.nombre}`}
+          className={`doru-map-layer-wrap ${viewMode === 'constellation' ? 'is-faded-out' : ''}`}
         >
+          <div ref={mapContainerRef} className="doru-map-canvas" />
+          <div className="doru-map-vignette" aria-hidden="true" />
+
+          {/* Top-Left Floating Glassmorphism Filter Bar (Todos / Solo Dorus) */}
+          <div className="doru-map-controls-left">
+            <button
+              type="button"
+              className={`doru-map-chip ${filterMode === 'all' ? 'active-neutral' : ''}`}
+              onClick={() => {
+                soundEngine.playChipTick();
+                setFilterMode('all');
+              }}
+            >
+              Todos
+            </button>
+            <button
+              type="button"
+              className={`doru-map-chip doru-map-chip-doru ${
+                filterMode === 'dorus' ? 'active-doru' : ''
+              }`}
+              onClick={() => {
+                soundEngine.playChipTick();
+                setFilterMode('dorus');
+              }}
+            >
+              <DoruletLogo size={13} mode="static" />
+              <span>Solo Dorus</span>
+              {doruPinCount > 0 && <em className="tabular">{doruPinCount}</em>}
+            </button>
+          </div>
+
+          {/* Top-Right Circular "Centrar" Button */}
           <button
             type="button"
-            className="doru-map-detail-close"
+            className="doru-map-recenter-btn"
             onClick={() => {
               soundEngine.playTap();
               setSelectedId(null);
+              fitMapToPins(true);
             }}
-            aria-label="Cerrar tarjeta del mapa"
+            aria-label="Centrar mapa"
+            title="Centrar mapa"
           >
-            <X size={14} strokeWidth={2} />
+            <Crosshair size={16} strokeWidth={1.85} />
           </button>
 
-          <div className="doru-map-detail-row">
-            <div className="doru-map-detail-thumb">
-              {selectedThumb ? (
-                <img src={selectedThumb} alt={selectedEntry.exp.nombre} />
-              ) : (
-                <div className="doru-map-detail-thumb-empty">
-                  <DoruletLogo size={26} mode="static" />
-                </div>
-              )}
+          {mappedItems.length === 0 && (
+            <div className="doru-map-empty-pill">
+              <MapPin size={14} strokeWidth={1.75} />
+              <span>
+                {filterMode === 'dorus'
+                  ? 'Aún no hay Dorus con ubicación en este periodo'
+                  : 'Agrega una ubicación a tus recuerdos para verlos en el mapa'}
+              </span>
             </div>
+          )}
+        </div>
 
-            <div className="doru-map-detail-info">
-              <h4>{selectedEntry.exp.nombre}</h4>
-              <p className="doru-map-detail-meta">
-                <span>{selectedEntry.exp.direccion || selectedEntry.exp.categoria}</span>
-                {selectedEntry.exp.fecha && <span> · {selectedEntry.exp.fecha}</span>}
+        {/* LAYER B: Deep-Sky Constellation Interactive Canvas (#070B14) */}
+        <div
+          className={`doru-constellation-layer ${
+            viewMode === 'constellation' ? 'is-visible' : ''
+          }`}
+          onClick={() => setSelectedId(null)}
+        >
+          {/* Twinkling Deep-Night Background Stars */}
+          <div className="constellation-sky-dots" aria-hidden="true">
+            {CONSTELLATION_BG_STARS.map((st, idx) => (
+              <span
+                key={idx}
+                className="annual-star-dot"
+                style={{
+                  top: st.top,
+                  left: st.left,
+                  width: `${st.size}px`,
+                  height: `${st.size}px`,
+                  animationDelay: st.delay,
+                }}
+              />
+            ))}
+          </div>
+
+          {/* Top-Left Compact Toggle: Constelación (Prim) <-> Ruta (Cronológico) */}
+          <div
+            className="constellation-controls-left"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className={`doru-const-chip ${
+                constellationMode === 'astronomical' ? 'active' : ''
+              }`}
+              onClick={() => {
+                soundEngine.playChipTick();
+                setConstellationMode('astronomical');
+                setDrawAnimKey((k) => k + 1);
+              }}
+            >
+              <Sparkles size={12} strokeWidth={1.9} />
+              <span>Constelación</span>
+            </button>
+            <button
+              type="button"
+              className={`doru-const-chip ${
+                constellationMode === 'chronological' ? 'active' : ''
+              }`}
+              onClick={() => {
+                soundEngine.playChipTick();
+                setConstellationMode('chronological');
+                setDrawAnimKey((k) => k + 1);
+              }}
+            >
+              <Waypoints size={12} strokeWidth={1.9} />
+              <span>Ruta</span>
+            </button>
+          </div>
+
+          {/* Top-Right Live Distance & Stars Badge */}
+          {constellationGraph.nodes.length > 0 && (
+            <div className="constellation-distance-badge tabular">
+              <strong>{formatKm(constellationGraph.totalKm)}</strong>
+              <span>
+                · {constellationGraph.nodes.length}{' '}
+                {constellationGraph.nodes.length === 1 ? 'estrella' : 'estrellas'}
+              </span>
+            </div>
+          )}
+
+          {/* Empty State if no geolocated memories exist */}
+          {constellationGraph.nodes.length === 0 ? (
+            <div className="constellation-empty-sky">
+              <DoruletLogo size={42} mode="static" />
+              <strong>Tu cielo aún está despejado</strong>
+              <p>
+                Ubica tus recuerdos en el buscador del formulario para encender tu primera
+                constelación y calcular kilómetros reales.
               </p>
-              <div className="doru-map-detail-bottom">
-                <span
-                  className={`doru-map-score-badge tabular ${
-                    selectedEntry.isDoru ? 'is-doru' : ''
-                  }`}
-                >
-                  {selectedEntry.isDoru ? (
-                    <>
-                      <DoruletLogo size={12} mode="static" />{' '}
-                      {selectedEntry.exp.puntaje.toFixed(1)} · Doru
-                    </>
-                  ) : (
-                    <>
-                      <Star size={11} strokeWidth={1.75} fill="currentColor" />{' '}
-                      {selectedEntry.exp.puntaje.toFixed(1)}
-                    </>
-                  )}
-                </span>
+            </div>
+          ) : (
+            <svg
+              key={`${constellationMode}-${drawAnimKey}`}
+              className="constellation-interactive-svg"
+              viewBox={`0 0 ${constellationGraph.width} ${constellationGraph.height}`}
+              role="img"
+              aria-label={`Constelación con ${constellationGraph.nodes.length} estrellas y ${formatKm(constellationGraph.totalKm)}`}
+            >
+              <defs>
+                <linearGradient id="constLineGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#F2B84B" />
+                  <stop offset="100%" stopColor="#E87A5D" />
+                </linearGradient>
+                <radialGradient id="constDoruHalo" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#F2B84B" stopOpacity="0.55" />
+                  <stop offset="55%" stopColor="#E87A5D" stopOpacity="0.16" />
+                  <stop offset="100%" stopColor="#F2B84B" stopOpacity="0" />
+                </radialGradient>
+              </defs>
 
-                <div className="doru-map-detail-actions">
-                  <button
-                    type="button"
-                    className="doru-map-action-primary"
-                    onClick={() => {
-                      soundEngine.playTap();
-                      onOpenCard(selectedEntry.exp);
+              {/* Subtle Astronomical Coordinate Circle */}
+              <circle
+                cx={constellationGraph.width / 2}
+                cy={constellationGraph.height / 2}
+                r={Math.min(constellationGraph.width, constellationGraph.height) * 0.42}
+                fill="none"
+                stroke="rgba(248, 250, 252, 0.08)"
+                strokeWidth="1"
+                strokeDasharray="3 5"
+              />
+
+              {/* Animated Constellation Lines */}
+              {constellationGraph.edges.map((ed, idx) => (
+                <line
+                  key={ed.id}
+                  x1={ed.x1}
+                  y1={ed.y1}
+                  x2={ed.x2}
+                  y2={ed.y2}
+                  stroke={ed.involvesDoru ? 'url(#constLineGold)' : 'rgba(139, 133, 245, 0.48)'}
+                  strokeWidth={ed.involvesDoru ? 1.55 : 1.2}
+                  strokeLinecap="round"
+                  strokeDasharray={Math.max(1, ed.lengthPx)}
+                  style={
+                    {
+                      '--edge-len': Math.max(1, ed.lengthPx),
+                      '--edge-delay': `${Math.min(idx * 90, 900)}ms`,
+                    } as React.CSSProperties
+                  }
+                  className="const-edge-reveal"
+                />
+              ))}
+
+              {/* Interactive Star Nodes */}
+              {constellationGraph.nodes.map((nd, idx) => {
+                const isSelected = nd.id === selectedId;
+                return (
+                  <g
+                    key={nd.id}
+                    transform={`translate(${nd.x}, ${nd.y})`}
+                    className={`const-star-hit ${isSelected ? 'is-selected' : ''}`}
+                    style={{ '--node-delay': `${Math.min(idx * 65, 780)}ms` } as React.CSSProperties}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      soundEngine.playConstellationStep(idx, nd.isDoru);
+                      setSelectedId(nd.id);
                     }}
                   >
-                    <Eye size={13} strokeWidth={1.85} />
-                    <span>Ver carta</span>
-                  </button>
-                  <a
-                    href={buildGoogleMapsUrl(selectedEntry.exp, selectedEntry.coord)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="doru-map-action-maps"
-                    onClick={() => soundEngine.playTap()}
+                    {/* Generous invisible hit target for easy mobile tapping */}
+                    <circle cx={0} cy={0} r={18} fill="transparent" />
+
+                    {nd.isDoru ? (
+                      <>
+                        <circle
+                          cx={0}
+                          cy={0}
+                          r={isSelected ? 21 : 15}
+                          fill="url(#constDoruHalo)"
+                          className="const-node-halo-pulse"
+                        />
+                        <g
+                          transform={`scale(${isSelected ? 0.115 : 0.09}) translate(-100, -100)`}
+                          className="const-node-pop"
+                        >
+                          <path
+                            d="M 100 74 L 144 56 L 126 100 L 144 144 L 100 126 L 56 144 L 74 100 L 56 56 Z"
+                            fill="#DE6B4F"
+                          />
+                          <path
+                            d="M 98.5 22 Q 100 18.5 101.5 22 C 107 73 127 93 178 98.5 Q 181.5 100 178 101.5 C 127 107 107 127 101.5 178 Q 100 181.5 98.5 178 C 93 127 73 107 22 101.5 Q 18.5 100 22 98.5 C 73 93 93 73 98.5 22 Z"
+                            fill="url(#constLineGold)"
+                          />
+                        </g>
+                      </>
+                    ) : (
+                      <g className="const-node-pop">
+                        {isSelected && (
+                          <circle
+                            cx={0}
+                            cy={0}
+                            r={11}
+                            fill="rgba(139, 133, 245, 0.28)"
+                          />
+                        )}
+                        <circle
+                          cx={0}
+                          cy={0}
+                          r={isSelected ? 5 : 3.4}
+                          fill="#F8FAFC"
+                          stroke="#8B85F5"
+                          strokeWidth={1.35}
+                        />
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+
+          {/* Bottom Floating Action Buttons (Recorrer 3D + Compartir Constelación 2D) */}
+          {constellationGraph.nodes.length > 0 && !selectedEntry && (
+            <div
+              className="constellation-bottom-actions"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="const-action-play"
+                onClick={() => {
+                  soundEngine.unlock();
+                  soundEngine.playTap();
+                  setFlythroughOpen(true);
+                }}
+              >
+                <Play size={13} strokeWidth={2} fill="currentColor" />
+                <span>Recorrer</span>
+              </button>
+              <button
+                type="button"
+                className="const-action-share"
+                onClick={() => {
+                  soundEngine.playTap();
+                  setPosterOpen(true);
+                }}
+              >
+                <Share2 size={13} strokeWidth={1.85} />
+                <span>Compartir</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* SHARED Anchored Bottom Floating Detail Card (Works identically in Map & Constellation!) */}
+        {selectedEntry && (
+          <div
+            key={selectedEntry.exp.id}
+            className={`doru-map-detail-card ${selectedEntry.isDoru ? 'is-doru' : ''}`}
+            role="region"
+            aria-label={`Detalle de ${selectedEntry.exp.nombre}`}
+          >
+            <button
+              type="button"
+              className="doru-map-detail-close"
+              onClick={() => {
+                soundEngine.playTap();
+                setSelectedId(null);
+              }}
+              aria-label="Cerrar tarjeta del mapa"
+            >
+              <X size={14} strokeWidth={2} />
+            </button>
+
+            <div className="doru-map-detail-row">
+              <div className="doru-map-detail-thumb">
+                {selectedThumb ? (
+                  <img src={selectedThumb} alt={selectedEntry.exp.nombre} />
+                ) : (
+                  <div className="doru-map-detail-thumb-empty">
+                    <DoruletLogo size={26} mode="static" />
+                  </div>
+                )}
+              </div>
+
+              <div className="doru-map-detail-info">
+                <h4>{selectedEntry.exp.nombre}</h4>
+                <p className="doru-map-detail-meta">
+                  <span>{selectedEntry.exp.direccion || selectedEntry.exp.categoria}</span>
+                  {selectedEntry.exp.fecha && <span> · {selectedEntry.exp.fecha}</span>}
+                </p>
+                <div className="doru-map-detail-bottom">
+                  <span
+                    className={`doru-map-score-badge tabular ${
+                      selectedEntry.isDoru ? 'is-doru' : ''
+                    }`}
                   >
-                    <ExternalLink size={12} strokeWidth={1.85} />
-                    <span>Maps</span>
-                  </a>
+                    {selectedEntry.isDoru ? (
+                      <>
+                        <DoruletLogo size={12} mode="static" />{' '}
+                        {selectedEntry.exp.puntaje.toFixed(1)} · Doru
+                      </>
+                    ) : (
+                      <>
+                        <Star size={11} strokeWidth={1.75} fill="currentColor" />{' '}
+                        {selectedEntry.exp.puntaje.toFixed(1)}
+                      </>
+                    )}
+                  </span>
+
+                  <div className="doru-map-detail-actions">
+                    <button
+                      type="button"
+                      className="doru-map-action-primary"
+                      onClick={() => {
+                        soundEngine.playTap();
+                        onOpenCard(selectedEntry.exp);
+                      }}
+                    >
+                      <Eye size={13} strokeWidth={1.85} />
+                      <span>Ver carta</span>
+                    </button>
+                    <a
+                      href={buildGoogleMapsUrl(selectedEntry.exp, selectedEntry.coord)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="doru-map-action-maps"
+                      onClick={() => soundEngine.playTap()}
+                    >
+                      <ExternalLink size={12} strokeWidth={1.85} />
+                      <span>Maps</span>
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
-    </section>
+        )}
+      </section>
+
+      {/* 3D Cinematic Constellation Flythrough Overlay */}
+      <ConstellationFlythroughModal
+        isOpen={flythroughOpen}
+        graph={constellationGraph}
+        title={constellationTitle}
+        onClose={() => setFlythroughOpen(false)}
+        onSharePoster={() => {
+          setFlythroughOpen(false);
+          setPosterOpen(true);
+        }}
+      />
+
+      {/* 2D Shareable 9:16 "Carta Astral Dorulet" PNG Modal */}
+      <ConstellationPosterModal
+        isOpen={posterOpen}
+        graph={constellationGraph}
+        title={constellationTitle}
+        mode={constellationMode}
+        onChangeMode={setConstellationMode}
+        onClose={() => setPosterOpen(false)}
+      />
+    </div>
   );
 };

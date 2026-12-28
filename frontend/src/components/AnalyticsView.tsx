@@ -1135,10 +1135,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
       ) : (
         <>
-          {/* 1. Interactive Editorial Leaflet Map Widget */}
+          {/* 1. Interactive Editorial Leaflet Map + Constellation Switch Widget */}
           <MomentsMapWidget
             experiences={filteredExps}
             resolvedCoords={activeResolvedCoords}
+            rangeLabel={activeRangeLabel}
             onOpenCard={(exp) => setLightboxExp(exp)}
           />
 

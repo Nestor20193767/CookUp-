@@ -1380,6 +1380,9 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
           mode={mode}
           periodTitle={periodTitle}
           recap={recap}
+          yearExperiences={allExperiences.filter((e) =>
+            recap.selected_period ? (e.fecha || '').startsWith(recap.selected_period) : true
+          )}
           photos={photos}
           spentSummary={spentSummary}
           onClose={() => setStoryOpen(false)}
