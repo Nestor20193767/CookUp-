@@ -24,6 +24,7 @@ import {
   type ConstellationMode,
   type ResolvedCoordEntry,
 } from '../utils/constellation';
+import { detectUserRegion } from '../utils/locale';
 import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { ConstellationFlythroughModal } from './ConstellationFlythroughModal';
@@ -41,7 +42,7 @@ const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
 
-const DEFAULT_CENTER: [number, number] = [-12.1165, -77.0282];
+const DEFAULT_CENTER: [number, number] = detectUserRegion().defaultCenter;
 
 const CONSTELLATION_BG_STARS = Array.from({ length: 28 }, (_, i) => ({
   top: `${((i * 37 + 7) % 88) + 4}%`,

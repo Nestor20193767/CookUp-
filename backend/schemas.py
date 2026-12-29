@@ -8,7 +8,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
-CurrencyCode = Literal["PEN", "USD"]
+CurrencyCode = Literal["PEN", "USD", "COP", "MXN", "ARS"]
 
 
 class SpaceSettingsOut(BaseModel):
@@ -206,6 +206,7 @@ class AuthRegisterRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=180)
     password: str = Field(..., min_length=6, max_length=128)
     accepted_terms: bool = False
+    default_currency: Optional[CurrencyCode] = None
 
     @field_validator("display_name")
     @classmethod
@@ -431,3 +432,20 @@ class DuelOut(BaseModel):
     avg_score: Optional[float] = None
     sync_pct: Optional[int] = None
     votes: list[DuelVoteOut] = Field(default_factory=list)
+
+
+class FeedbackCreate(BaseModel):
+    category: Literal["idea", "bug", "account"] = "idea"
+    message: str = Field(..., min_length=4, max_length=2500)
+    screenshot: str = Field(default="", max_length=1500000)
+    app_lang: str = Field(default="es", max_length=16)
+    timezone: str = Field(default="", max_length=64)
+    user_agent: str = Field(default="", max_length=250)
+
+    @field_validator("message")
+    @classmethod
+    def clean_feedback_msg(cls, v: str) -> str:
+        clean = v.strip()
+        if len(clean) < 4:
+            raise ValueError("Cuéntanos un poco más (mínimo 4 caracteres).")
+        return clean

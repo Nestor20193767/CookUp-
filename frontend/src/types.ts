@@ -1,4 +1,4 @@
-export type CurrencyCode = 'PEN' | 'USD';
+export type CurrencyCode = 'PEN' | 'USD' | 'COP' | 'MXN' | 'ARS';
 
 export interface SpaceSettings {
   currency: CurrencyCode;
@@ -371,6 +371,7 @@ export interface InsightsData {
       avg_days_between: number | null;
       avg_ticket_pen: number | null;
       avg_ticket_usd: number | null;
+      avg_ticket_by_currency?: Record<string, number>;
     };
   };
   discoveries: InsightDiscovery[];

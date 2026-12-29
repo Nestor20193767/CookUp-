@@ -50,6 +50,7 @@ import { CreationFeedback, type CreationFeedbackEvent } from './components/Creat
 import { DoruDeleteSheet } from './components/DoruDeleteSheet';
 import { DoruletLogo } from './components/DoruletLogo';
 import { ExperienceModal, hasSavedMemoryDraft } from './components/ExperienceModal';
+import { FeedbackSheet } from './components/FeedbackSheet';
 import { NotificationCenterSheet } from './components/NotificationCenterSheet';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { OrbitDuelSheet } from './components/OrbitDuelSheet';
@@ -61,6 +62,8 @@ import { SettingsView, type NotifyPrefs } from './components/SettingsView';
 import { UserAvatar } from './components/UserAvatar';
 import { WishlistIndecisoSheet } from './components/WishlistIndecisoSheet';
 import { WrappedView } from './components/WrappedView';
+import { useI18n } from './utils/i18n';
+import { getCurrencyMeta } from './utils/locale';
 import {
   clearPendingJoinCode,
   getPendingJoinCode,
@@ -220,6 +223,8 @@ export function App() {
   const [orbitsManageId, setOrbitsManageId] = useState<string | null>(null);
   const [orbitPillPulseKey, setOrbitPillPulseKey] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const { lang, t } = useI18n();
   const [ritualEvent, setRitualEvent] = useState<CircleRitualEvent | null>(null);
 
   const handleRitualComplete = useCallback(() => {
@@ -1338,10 +1343,11 @@ export function App() {
     try {
       const saved = await api.updateSettings(next);
       setCurrency(saved.currency);
+      const meta = getCurrencyMeta(saved.currency);
       notify(
-        saved.currency === 'PEN'
-          ? 'Moneda guardada: Soles (S/)'
-          : 'Moneda guardada: Dólares ($)'
+        lang === 'en'
+          ? `Currency saved: ${meta.labelEn} (${meta.symbol})`
+          : `Moneda guardada: ${meta.labelEs} (${meta.symbol})`
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'No se pudo guardar la moneda', 'error');
@@ -1549,7 +1555,7 @@ export function App() {
                 openExperienceModal(null);
               }}
             >
-              <Plus size={18} strokeWidth={2} /> Nuevo Recuerdo
+              <Plus size={18} strokeWidth={2} /> {t('nav_new')}
             </button>
 
             <nav className="sidebar-nav">
@@ -1558,21 +1564,21 @@ export function App() {
                 className={`nav-item ${activeTab === 'ranking' ? 'active' : ''}`}
                 onClick={() => setActiveTab('ranking')}
               >
-                <Trophy size={18} strokeWidth={1.75} /> Rankings
+                <Trophy size={18} strokeWidth={1.75} /> {t('nav_ranking')}
               </button>
               <button
                 type="button"
                 className={`nav-item ${activeTab === 'analytics' ? 'active' : ''}`}
                 onClick={() => setActiveTab('analytics')}
               >
-                <BarChart3 size={18} strokeWidth={1.75} /> Mapa & Gráficos
+                <BarChart3 size={18} strokeWidth={1.75} /> {t('nav_map')}
               </button>
               <button
                 type="button"
                 className={`nav-item ${activeTab === 'wrapped' ? 'active' : ''}`}
                 onClick={() => setActiveTab('wrapped')}
               >
-                <Sparkles size={18} strokeWidth={1.75} /> Wrapped
+                <Sparkles size={18} strokeWidth={1.75} /> {t('nav_wrapped')}
               </button>
               <button
                 type="button"
@@ -1584,7 +1590,7 @@ export function App() {
                 }}
               >
                 <Bell size={18} strokeWidth={1.75} />
-                <span>Novedades</span>
+                <span>{lang === 'en' ? 'Activity' : 'Novedades'}</span>
                 {unreadNotifications > 0 && (
                   <span className="sidebar-unread-pill tabular">{unreadNotifications}</span>
                 )}
@@ -1594,7 +1600,7 @@ export function App() {
                 className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
                 onClick={() => setActiveTab('settings')}
               >
-                <Settings size={18} strokeWidth={1.75} /> Ajustes
+                <Settings size={18} strokeWidth={1.75} /> {t('nav_settings')}
               </button>
             </nav>
 
@@ -1828,6 +1834,7 @@ export function App() {
                     setProfileOpen(true);
                   }}
                   onOpenOrbits={() => openOrbitsSheet('list')}
+                  onOpenFeedback={() => setFeedbackOpen(true)}
                 />
               )}
             </div>
@@ -1849,7 +1856,7 @@ export function App() {
               }}
             >
               <Trophy size={20} strokeWidth={1.75} />
-              <span>Ranking</span>
+              <span>{t('nav_ranking')}</span>
             </button>
 
             <button
@@ -1862,13 +1869,13 @@ export function App() {
               }}
             >
               <BarChart3 size={20} strokeWidth={1.75} />
-              <span>Mapa</span>
+              <span>{t('nav_map')}</span>
             </button>
 
             <button
               type="button"
               className={`fab-add-btn ${modalOpen && !modalClosing ? 'fab-is-open' : ''}`}
-              aria-label="Nuevo recuerdo"
+              aria-label={t('nav_new')}
               onPointerDown={() => {
                 try {
                   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -1896,7 +1903,7 @@ export function App() {
               }}
             >
               <Sparkles size={20} strokeWidth={1.75} />
-              <span>Wrapped</span>
+              <span>{t('nav_wrapped')}</span>
             </button>
 
             <button
@@ -1909,7 +1916,7 @@ export function App() {
               }}
             >
               <Settings size={20} strokeWidth={1.75} />
-              <span>Ajustes</span>
+              <span>{t('nav_settings')}</span>
             </button>
           </nav>
 
@@ -1982,11 +1989,19 @@ export function App() {
                 document.getElementById('wrap-sec-logros')?.scrollIntoView({ behavior: 'smooth' });
               }, 220);
             }}
+            onOpenFeedback={() => setFeedbackOpen(true)}
             onLogout={handleLogout}
             onAccountDeleted={() => {
               handleLogout();
               notify('Tu cuenta y tu Álbum fueron eliminados.');
             }}
+            onNotify={notify}
+          />
+
+          {/* International Beta Feedback & Bug Report Sheet */}
+          <FeedbackSheet
+            isOpen={feedbackOpen}
+            onClose={() => setFeedbackOpen(false)}
             onNotify={notify}
           />
 

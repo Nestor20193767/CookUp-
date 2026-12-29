@@ -39,6 +39,7 @@ from backend.insights import (
 from backend.models import (
     Category,
     Experience,
+    FeedbackReport,
     NotificationEvent,
     Orbit,
     OrbitDuel,
@@ -77,6 +78,7 @@ from backend.schemas import (
     ExperienceCreate,
     ExperienceOut,
     ExperienceUpdate,
+    FeedbackCreate,
     NotificationItemOut,
     OrbitCreateRequest,
     OrbitJoinRequest,
@@ -212,6 +214,7 @@ ORBIT_DEFAULT_ICONS = {
 }
 
 AVATAR_PALETTE = ["#F2B84B", "#E87A5D", "#8B85F5", "#38BDF8", "#34D399", "#F472B6"]
+VALID_CURRENCIES = ("PEN", "USD", "COP", "MXN", "ARS")
 
 
 def _personal_space_id(user_id: str) -> str:
@@ -584,8 +587,15 @@ def auth_register(
     db.commit()
     db.refresh(user)
 
-    # Initialize user's private Mi Álbum space immediately
-    initialize_clean_space(db, _personal_space_id(user.id))
+    # Initialize user's private Mi Álbum space immediately with their regional default currency
+    personal_sid = _personal_space_id(user.id)
+    initialize_clean_space(db, personal_sid)
+    if payload.default_currency in VALID_CURRENCIES:
+        p_setting = db.query(SpaceSetting).filter(SpaceSetting.space_id == personal_sid).first()
+        if p_setting:
+            p_setting.currency = payload.default_currency
+            p_setting.updated_at = utc_now_iso()
+            db.commit()
 
     secret = get_jwt_secret(db)
     token = create_access_token(user.id, user.email, secret)
@@ -748,7 +758,7 @@ def export_user_data_json(
 
     export_payload = {
         "exported_at": utc_now_iso(),
-        "law_reference": "Ley 29733 — Portabilidad de Datos Personales (Dorulet)",
+        "privacy_notice": "Portabilidad de Datos Personales — Dorulet",
         "profile": _serialize_user(user).model_dump(),
         "orbits": [
             {
@@ -1197,22 +1207,24 @@ def api_search_places(
     q: str = Query(..., min_length=2, max_length=120),
     lat: float = Query(default=-12.1165, ge=-90.0, le=90.0),
     lon: float = Query(default=-77.0282, ge=-180.0, le=180.0),
+    lang: str = Query(default="es", max_length=12),
     _space_id: str = Depends(verify_access),
 ):
-    return search_places(q, bias_lat=lat, bias_lon=lon, limit=6)
+    return search_places(q, bias_lat=lat, bias_lon=lon, limit=6, lang=lang)
 
 
 @app.get("/api/places/reverse")
 def api_reverse_place(
     lat: float = Query(..., ge=-90.0, le=90.0),
     lon: float = Query(..., ge=-180.0, le=180.0),
+    lang: str = Query(default="es", max_length=12),
     _space_id: str = Depends(verify_access),
 ):
-    return reverse_geocode(lat, lon)
+    return reverse_geocode(lat, lon, lang=lang)
 
 
 # ==============================================================================
-# SPACE SETTINGS (CURRENCY: PEN / USD)
+# SPACE SETTINGS (MULTI-CURRENCY: PEN / USD / COP / MXN / ARS)
 # ==============================================================================
 
 
@@ -1228,7 +1240,7 @@ def get_settings(
         db.commit()
         db.refresh(setting)
     return SpaceSettingsOut(
-        currency=setting.currency if setting.currency in ("PEN", "USD") else "PEN",
+        currency=setting.currency if setting.currency in VALID_CURRENCIES else "PEN",
         notify_memories=bool(getattr(setting, "notify_memories", 1)),
         notify_achievements=bool(getattr(setting, "notify_achievements", 1)),
         notify_wrapped=bool(getattr(setting, "notify_wrapped", 1)),
@@ -1265,7 +1277,7 @@ def update_settings(
     db.commit()
     db.refresh(setting)
     return SpaceSettingsOut(
-        currency=setting.currency if setting.currency in ("PEN", "USD") else "PEN",
+        currency=setting.currency if setting.currency in VALID_CURRENCIES else "PEN",
         notify_memories=bool(getattr(setting, "notify_memories", 1)),
         notify_achievements=bool(getattr(setting, "notify_achievements", 1)),
         notify_wrapped=bool(getattr(setting, "notify_wrapped", 1)),
@@ -2463,7 +2475,7 @@ def get_recap(
                 zone_variants[z_key].append(z_raw)
                 zone_scores[z_key].append(float(e.puntaje or 0))
         if e.monto is not None and e.monto > 0:
-            curr = e.moneda if e.moneda in ("PEN", "USD") else "PEN"
+            curr = e.moneda if e.moneda in VALID_CURRENCIES else "PEN"
             spent_totals[curr] = round(spent_totals[curr] + float(e.monto), 2)
         if e.fecha and len(e.fecha) >= 7:
             try:
@@ -3206,3 +3218,59 @@ def delete_duel(
     db.delete(duel)
     db.commit()
     return {"deleted": True, "id": duel_id}
+
+
+# ==============================================================================
+# BETA FEEDBACK & BUG REPORTS
+# ==============================================================================
+
+
+@app.post("/api/feedback", status_code=201)
+def submit_feedback(
+    payload: FeedbackCreate,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _check_rate_limit("feedback", user.id, limit=12, window_seconds=900)
+    report = FeedbackReport(
+        id=f"fb-{uuid.uuid4().hex[:8]}",
+        user_id=user.id,
+        user_email=user.email,
+        user_name=user.display_name,
+        category=payload.category,
+        message=payload.message.strip(),
+        screenshot=payload.screenshot.strip(),
+        app_lang=(payload.app_lang or "es")[:16],
+        timezone=(payload.timezone or "")[:64],
+        user_agent=(payload.user_agent or request.headers.get("user-agent") or "")[:250],
+        created_at=utc_now_iso(),
+    )
+    db.add(report)
+    db.commit()
+    return {"ok": True, "id": report.id}
+
+
+@app.get("/api/feedback")
+def list_my_feedback(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(FeedbackReport)
+        .filter(FeedbackReport.user_id == user.id)
+        .order_by(FeedbackReport.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    return [
+        {
+            "id": r.id,
+            "category": r.category,
+            "message": r.message,
+            "app_lang": r.app_lang,
+            "timezone": r.timezone,
+            "created_at": r.created_at,
+        }
+        for r in rows
+    ]

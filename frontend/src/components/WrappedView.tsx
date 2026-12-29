@@ -29,6 +29,7 @@ import { api } from '../api';
 import { requestGyroPermission, useGyroParallax } from '../hooks/useGyroParallax';
 import type { Experience, RecapBadge, RecapData } from '../types';
 import type { ResolvedCoordEntry } from '../utils/constellation';
+import { formatMoney } from '../utils/locale';
 import { getCoverPhoto, parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
@@ -342,7 +343,7 @@ export const WrappedView: React.FC<WrappedViewProps> = ({
     if (!recap?.spent_totals) return [];
     return Object.entries(recap.spent_totals)
       .filter(([, amount]) => amount > 0)
-      .map(([curr, amount]) => `${curr === 'USD' ? '$' : 'S/'} ${amount.toFixed(2)}`);
+      .map(([curr, amount]) => formatMoney(amount, curr));
   }, [recap]);
 
   const periodTitle = formatPeriodLabel(mode, recap?.selected_period ?? null);

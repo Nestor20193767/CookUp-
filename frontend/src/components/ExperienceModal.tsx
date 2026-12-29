@@ -27,6 +27,8 @@ import type {
   ZoneOption,
 } from '../types';
 import { compressImageToDataUrl } from '../utils/imageCompress';
+import { useI18n } from '../utils/i18n';
+import { CURRENCIES, getCurrencyMeta, getLocalIsoDate, isValidCurrency } from '../utils/locale';
 import { MAX_PHOTOS_PER_EXPERIENCE, parsePhotos, serializePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
@@ -134,7 +136,8 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   onDelete,
   onQuickCreateCategory,
 }) => {
-  const today = new Date().toISOString().slice(0, 10);
+  const { lang } = useI18n();
+  const today = getLocalIsoDate();
 
   const [categoryId, setCategoryId] = useState<number>(categories[0]?.id ?? 0);
   const [nombre, setNombre] = useState('');
@@ -237,7 +240,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         setQuienFue(String(restored.quienFue || ''));
         setRangoCosto(String(restored.rangoCosto || '$$'));
         setMontoText(String(restored.montoText || ''));
-        setMoneda(restored.moneda === 'USD' ? 'USD' : defaultCurrency);
+        setMoneda(isValidCurrency(restored.moneda) ? restored.moneda : defaultCurrency);
         setVolveria(String(restored.volveria || '¡Sin duda!'));
         setComentarios(String(restored.comentarios || ''));
         setEtiquetas(String(restored.etiquetas || ''));
@@ -998,40 +1001,39 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             )}
           </div>
 
-          {/* Monto exacto en Soles o Dólares */}
+          {/* Monto exacto en moneda local (PEN, USD, COP, MXN, ARS) */}
           <div className="form-group">
             <label className="label-with-icon">
-              <Coins size={14} strokeWidth={1.75} /> Monto gastado (opcional)
+              <Coins size={14} strokeWidth={1.75} />{' '}
+              {lang === 'en' ? 'Amount spent (optional)' : 'Monto gastado (opcional)'}
             </label>
-            <div className="amount-input-row">
-              <div className="currency-switch">
-                <button
-                  type="button"
-                  className={moneda === 'PEN' ? 'active' : ''}
-                  onClick={() => {
-                    soundEngine.playChipTick();
-                    setMoneda('PEN');
-                  }}
-                >
-                  S/
-                </button>
-                <button
-                  type="button"
-                  className={moneda === 'USD' ? 'active' : ''}
-                  onClick={() => {
-                    soundEngine.playChipTick();
-                    setMoneda('USD');
-                  }}
-                >
-                  $
-                </button>
+            <div className="amount-input-row amount-input-row-multi">
+              <div className="currency-switch currency-switch-multi" role="radiogroup" aria-label="Currency">
+                {CURRENCIES.map((cur) => (
+                  <button
+                    key={cur.code}
+                    type="button"
+                    className={moneda === cur.code ? 'active' : ''}
+                    title={`${cur.labelEs} (${cur.code})`}
+                    onClick={() => {
+                      soundEngine.playChipTick();
+                      setMoneda(cur.code);
+                    }}
+                  >
+                    {cur.symbol}
+                  </button>
+                ))}
               </div>
               <input
                 type="number"
                 inputMode="decimal"
                 step="0.01"
                 min="0"
-                placeholder={moneda === 'PEN' ? 'Ej: 120.00 en soles' : 'Ej: 35.00 en dólares'}
+                placeholder={
+                  lang === 'en'
+                    ? getCurrencyMeta(moneda).placeholderEn
+                    : getCurrencyMeta(moneda).placeholderEs
+                }
                 value={montoText}
                 onChange={(e) => setMontoText(e.target.value)}
               />

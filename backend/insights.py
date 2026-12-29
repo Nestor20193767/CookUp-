@@ -83,6 +83,50 @@ _EXTRA_DISTRICT_COORDS: list[tuple[str, float, float]] = [
     ("callao", -12.0566, -77.1181),
     ("la punta", -12.0722, -77.1644),
     ("lima", -12.1060, -77.0305),
+    # Colombia
+    ("bogotá", 4.7110, -74.0721),
+    ("bogota", 4.7110, -74.0721),
+    ("medellín", 6.2442, -75.5812),
+    ("medellin", 6.2442, -75.5812),
+    ("el poblado", 6.2088, -75.5670),
+    ("chapinero", 4.6459, -74.0631),
+    ("cartagena", 10.3910, -75.4794),
+    ("cali", 3.4516, -76.5320),
+    # México
+    ("cdmx", 19.4326, -99.1332),
+    ("ciudad de méxico", 19.4326, -99.1332),
+    ("mexico city", 19.4326, -99.1332),
+    ("roma norte", 19.4194, -99.1620),
+    ("condesa", 19.4111, -99.1746),
+    ("polanco", 19.4320, -99.1947),
+    ("monterrey", 25.6866, -100.3161),
+    ("guadalajara", 20.6597, -103.3496),
+    ("cancún", 21.1619, -86.8515),
+    ("cancun", 21.1619, -86.8515),
+    ("playa del carmen", 20.6296, -87.0739),
+    # Argentina
+    ("buenos aires", -34.6037, -58.3816),
+    ("palermo", -34.5889, -58.4305),
+    ("recoleta", -34.5875, -58.3974),
+    ("san telmo", -34.6212, -58.3731),
+    ("puerto madero", -34.6177, -58.3621),
+    ("córdoba", -31.4201, -64.1888),
+    ("mendoza", -32.8895, -68.8458),
+    ("bariloche", -41.1335, -71.3103),
+    # USA
+    ("new york", 40.7128, -74.0060),
+    ("manhattan", 40.7831, -73.9712),
+    ("brooklyn", 40.6782, -73.9442),
+    ("miami", 25.7617, -80.1918),
+    ("brickell", 25.7617, -80.1918),
+    ("wynwood", 25.8042, -80.1989),
+    ("los angeles", 34.0522, -118.2437),
+    ("san francisco", 37.7749, -122.4194),
+    ("chicago", 41.8781, -87.6298),
+    ("austin", 30.2672, -97.7431),
+    ("houston", 29.7604, -95.3698),
+    ("orlando", 28.5383, -81.3792),
+    ("seattle", 47.6062, -122.3321),
 ]
 _ZONE_COORDS.extend(_EXTRA_DISTRICT_COORDS)
 
@@ -211,6 +255,7 @@ def compute_insights_payload(
                     "avg_days_between": None,
                     "avg_ticket_pen": None,
                     "avg_ticket_usd": None,
+                    "avg_ticket_by_currency": {},
                 },
             },
             "discoveries": [],
@@ -255,8 +300,7 @@ def compute_insights_payload(
     reason_scores: dict[str, list[float]] = defaultdict(list)
     cat_scores: dict[str, list[float]] = defaultdict(list)
     cat_dorus: dict[str, int] = defaultdict(int)
-    pen_amounts: list[float] = []
-    usd_amounts: list[float] = []
+    amounts_by_currency: dict[str, list[float]] = defaultdict(list)
     parsed_dates: list[date] = []
     would_return_cnt = 0
 
@@ -291,10 +335,10 @@ def compute_insights_payload(
         reason_scores[e.razon_especial or "Casual / Salida cotidiana"].append(score)
 
         if e.monto is not None and float(e.monto) > 0:
-            if e.moneda == "USD":
-                usd_amounts.append(float(e.monto))
-            else:
-                pen_amounts.append(float(e.monto))
+            curr = (e.moneda or "PEN").strip().upper()
+            if curr not in ("PEN", "USD", "COP", "MXN", "ARS"):
+                curr = "PEN"
+            amounts_by_currency[curr].append(float(e.monto))
 
     # Top normalized zone
     top_zone_name = None
@@ -318,8 +362,13 @@ def compute_insights_payload(
             avg_days_between = round(span_days / (len(unique_sorted) - 1), 1)
 
     would_return_pct = round((would_return_cnt / total) * 100)
-    avg_ticket_pen = round(sum(pen_amounts) / len(pen_amounts), 2) if pen_amounts else None
-    avg_ticket_usd = round(sum(usd_amounts) / len(usd_amounts), 2) if usd_amounts else None
+    avg_ticket_by_currency = {
+        curr: round(sum(vals) / len(vals), 2)
+        for curr, vals in amounts_by_currency.items()
+        if vals
+    }
+    avg_ticket_pen = avg_ticket_by_currency.get("PEN")
+    avg_ticket_usd = avg_ticket_by_currency.get("USD")
 
     # Build Editorial "Descubrimientos" Carousel
     discoveries: list[dict[str, str]] = []
@@ -483,6 +532,7 @@ def compute_insights_payload(
                 "avg_days_between": avg_days_between,
                 "avg_ticket_pen": avg_ticket_pen,
                 "avg_ticket_usd": avg_ticket_usd,
+                "avg_ticket_by_currency": avg_ticket_by_currency,
             },
         },
         "discoveries": discoveries,

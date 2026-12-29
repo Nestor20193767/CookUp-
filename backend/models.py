@@ -252,3 +252,19 @@ class OrbitDuelVote(Base):
     __table_args__ = (
         Index("ix_duel_vote_unique", "duel_id", "user_id", unique=True),
     )
+
+
+class FeedbackReport(Base):
+    __tablename__ = "feedback_reports"
+
+    id = Column(Unicode(36), primary_key=True)
+    user_id = Column(Unicode(36), nullable=True, index=True)
+    user_email = Column(Unicode(180), nullable=False, default="")
+    user_name = Column(Unicode(80), nullable=False, default="")
+    category = Column(Unicode(32), nullable=False, default="idea")  # idea | bug | account
+    message = Column(UnicodeText, nullable=False)
+    screenshot = Column(UnicodeText, nullable=False, default="")
+    app_lang = Column(Unicode(16), nullable=False, default="es")
+    timezone = Column(Unicode(64), nullable=False, default="")
+    user_agent = Column(Unicode(250), nullable=False, default="")
+    created_at = Column(Unicode(32), nullable=False, default=utc_now_iso)

@@ -8,7 +8,9 @@ import {
   Download,
   Edit2,
   FileSpreadsheet,
+  Globe,
   Lock,
+  MessageSquarePlus,
   Monitor,
   Moon,
   Orbit,
@@ -32,6 +34,8 @@ import {
   getPushCapability,
   type PushCapability,
 } from '../utils/push';
+import { useI18n } from '../utils/i18n';
+import { CURRENCIES } from '../utils/locale';
 import { soundEngine } from '../utils/soundEngine';
 import type { ThemePreference } from '../utils/theme';
 import { AppIcon, CATEGORY_ICON_OPTIONS } from './AppIcon';
@@ -58,6 +62,7 @@ interface SettingsViewProps {
   orbitsCount?: number;
   onOpenProfile?: () => void;
   onOpenOrbits?: () => void;
+  onOpenFeedback?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -76,7 +81,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   orbitsCount = 0,
   onOpenProfile,
   onOpenOrbits,
+  onOpenFeedback,
 }) => {
+  const { lang, setLang, t } = useI18n();
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(currency);
   const [savingCurrency, setSavingCurrency] = useState(false);
   const [newName, setNewName] = useState('');
@@ -542,42 +549,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </section>
 
-      {/* Default Currency Preference */}
+      {/* Language Preference (ES / EN) */}
+      <section className="settings-card">
+        <h3 className="heading-with-icon">
+          <Globe size={16} strokeWidth={1.75} className="accent-icon" />
+          {t('settings_lang_title')}
+        </h3>
+        <p className="muted-sub">{t('settings_lang_sub')}</p>
+        <div className="segmented-control mt-12">
+          <button
+            type="button"
+            className={lang === 'es' ? 'active' : ''}
+            onClick={() => {
+              soundEngine.playChipTick();
+              setLang('es');
+              onNotify('Idioma cambiado a Español');
+            }}
+          >
+            Español (ES)
+          </button>
+          <button
+            type="button"
+            className={lang === 'en' ? 'active' : ''}
+            onClick={() => {
+              soundEngine.playChipTick();
+              setLang('en');
+              onNotify('Language switched to English');
+            }}
+          >
+            English (EN)
+          </button>
+        </div>
+      </section>
+
+      {/* Default Currency Preference (5 Regional Currencies) */}
       <section className="settings-card">
         <h3 className="heading-with-icon">
           <Coins size={16} strokeWidth={1.75} className="accent-icon" />
-          Moneda predeterminada
+          {t('settings_currency_title')}
         </h3>
-        <p className="muted-sub">
-          Elige si prefieres registrar tus montos por defecto en Soles (S/) o Dólares ($).
-        </p>
+        <p className="muted-sub">{t('settings_currency_sub')}</p>
 
-        <div className="currency-pref-row mt-12">
-          <div className="segmented-control">
-            <button
-              type="button"
-              className={selectedCurrency === 'PEN' ? 'active' : ''}
-              onClick={() => {
-                soundEngine.playChipTick();
-                setSelectedCurrency('PEN');
-              }}
-            >
-              Soles (S/)
-            </button>
-            <button
-              type="button"
-              className={selectedCurrency === 'USD' ? 'active' : ''}
-              onClick={() => {
-                soundEngine.playChipTick();
-                setSelectedCurrency('USD');
-              }}
-            >
-              Dólares ($)
-            </button>
+        <div className="currency-pref-stack mt-12">
+          <div className="pill-selector currency-pills-grid" role="radiogroup" aria-label="Currency">
+            {CURRENCIES.map((cur) => (
+              <button
+                key={cur.code}
+                type="button"
+                className={`select-pill currency-option-pill ${
+                  selectedCurrency === cur.code ? 'active' : ''
+                }`}
+                onClick={() => {
+                  soundEngine.playChipTick();
+                  setSelectedCurrency(cur.code);
+                }}
+              >
+                <strong>{cur.symbol}</strong>
+                <span>{lang === 'en' ? cur.labelEn : cur.labelEs}</span>
+              </button>
+            ))}
           </div>
           <button
             type="button"
-            className="btn-gold btn-sm"
+            className="btn-gold btn-sm mt-8"
             disabled={savingCurrency || selectedCurrency === currency}
             onClick={async () => {
               setSavingCurrency(true);
@@ -588,10 +622,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }
             }}
           >
-            {savingCurrency ? 'Guardando...' : 'Guardar moneda'}
+            {savingCurrency
+              ? lang === 'en'
+                ? 'Saving...'
+                : 'Guardando...'
+              : lang === 'en'
+              ? 'Save currency'
+              : 'Guardar moneda'}
           </button>
         </div>
       </section>
+
+      {/* Beta Feedback & Bug Report Card */}
+      {onOpenFeedback && (
+        <section className="settings-card">
+          <h3 className="heading-with-icon">
+            <MessageSquarePlus size={16} strokeWidth={1.75} className="accent-icon" />
+            {t('settings_feedback_title')}
+          </h3>
+          <p className="muted-sub">{t('settings_feedback_sub')}</p>
+          <button
+            type="button"
+            className="btn-gold btn-sm mt-12"
+            onClick={() => {
+              soundEngine.playTap();
+              onOpenFeedback();
+            }}
+          >
+            <MessageSquarePlus size={15} strokeWidth={1.85} /> {t('settings_feedback_btn')}
+          </button>
+        </section>
+      )}
 
       {/* Cloud Sync Status Card */}
       <section className="settings-card">

@@ -42,6 +42,7 @@ import {
 } from 'recharts';
 import { api } from '../api';
 import type { AnalyticsData, Experience, InsightsData } from '../types';
+import { formatMoney, getLocalYearMonth } from '../utils/locale';
 import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { CalendarMomentsWidget } from './CalendarMomentsWidget';
@@ -474,8 +475,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       return row;
     });
 
-    // Ritmo del Mes (current month count vs historical monthly average)
-    const nowYm = new Date().toISOString().slice(0, 7);
+    // Ritmo del Mes (current local month count vs historical monthly average)
+    const nowYm = getLocalYearMonth();
     const curMonthCount = monthBuckets.get(nowYm)?.total ?? 0;
     const prevMonths = Array.from(monthBuckets.entries()).filter(([ym]) => ym !== nowYm);
     const histMonthlyAvg =
@@ -1144,6 +1145,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           avg_days_between: null,
           avg_ticket_pen: null,
           avg_ticket_usd: null,
+          avg_ticket_by_currency: {} as Record<string, number>,
         },
       },
       near_dorus: nearDorus,
@@ -1333,11 +1335,20 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 {activeBento.repeat_and_rhythm.would_return_pct}%
               </strong>
               <p className="bento-kpi-sub tabular">
-                {activeBento.repeat_and_rhythm.avg_ticket_pen != null
-                  ? `Promedio ${activeBento.repeat_and_rhythm.avg_score.toFixed(1)} · S/ ${activeBento.repeat_and_rhythm.avg_ticket_pen.toFixed(0)}/plan`
-                  : activeBento.repeat_and_rhythm.avg_ticket_usd != null
-                  ? `Promedio ${activeBento.repeat_and_rhythm.avg_score.toFixed(1)} · $${activeBento.repeat_and_rhythm.avg_ticket_usd.toFixed(0)}/plan`
-                  : `Promedio general ${activeBento.repeat_and_rhythm.avg_score.toFixed(2)} / 10`}
+                {(() => {
+                  const byCurr = activeBento.repeat_and_rhythm.avg_ticket_by_currency;
+                  const firstEntry = byCurr ? Object.entries(byCurr)[0] : null;
+                  if (firstEntry) {
+                    return `Promedio ${activeBento.repeat_and_rhythm.avg_score.toFixed(1)} · ${formatMoney(firstEntry[1], firstEntry[0], true)}/plan`;
+                  }
+                  if (activeBento.repeat_and_rhythm.avg_ticket_pen != null) {
+                    return `Promedio ${activeBento.repeat_and_rhythm.avg_score.toFixed(1)} · ${formatMoney(activeBento.repeat_and_rhythm.avg_ticket_pen, 'PEN', true)}/plan`;
+                  }
+                  if (activeBento.repeat_and_rhythm.avg_ticket_usd != null) {
+                    return `Promedio ${activeBento.repeat_and_rhythm.avg_score.toFixed(1)} · ${formatMoney(activeBento.repeat_and_rhythm.avg_ticket_usd, 'USD', true)}/plan`;
+                  }
+                  return `Promedio general ${activeBento.repeat_and_rhythm.avg_score.toFixed(2)} / 10`;
+                })()}
               </p>
             </article>
           </section>

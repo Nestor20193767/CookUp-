@@ -353,7 +353,7 @@ def import_excel_into_db(
                 puntaje = max(1.0, min(10.0, round(puntaje, 1)))
                 monto = _safe_float(cell(r, "monto", None), None)
                 moneda = str(cell(r, "moneda", "PEN")).strip().upper()
-                if moneda not in ("PEN", "USD"):
+                if moneda not in ("PEN", "USD", "COP", "MXN", "ARS"):
                     moneda = "PEN"
 
                 exp = Experience(

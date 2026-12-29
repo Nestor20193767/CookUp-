@@ -182,6 +182,7 @@ export const api = {
     email: string;
     password: string;
     accepted_terms: boolean;
+    default_currency?: CurrencyCode;
   }) =>
     request<AuthSessionResponse>('/api/auth/register', {
       method: 'POST',
@@ -276,20 +277,24 @@ export const api = {
     ),
 
   zones: () => request<ZoneOption[]>('/api/zones'),
-  searchPlaces: (q: string, lat?: number | null, lon?: number | null) => {
+  searchPlaces: (q: string, lat?: number | null, lon?: number | null, lang?: string) => {
     const qs = new URLSearchParams({ q });
     if (lat != null && lon != null) {
       qs.set('lat', String(lat));
       qs.set('lon', String(lon));
     }
+    if (lang) {
+      qs.set('lang', lang);
+    }
     return request<PlaceSuggestion[]>(`/api/places/search?${qs.toString()}`);
   },
-  reversePlace: (lat: number, lon: number) =>
-    request<{ name: string; address: string; lat: number; lon: number }>(
-      `/api/places/reverse?lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(
-        String(lon)
-      )}`
-    ),
+  reversePlace: (lat: number, lon: number, lang?: string) => {
+    const qs = new URLSearchParams({ lat: String(lat), lon: String(lon) });
+    if (lang) qs.set('lang', lang);
+    return request<{ name: string; address: string; lat: number; lon: number }>(
+      `/api/places/reverse?${qs.toString()}`
+    );
+  },
 
   // Settings
   getSettings: () => request<SpaceSettings>('/api/settings'),
@@ -509,4 +514,18 @@ export const api = {
       { method: 'POST', body: form }
     );
   },
+
+  // International Beta Feedback & Bug Reports
+  submitFeedback: (payload: {
+    category: 'idea' | 'bug' | 'account';
+    message: string;
+    screenshot?: string | null;
+    app_lang?: string;
+    timezone?: string;
+    user_agent?: string;
+  }) =>
+    request<{ ok: boolean; id: number }>('/api/feedback', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

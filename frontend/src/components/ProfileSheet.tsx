@@ -9,6 +9,7 @@ import {
   EyeOff,
   KeyRound,
   LogOut,
+  MessageSquarePlus,
   Orbit,
   ShieldAlert,
   ShieldCheck,
@@ -20,6 +21,7 @@ import {
 import { api, ApiError } from '../api';
 import type { OrbitInfo, ProfileStats, UserProfile } from '../types';
 import { compressImageToDataUrl } from '../utils/imageCompress';
+import { useI18n } from '../utils/i18n';
 import { soundEngine } from '../utils/soundEngine';
 import { DoruletLogo } from './DoruletLogo';
 import { UserAvatar } from './UserAvatar';
@@ -33,6 +35,7 @@ interface ProfileSheetProps {
   onProfileUpdated: (user: UserProfile) => void;
   onOpenOrbits: (manageOrbitId?: string) => void;
   onGoToMedals: () => void;
+  onOpenFeedback?: () => void;
   onLogout: () => void;
   onAccountDeleted: () => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
@@ -88,10 +91,12 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
   onProfileUpdated,
   onOpenOrbits,
   onGoToMedals,
+  onOpenFeedback,
   onLogout,
   onAccountDeleted,
   onNotify,
 }) => {
+  const { t } = useI18n();
   const [avatarSpinKey, setAvatarSpinKey] = useState(0);
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(user.display_name);
@@ -608,6 +613,22 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
                 </form>
               )}
 
+              {onOpenFeedback && (
+                <button
+                  type="button"
+                  className="profile-action-row"
+                  onClick={() => {
+                    soundEngine.playTap();
+                    onClose();
+                    onOpenFeedback();
+                  }}
+                >
+                  <MessageSquarePlus size={16} strokeWidth={1.75} className="accent-icon" />
+                  <span>{t('settings_feedback_btn')}</span>
+                  <ChevronRight size={15} strokeWidth={1.75} />
+                </button>
+              )}
+
               <button
                 type="button"
                 className="profile-action-row"
@@ -615,7 +636,7 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
                 onClick={handleExportJson}
               >
                 <Download size={16} strokeWidth={1.75} />
-                <span>Exportar mis datos (JSON · Ley 29733)</span>
+                <span>{t('profile_export')}</span>
                 <ChevronRight size={15} strokeWidth={1.75} />
               </button>
 
@@ -628,7 +649,7 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
                 }}
               >
                 <LogOut size={16} strokeWidth={1.75} />
-                <span>Cerrar sesión</span>
+                <span>{t('profile_logout')}</span>
                 <ChevronRight size={15} strokeWidth={1.75} />
               </button>
             </div>

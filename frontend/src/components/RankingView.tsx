@@ -30,6 +30,8 @@ import {
   X,
 } from 'lucide-react';
 import type { AnalyticsSummary, Category, Experience, OrbitInfo } from '../types';
+import { useI18n } from '../utils/i18n';
+import { formatMoney } from '../utils/locale';
 import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
@@ -99,6 +101,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
   onOpenWishlist,
   onOpenDuels,
 }) => {
+  const { t } = useI18n();
   const [showFilters, setShowFilters] = useState(false);
   const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
   const [albumView, setAlbumView] = useState<'list' | 'grid' | 'calendar'>(() => {
@@ -358,7 +361,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 }}
               >
                 <BookmarkPlus size={14} strokeWidth={2} className="accent-icon" />
-                <span>Próximos Destinos</span>
+                <span>{t('album_next_dest')}</span>
               </button>
               <button
                 type="button"
@@ -369,7 +372,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 }}
               >
                 <Compass size={14} strokeWidth={2} className="indigo-icon" />
-                <span>Brújula</span>
+                <span>{t('album_compass')}</span>
               </button>
             </>
           )}
@@ -383,7 +386,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
               }}
             >
               <Swords size={14} strokeWidth={2} className="coral-icon" />
-              <span>Sincronía</span>
+              <span>{t('album_sync')}</span>
             </button>
           )}
         </div>
@@ -479,7 +482,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           }}
         >
           <DoruletLogo size={15} mode="static" />
-          <span>Solo Dorus</span>
+          <span>{t('album_only_dorus')}</span>
           <span className="chip-count tabular">{summary?.dorus_count ?? 0}</span>
         </button>
 
@@ -493,7 +496,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           }}
         >
           <Sparkles size={15} strokeWidth={1.75} />
-          <span>Todas</span>
+          <span>{t('album_all')}</span>
           <span className="chip-count tabular">{summary?.total ?? experiences.length}</span>
         </button>
         {categories.map((cat) => (
@@ -521,7 +524,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Buscar lugar, zona, etiqueta o recuerdo..."
+            placeholder={t('album_search_ph')}
           />
           {searchQuery && (
             <button
@@ -543,7 +546,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           }}
         >
           <SlidersHorizontal size={17} strokeWidth={1.75} />
-          <span>Filtros</span>
+          <span>{t('album_filters')}</span>
           {activeFiltersCount > 0 && <span className="filter-dot tabular">{activeFiltersCount}</span>}
         </button>
       </section>
@@ -697,7 +700,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
         <div className="section-heading album-section-heading">
           <h2 className="heading-with-icon tabular">
             <Bookmark size={18} strokeWidth={1.75} className="accent-icon" />
-            Álbum de Recuerdos ({experiences.length})
+            {t('album_title')} ({experiences.length})
           </h2>
 
           {experiences.length > 0 && (
@@ -710,7 +713,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 onClick={() => handleSelectAlbumView('list')}
               >
                 <LayoutList size={14} strokeWidth={2} />
-                <span>Lista</span>
+                <span>{t('album_list')}</span>
               </button>
               <button
                 type="button"
@@ -720,7 +723,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 onClick={() => handleSelectAlbumView('grid')}
               >
                 <LayoutGrid size={14} strokeWidth={2} />
-                <span>Grilla</span>
+                <span>{t('album_grid')}</span>
               </button>
               <button
                 type="button"
@@ -730,7 +733,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 onClick={() => handleSelectAlbumView('calendar')}
               >
                 <CalendarDays size={14} strokeWidth={2} />
-                <span>Calendario</span>
+                <span>{t('album_calendar')}</span>
               </button>
             </div>
           )}
@@ -1043,8 +1046,8 @@ export const RankingView: React.FC<RankingViewProps> = ({
                           )}
                           {exp.monto != null && (
                             <span className="pill pill-cost tabular">
-                              <Coins size={12} strokeWidth={1.75} /> {exp.moneda === 'USD' ? '$' : 'S/'}{' '}
-                              {exp.monto.toFixed(2)}
+                              <Coins size={12} strokeWidth={1.75} />{' '}
+                              {formatMoney(exp.monto, exp.moneda)}
                             </span>
                           )}
                           {exp.rango_costo && (

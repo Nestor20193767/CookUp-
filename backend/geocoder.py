@@ -49,13 +49,14 @@ def _geo_cache_set(key: str, val: Any) -> None:
         _GEO_CACHE[key] = (time.monotonic() + _GEO_CACHE_TTL, val)
 
 
-def _fetch_json(url: str, timeout: float = 4.5) -> Optional[Any]:
+def _fetch_json(url: str, timeout: float = 4.5, lang: str = "es") -> Optional[Any]:
+    accept_lang = "en-US,en;q=0.9,es;q=0.5" if lang == "en" else "es-419,es;q=0.9,en;q=0.5"
     req = urllib.request.Request(
         url,
         headers={
             "User-Agent": USER_AGENT,
             "Accept": "application/json",
-            "Accept-Language": "es-PE,es;q=0.9,en;q=0.5",
+            "Accept-Language": accept_lang,
         },
     )
     try:
@@ -116,7 +117,7 @@ def _format_photon_feature(feat: dict[str, Any], idx: int) -> Optional[dict[str,
         if part and part.lower() != name.lower() and part.lower() not in [p.lower() for p in subtitle_parts]:
             subtitle_parts.append(part)
 
-    subtitle = ", ".join(subtitle_parts[:3]) or str(props.get("country") or "Perú")
+    subtitle = ", ".join(subtitle_parts[:3]) or str(props.get("country") or "")
     address = f"{name}, {', '.join(subtitle_parts[:2])}" if subtitle_parts else name
     osm_id = props.get("osm_id") or idx
 
@@ -131,7 +132,9 @@ def _format_photon_feature(feat: dict[str, Any], idx: int) -> Optional[dict[str,
     }
 
 
-def _search_photon(query: str, bias_lat: float, bias_lon: float, limit: int = 6) -> list[dict[str, Any]]:
+def _search_photon(
+    query: str, bias_lat: float, bias_lon: float, limit: int = 6, lang: str = "es"
+) -> list[dict[str, Any]]:
     params = urllib.parse.urlencode(
         {
             "q": query,
@@ -140,7 +143,7 @@ def _search_photon(query: str, bias_lat: float, bias_lon: float, limit: int = 6)
             "limit": str(limit),
         }
     )
-    data = _fetch_json(f"https://photon.komoot.io/api/?{params}")
+    data = _fetch_json(f"https://photon.komoot.io/api/?{params}", lang=lang)
     if not isinstance(data, dict):
         return []
     out: list[dict[str, Any]] = []
@@ -151,17 +154,26 @@ def _search_photon(query: str, bias_lat: float, bias_lon: float, limit: int = 6)
     return out
 
 
-def _search_nominatim(query: str, limit: int = 6) -> list[dict[str, Any]]:
-    params = urllib.parse.urlencode(
-        {
-            "q": query,
-            "format": "jsonv2",
-            "addressdetails": "1",
-            "limit": str(limit),
-            "countrycodes": "pe",
-        }
-    )
-    data = _fetch_json(f"https://nominatim.openstreetmap.org/search?{params}")
+def _search_nominatim(
+    query: str,
+    bias_lat: float = 0.0,
+    bias_lon: float = 0.0,
+    limit: int = 6,
+    lang: str = "es",
+) -> list[dict[str, Any]]:
+    q_params: dict[str, str] = {
+        "q": query,
+        "format": "jsonv2",
+        "addressdetails": "1",
+        "limit": str(limit),
+    }
+    # Soft viewbox bias (~180 km around user's region) WITHOUT restricting countries globally!
+    if bias_lat != 0.0 or bias_lon != 0.0:
+        d_lat, d_lon = 1.6, 1.8
+        q_params["viewbox"] = f"{bias_lon - d_lon:.4f},{bias_lat + d_lat:.4f},{bias_lon + d_lon:.4f},{bias_lat - d_lat:.4f}"
+        q_params["bounded"] = "0"
+    params = urllib.parse.urlencode(q_params)
+    data = _fetch_json(f"https://nominatim.openstreetmap.org/search?{params}", lang=lang)
     if not isinstance(data, list):
         return []
 
@@ -217,12 +229,14 @@ def search_places(
     bias_lat: float = -12.1165,
     bias_lon: float = -77.0282,
     limit: int = 6,
+    lang: str = "es",
 ) -> list[dict[str, Any]]:
     clean_q = " ".join((query or "").split())
     if len(clean_q) < 2:
         return []
 
-    cache_key = f"s:{clean_q.lower()}:{round(bias_lat, 2)}:{round(bias_lon, 2)}"
+    norm_lang = "en" if (lang or "").lower().startswith("en") else "es"
+    cache_key = f"s:{norm_lang}:{clean_q.lower()}:{round(bias_lat, 1)}:{round(bias_lon, 1)}"
     cached = _geo_cache_get(cache_key)
     if cached is not None:
         return cached
@@ -238,26 +252,29 @@ def search_places(
             seen_keys.add(dedup)
             results.append(it)
 
-    # 1. Local popular zones / trekking routes first if matched
-    _add(_match_popular_zones(clean_q))
+    # 1. Only boost curated Peru/Lima zones when the user is actually biased near Peru
+    is_near_peru = (-19.0 <= bias_lat <= 0.5) and (-82.5 <= bias_lon <= -68.0)
+    if is_near_peru:
+        _add(_match_popular_zones(clean_q))
 
-    # 2. Fast OSM autocomplete via Photon (biased around Lima / GPS)
-    photon_hits = _search_photon(clean_q, bias_lat, bias_lon, limit=limit)
+    # 2. Fast global OSM autocomplete via Photon (biased around user's region / GPS)
+    photon_hits = _search_photon(clean_q, bias_lat, bias_lon, limit=limit, lang=norm_lang)
     _add(photon_hits)
 
-    # 3. Fallback to Nominatim if Photon returned fewer than 2 hits
+    # 3. Global Nominatim fallback if Photon returned fewer than 2 hits
     if len(results) < 2:
-        _add(_search_nominatim(clean_q, limit=limit))
+        _add(_search_nominatim(clean_q, bias_lat=bias_lat, bias_lon=bias_lon, limit=limit, lang=norm_lang))
 
     final = results[:limit]
     _geo_cache_set(cache_key, final)
     return final
 
 
-def reverse_geocode(lat: float, lon: float) -> dict[str, Any]:
+def reverse_geocode(lat: float, lon: float, lang: str = "es") -> dict[str, Any]:
     r_lat = round(float(lat), 5)
     r_lon = round(float(lon), 5)
-    cache_key = f"r:{r_lat}:{r_lon}"
+    norm_lang = "en" if (lang or "").lower().startswith("en") else "es"
+    cache_key = f"r:{norm_lang}:{r_lat}:{r_lon}"
     cached = _geo_cache_get(cache_key)
     if cached is not None:
         return cached
@@ -272,7 +289,7 @@ def reverse_geocode(lat: float, lon: float) -> dict[str, Any]:
             "zoom": "18",
         }
     )
-    data = _fetch_json(f"https://nominatim.openstreetmap.org/reverse?{params}")
+    data = _fetch_json(f"https://nominatim.openstreetmap.org/reverse?{params}", lang=norm_lang)
     if isinstance(data, dict) and data.get("address"):
         addr = data.get("address") or {}
         place_name = str(data.get("name") or "").strip()

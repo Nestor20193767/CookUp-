@@ -15,6 +15,8 @@ import {
 import { api, ApiError, saveAuthToken } from '../api';
 import { useGyroParallax } from '../hooks/useGyroParallax';
 import type { AuthSessionResponse } from '../types';
+import { useI18n } from '../utils/i18n';
+import { detectUserRegion } from '../utils/locale';
 import { soundEngine } from '../utils/soundEngine';
 import { DoruletLogo } from './DoruletLogo';
 
@@ -44,6 +46,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   pendingJoinCode,
   onAuthenticated,
 }) => {
+  const { lang, setLang, t } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>(
     pendingJoinCode ? 'register' : 'login'
   );
@@ -92,30 +95,45 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      triggerError('Ingresa un correo electrónico válido.');
+      triggerError(
+        lang === 'en' ? 'Enter a valid email address.' : 'Ingresa un correo electrónico válido.'
+      );
       return;
     }
 
     if (mode === 'register') {
       if (displayName.trim().length < 2) {
-        triggerError('Escribe tu nombre visible (mínimo 2 caracteres).');
+        triggerError(
+          lang === 'en'
+            ? 'Enter your display name (at least 2 characters).'
+            : 'Escribe tu nombre visible (mínimo 2 caracteres).'
+        );
         return;
       }
       if (password.length < 6) {
-        triggerError('Tu contraseña debe tener al menos 6 caracteres.');
+        triggerError(
+          lang === 'en'
+            ? 'Your password must be at least 6 characters.'
+            : 'Tu contraseña debe tener al menos 6 caracteres.'
+        );
         return;
       }
       if (!acceptedTerms) {
-        triggerError('Acepta la Política de Privacidad y Términos para continuar.');
+        triggerError(
+          lang === 'en'
+            ? 'Please accept the Privacy Policy & Terms to continue.'
+            : 'Acepta la Política de Privacidad y Términos para continuar.'
+        );
         return;
       }
     } else if (!password) {
-      triggerError('Ingresa tu contraseña.');
+      triggerError(lang === 'en' ? 'Enter your password.' : 'Ingresa tu contraseña.');
       return;
     }
 
     setLoading(true);
     try {
+      const region = detectUserRegion();
       const session =
         mode === 'register'
           ? await api.register({
@@ -123,6 +141,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               email: cleanEmail,
               password,
               accepted_terms: true,
+              default_currency: region.defaultCurrency,
             })
           : await api.login({ email: cleanEmail, password });
 
@@ -159,12 +178,35 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       </div>
 
       <div className={`auth-card ${successDone ? 'auth-card-exit' : ''}`}>
+        <div className="auth-lang-pill" role="group" aria-label="Language">
+          <button
+            type="button"
+            className={lang === 'es' ? 'active' : ''}
+            onClick={() => {
+              soundEngine.playChipTick();
+              setLang('es');
+            }}
+          >
+            ES
+          </button>
+          <button
+            type="button"
+            className={lang === 'en' ? 'active' : ''}
+            onClick={() => {
+              soundEngine.playChipTick();
+              setLang('en');
+            }}
+          >
+            EN
+          </button>
+        </div>
+
         <div className="auth-brand-head">
           <div className="auth-logo-wrap">
             <DoruletLogo size={72} mode="loading" />
           </div>
           <h1>Dorulet</h1>
-          <p>Donde viven los recuerdos que querrás repetir.</p>
+          <p>{t('auth_tagline')}</p>
         </div>
 
         {/* Pending Magic Link Invitation Banner (?join=CODE persisted 24h) */}
@@ -172,9 +214,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           <div className="auth-invite-banner">
             <Orbit size={16} strokeWidth={1.85} className="accent-icon" />
             <div>
-              <strong>Te invitaron a unirte a una Órbita en Dorulet</strong>
+              <strong>
+                {lang === 'en'
+                  ? 'You were invited to join an Orbit on Dorulet'
+                  : 'Te invitaron a unirte a una Órbita en Dorulet'}
+              </strong>
               <span>
-                Código <b className="tabular">{formattedJoin}</b> · Inicia sesión o crea tu cuenta para entrar
+                {lang === 'en' ? 'Code ' : 'Código '}
+                <b className="tabular">{formattedJoin}</b> ·{' '}
+                {lang === 'en'
+                  ? 'Sign in or create your account to join'
+                  : 'Inicia sesión o crea tu cuenta para entrar'}
               </span>
             </div>
           </div>
@@ -193,7 +243,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             className={mode === 'login' ? 'active' : ''}
             onClick={() => handleModeChange('login')}
           >
-            Iniciar sesión
+            {t('auth_login')}
           </button>
           <button
             type="button"
@@ -202,7 +252,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             className={mode === 'register' ? 'active' : ''}
             onClick={() => handleModeChange('register')}
           >
-            Crear cuenta
+            {t('auth_register')}
           </button>
         </div>
 
@@ -214,14 +264,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         >
           {mode === 'register' && (
             <div className="auth-field">
-              <label htmlFor="auth-name">Nombre visible</label>
+              <label htmlFor="auth-name">{t('auth_name')}</label>
               <div className="auth-input-wrap">
                 <User size={16} strokeWidth={1.75} className="auth-input-icon" />
                 <input
                   id="auth-name"
                   type="text"
                   autoComplete="name"
-                  placeholder="Ej: Néstor, Lucía..."
+                  placeholder={t('auth_name_ph')}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   maxLength={80}
@@ -231,7 +281,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           )}
 
           <div className="auth-field">
-            <label htmlFor="auth-email">Correo electrónico</label>
+            <label htmlFor="auth-email">{t('auth_email')}</label>
             <div className="auth-input-wrap">
               <Mail size={16} strokeWidth={1.75} className="auth-input-icon" />
               <input
@@ -239,7 +289,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 type="email"
                 autoComplete="email"
                 inputMode="email"
-                placeholder="tu@correo.com"
+                placeholder={t('auth_email_ph')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 maxLength={180}
@@ -248,14 +298,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
 
           <div className="auth-field">
-            <label htmlFor="auth-password">Contraseña</label>
+            <label htmlFor="auth-password">{t('auth_password')}</label>
             <div className="auth-input-wrap">
               <Lock size={16} strokeWidth={1.75} className="auth-input-icon" />
               <input
                 id="auth-password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                placeholder={mode === 'register' ? 'Mínimo 6 caracteres' : 'Tu contraseña'}
+                placeholder={
+                  mode === 'register'
+                    ? t('auth_pass_ph')
+                    : lang === 'en'
+                    ? 'Your password'
+                    : 'Tu contraseña'
+                }
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 maxLength={128}
@@ -267,7 +323,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   soundEngine.playChipTick();
                   setShowPassword((s) => !s);
                 }}
-                aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff size={16} strokeWidth={1.75} /> : <Eye size={16} strokeWidth={1.75} />}
               </button>
@@ -296,7 +352,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 }}
               />
               <span>
-                Acepto la{' '}
+                {t('auth_terms_prefix')}
                 <button
                   type="button"
                   className="auth-terms-link"
@@ -306,9 +362,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     setPrivacyOpen(true);
                   }}
                 >
-                  Política de Privacidad y Términos
-                </button>{' '}
-                (Ley N.° 29733).
+                  {t('auth_terms_link')}
+                </button>
+                .
               </span>
             </label>
           )}
@@ -331,43 +387,51 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </span>
             ) : loading ? (
               mode === 'register' ? (
-                'Creando tu Álbum...'
+                t('auth_loading_register')
               ) : (
-                'Entrando a tu Álbum...'
+                t('auth_loading_login')
               )
             ) : mode === 'register' ? (
               <>
-                <Sparkles size={16} strokeWidth={2} /> Crear mi cuenta
+                <Sparkles size={16} strokeWidth={2} /> {t('auth_create')}
               </>
             ) : (
-              'Entrar a mi Álbum'
+              t('auth_enter')
             )}
           </button>
         </form>
 
         <p className="auth-privacy-foot">
           <ShieldCheck size={13} strokeWidth={1.85} />
-          <span>Tu Álbum es privado por defecto · Nunca compartimos tu ubicación en vivo</span>
+          <span>
+            {lang === 'en'
+              ? 'Private by default · We never share or track your live location'
+              : 'Tu Álbum es privado por defecto · Nunca compartimos tu ubicación en vivo'}
+          </span>
         </p>
       </div>
 
-      {/* Ley 29733 Privacy Policy & Terms Modal */}
+      {/* International Privacy Policy & Data Portability Modal */}
       {privacyOpen && (
         <div
           className="modal-backdrop"
           onClick={() => setPrivacyOpen(false)}
           role="dialog"
           aria-modal="true"
-          aria-label="Política de Privacidad y Términos"
+          aria-label={t('auth_privacy_title')}
         >
           <div className="modal-sheet auth-privacy-modal" onClick={(e) => e.stopPropagation()}>
             <header className="modal-header">
               <div>
                 <h2 className="heading-with-icon">
                   <ShieldCheck size={18} strokeWidth={1.85} className="accent-icon" />
-                  Privacidad y Términos
+                  {t('auth_privacy_title')}
                 </h2>
-                <p>Protección de datos personales · Ley N.° 29733</p>
+                <p>
+                  {lang === 'en'
+                    ? 'Your memories belong to you · Full export & deletion'
+                    : 'Tus recuerdos son tuyos · Control y portabilidad total'}
+                </p>
               </div>
               <button
                 type="button"
@@ -380,32 +444,64 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </header>
 
             <div className="privacy-doc-body">
-              <p>
-                En <strong>Dorulet</strong> tratamos tus datos personales de forma confidencial y
-                exclusivamente para almacenar tu <strong>Álbum de recuerdos</strong> y sincronizar
-                las <strong>Órbitas</strong> en las que elijas participar.
-              </p>
-              <ul>
-                <li>
-                  <strong>Datos mínimos:</strong> nombre visible, correo electrónico, contraseña
-                  cifrada y los recuerdos, fotos y lugares que decidas guardar voluntariamente.
-                </li>
-                <li>
-                  <strong>Cero rastreo en vivo:</strong> las coordenadas se guardan únicamente cuando
-                  eliges un lugar para un recuerdo. Nunca compartimos ni rastreamos tu ubicación en
-                  tiempo real.
-                </li>
-                <li>
-                  <strong>Privacidad por defecto:</strong> todo lo creado en <em>Mi Álbum</em> es
-                  100% privado. En tus Órbitas solo se comparten los recuerdos que envíes a esa
-                  Órbita y únicamente tú puedes editar o eliminar tus propios recuerdos.
-                </li>
-                <li>
-                  <strong>Tus derechos (Ley N.° 29733):</strong> desde tu Perfil puedes editar tus
-                  datos, <strong>exportar todo tu Álbum en formato JSON</strong> o{' '}
-                  <strong>eliminar permanentemente tu cuenta</strong> en cualquier momento.
-                </li>
-              </ul>
+              {lang === 'en' ? (
+                <>
+                  <p>
+                    At <strong>Dorulet</strong>, your personal data is stored privately solely to
+                    power your <strong>Memory Album</strong> and sync the <strong>Orbits</strong>{' '}
+                    you choose to join.
+                  </p>
+                  <ul>
+                    <li>
+                      <strong>Minimal data:</strong> display name, email, encrypted password, and
+                      the memories, photos, and places you save voluntarily.
+                    </li>
+                    <li>
+                      <strong>Zero live tracking:</strong> coordinates are saved only when you pin a
+                      place for a memory. We never track or broadcast your live location.
+                    </li>
+                    <li>
+                      <strong>Private by default:</strong> everything in <em>My Album</em> is 100%
+                      private. Inside Orbits, only memories sent to that Orbit are shared and only
+                      you can edit or delete your own entries.
+                    </li>
+                    <li>
+                      <strong>Your rights:</strong> from your Profile you can edit your details,{' '}
+                      <strong>export your full Album as JSON</strong>, or{' '}
+                      <strong>permanently delete your account</strong> at any time.
+                    </li>
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <p>
+                    En <strong>Dorulet</strong> tratamos tus datos personales de forma confidencial y
+                    exclusivamente para almacenar tu <strong>Álbum de recuerdos</strong> y sincronizar
+                    las <strong>Órbitas</strong> en las que elijas participar.
+                  </p>
+                  <ul>
+                    <li>
+                      <strong>Datos mínimos:</strong> nombre visible, correo electrónico, contraseña
+                      cifrada y los recuerdos, fotos y lugares que decidas guardar voluntariamente.
+                    </li>
+                    <li>
+                      <strong>Cero rastreo en vivo:</strong> las coordenadas se guardan únicamente
+                      cuando eliges un lugar para un recuerdo. Nunca compartimos ni rastreamos tu
+                      ubicación en tiempo real.
+                    </li>
+                    <li>
+                      <strong>Privacidad por defecto:</strong> todo lo creado en <em>Mi Álbum</em> es
+                      100% privado. En tus Órbitas solo se comparten los recuerdos que envíes a esa
+                      Órbita y únicamente tú puedes editar o eliminar tus propios recuerdos.
+                    </li>
+                    <li>
+                      <strong>Tus derechos y portabilidad:</strong> desde tu Perfil puedes editar tus
+                      datos, <strong>exportar todo tu Álbum en formato JSON</strong> o{' '}
+                      <strong>eliminar permanentemente tu cuenta</strong> en cualquier momento.
+                    </li>
+                  </ul>
+                </>
+              )}
 
               <button
                 type="button"
@@ -416,7 +512,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   setPrivacyOpen(false);
                 }}
               >
-                Entendido y aceptar
+                {lang === 'en' ? 'Accept & continue' : 'Entendido y aceptar'}
               </button>
             </div>
           </div>

@@ -20,6 +20,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import type { Experience } from '../types';
+import { formatMoney } from '../utils/locale';
 import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
@@ -338,7 +339,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
 
   const budgetText =
     experience.monto != null
-      ? `${experience.moneda === 'USD' ? '$' : 'S/'} ${experience.monto.toFixed(2)}${
+      ? `${formatMoney(experience.monto, experience.moneda)}${
           experience.rango_costo ? ` · ${experience.rango_costo}` : ''
         }`
       : experience.rango_costo || '—';

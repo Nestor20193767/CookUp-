@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import type { PlaceSuggestion, ZoneOption } from '../types';
+import { getSavedLang } from '../utils/i18n';
+import { detectUserRegion } from '../utils/locale';
 import { soundEngine } from '../utils/soundEngine';
 
 interface PlaceSearchPickerProps {
@@ -26,7 +28,7 @@ interface PlaceSearchPickerProps {
 }
 
 const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const DEFAULT_CENTER: [number, number] = [-12.1165, -77.0282];
+const REGION_DEFAULT_CENTER: [number, number] = detectUserRegion().defaultCenter;
 
 function buildPickerPinHtml(isDoru: boolean): string {
   if (isDoru) {
@@ -114,7 +116,9 @@ export const PlaceSearchPicker: React.FC<PlaceSearchPickerProps> = ({
     setSearching(true);
     const timer = window.setTimeout(async () => {
       try {
-        const hits = await api.searchPlaces(q, lat, lon);
+        const biasLat = lat ?? REGION_DEFAULT_CENTER[0];
+        const biasLon = lon ?? REGION_DEFAULT_CENTER[1];
+        const hits = await api.searchPlaces(q, biasLat, biasLon, getSavedLang());
         if (reqId !== latestReqRef.current) return;
         setResults(hits);
       } catch {
@@ -165,7 +169,7 @@ export const PlaceSearchPicker: React.FC<PlaceSearchPickerProps> = ({
         const nextLon = Number(pos.coords.longitude.toFixed(6));
         setMapOpen(true);
         try {
-          const rev = await api.reversePlace(nextLat, nextLon);
+          const rev = await api.reversePlace(nextLat, nextLon, getSavedLang());
           skipNextSearchRef.current = true;
           onChange({
             direccion: rev.address || `${nextLat.toFixed(4)}, ${nextLon.toFixed(4)}`,
@@ -203,7 +207,7 @@ export const PlaceSearchPicker: React.FC<PlaceSearchPickerProps> = ({
       lon: cleanLon,
     });
     try {
-      const rev = await api.reversePlace(cleanLat, cleanLon);
+      const rev = await api.reversePlace(cleanLat, cleanLon, getSavedLang());
       skipNextSearchRef.current = true;
       onChange({
         direccion: rev.address,
@@ -231,7 +235,7 @@ export const PlaceSearchPicker: React.FC<PlaceSearchPickerProps> = ({
 
     const initialCenter: [number, number] = hasCoords
       ? [lat!, lon!]
-      : DEFAULT_CENTER;
+      : REGION_DEFAULT_CENTER;
 
     const map = L.map(el, {
       center: initialCenter,
