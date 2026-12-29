@@ -735,7 +735,11 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
               ref={nombreInputRef}
               type="text"
               className={shakeField?.field === 'nombre' ? 'field-invalid' : ''}
-              placeholder="Ej: Atardecer en Barranco, Lomas de Lúcumo, Maido..."
+              placeholder={
+                lang === 'en'
+                  ? 'e.g. Rooftop sunset, Specialty coffee, Ramen bar...'
+                  : 'Ej: Café de especialidad, Mirador al atardecer, Cena...'
+              }
               value={nombre}
               onChange={(e) => {
                 setNombre(e.target.value);

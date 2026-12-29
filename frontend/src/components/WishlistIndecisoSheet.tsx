@@ -290,7 +290,7 @@ export const WishlistIndecisoSheet: React.FC<WishlistIndecisoSheetProps> = ({
                   className="doru-input"
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
-                  placeholder="Ej: Ramen Bar, Lomas de Lúcumo, Café..."
+                  placeholder="Ej: Ramen Bar, Mirador, Café de especialidad..."
                   maxLength={140}
                   required
                 />

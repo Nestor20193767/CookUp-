@@ -63,7 +63,7 @@ import { UserAvatar } from './components/UserAvatar';
 import { WishlistIndecisoSheet } from './components/WishlistIndecisoSheet';
 import { WrappedView } from './components/WrappedView';
 import { useI18n } from './utils/i18n';
-import { getCurrencyMeta } from './utils/locale';
+import { detectUserRegion, getCurrencyMeta } from './utils/locale';
 import {
   clearPendingJoinCode,
   getPendingJoinCode,
@@ -165,6 +165,7 @@ export function App() {
   const [showTips, setShowTips] = useState(false);
   const [tipIndex, setTipIndex] = useState(0);
   const [bootFailed, setBootFailed] = useState(false);
+  const [wakingAlbum, setWakingAlbum] = useState(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
 
   // Account, Profile & Órbitas (Life360-inspired multi-space) state
@@ -463,10 +464,11 @@ export function App() {
       f.sort_by === 'score_desc';
 
     try {
+      const userRegion = detectUserRegion();
       const [cats, an, zns, st, allItems, filteredOrNull, notifs] = await Promise.all([
         api.listCategories(),
         api.analytics(),
-        api.zones(),
+        api.zones(userRegion.countryCode, userRegion.timezone),
         api.getSettings(),
         api.listExperiences(),
         isDefaultFilters
@@ -757,19 +759,27 @@ export function App() {
     setSplashStage('loading');
     setShowTips(false);
     setBootFailed(false);
-    const maxAttempts = 5;
+    setWakingAlbum(false);
+    // Progressive backoff (~55s total) to gracefully survive Azure SQL Serverless AutoPause wake-up (40613)
+    const backoffDelays = [2500, 4000, 6000, 8000, 10000, 12000, 13000];
+    const maxAttempts = backoffDelays.length + 1;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        const h = await api.health();
+        if (attempt >= 2) {
+          setWakingAlbum(true);
+        }
+        const h = await api.health(attempt >= 2);
         setHealth(h);
         if (!getAuthToken()) {
           setLocked(true);
+          setWakingAlbum(false);
           finishWithTwitterLaunch(startedAt);
           return;
         }
         await refreshMe();
         await refreshAll();
+        setWakingAlbum(false);
         finishWithTwitterLaunch(startedAt);
         return;
       } catch (err) {
@@ -777,15 +787,18 @@ export function App() {
           clearAuthSession();
           setCurrentUser(null);
           setLocked(true);
+          setWakingAlbum(false);
           finishWithTwitterLaunch(startedAt);
           return;
         }
         if (attempt < maxAttempts) {
-          await new Promise((r) => window.setTimeout(r, 4000));
+          setWakingAlbum(true);
+          await new Promise((r) => window.setTimeout(r, backoffDelays[attempt - 1]));
         }
       }
     }
 
+    setWakingAlbum(false);
     setBootFailed(true);
     setSplashStage('done');
   }, [refreshMe, refreshAll, finishWithTwitterLaunch]);
@@ -1454,7 +1467,13 @@ export function App() {
               }`}
             >
               <h1>Dorulet</h1>
-              <p>Donde viven los recuerdos que querrás repetir.</p>
+              <p>
+                {wakingAlbum
+                  ? lang === 'en'
+                    ? 'Waking up your Album...'
+                    : 'Despertando tu Álbum...'
+                  : t('auth_tagline')}
+              </p>
             </div>
 
             {showTips && splashStage === 'loading' && (

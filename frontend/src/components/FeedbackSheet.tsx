@@ -107,10 +107,11 @@ export const FeedbackSheet: React.FC<FeedbackSheetProps> = ({
       await api.submitFeedback({
         category,
         message: clean,
-        screenshot,
+        ...(screenshot ? { screenshot } : {}),
         app_lang: lang,
         timezone: tz,
-        user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+        user_agent:
+          typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 250) : '',
       });
       soundEngine.playSaveRecuerdo();
       setSent(true);
@@ -154,26 +155,26 @@ export const FeedbackSheet: React.FC<FeedbackSheetProps> = ({
       onClick={onClose}
     >
       <div className="doru-frameless-shell feedback-sheet-shell" onClick={(e) => e.stopPropagation()}>
-        <header className="doru-frameless-header">
-          <div>
+        <div className="doru-feature-header">
+          <div className="doru-feature-title-block">
             <h2 className="heading-with-icon">
               <MessageSquarePlus size={19} strokeWidth={1.9} className="accent-icon" />
               {t('fb_title')}
             </h2>
-            <p>{t('fb_sub')}</p>
+            <p className="doru-feature-sub">{t('fb_sub')}</p>
           </div>
           <button
             type="button"
-            className="doru-frameless-close"
+            className="doru-sheet-close-btn"
             onClick={() => {
               soundEngine.playTap();
               onClose();
             }}
             aria-label={t('fb_close')}
           >
-            <X size={20} strokeWidth={1.9} />
+            <X size={18} strokeWidth={2} />
           </button>
-        </header>
+        </div>
 
         {sent ? (
           <div className="feedback-success-card">

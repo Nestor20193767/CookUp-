@@ -519,11 +519,18 @@ def _serialize_experience(exp: Experience, viewer_user_id: Optional[str] = None)
 
 
 @app.get("/api/health")
-def health_check():
+def health_check(db_ping: int = Query(default=0, alias="db")):
+    db_ready = True
+    if db_ping:
+        try:
+            wait_for_database_ready(max_attempts=4, base_delay=2.5)
+        except Exception:
+            db_ready = False
     return {
-        "status": "ok",
+        "status": "ok" if db_ready else "waking",
         "service": "dorulet-api",
         "database": DB_ENGINE_KIND,
+        "db_ready": db_ready,
         "auth_required": True,
         "account_mode": True,
         "timestamp": utc_now_iso(),
@@ -1195,7 +1202,18 @@ def claim_legacy_album(
 
 
 @app.get("/api/zones")
-def list_zones():
+def list_zones(
+    region: str = Query(default="", max_length=12),
+    tz: str = Query(default="", max_length=64),
+):
+    """
+    Returns curated Peru/Lima quick-zone chips ONLY when the caller is in Peru
+    (region=PE or America/Lima timezone). International users receive an empty list
+    so Lima neighborhoods never appear in NYC, CDMX, Bogotá, or Buenos Aires.
+    """
+    is_peru = region.strip().upper() == "PE" or "lima" in tz.strip().lower()
+    if not is_peru:
+        return []
     return [
         {"label": label, "nombre": info["nombre"], "lat": info["lat"], "lon": info["lon"]}
         for label, info in POPULAR_ZONES.items()
@@ -1205,8 +1223,8 @@ def list_zones():
 @app.get("/api/places/search")
 def api_search_places(
     q: str = Query(..., min_length=2, max_length=120),
-    lat: float = Query(default=-12.1165, ge=-90.0, le=90.0),
-    lon: float = Query(default=-77.0282, ge=-180.0, le=180.0),
+    lat: Optional[float] = Query(default=None, ge=-90.0, le=90.0),
+    lon: Optional[float] = Query(default=None, ge=-180.0, le=180.0),
     lang: str = Query(default="es", max_length=12),
     _space_id: str = Depends(verify_access),
 ):
@@ -3240,7 +3258,7 @@ def submit_feedback(
         user_name=user.display_name,
         category=payload.category,
         message=payload.message.strip(),
-        screenshot=payload.screenshot.strip(),
+        screenshot=(payload.screenshot or "").strip(),
         app_lang=(payload.app_lang or "es")[:16],
         timezone=(payload.timezone or "")[:64],
         user_agent=(payload.user_agent or request.headers.get("user-agent") or "")[:250],

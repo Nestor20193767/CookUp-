@@ -276,7 +276,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   return (
-    <div className="view-stack">
+    <div className="view-stack settings-view-stack">
       <div className="section-heading">
         <div>
           <h2 className="heading-with-icon">

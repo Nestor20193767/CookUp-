@@ -206,3 +206,31 @@ export function getLocalYearMonth(d: Date = new Date()): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   return `${y}-${m}`;
 }
+
+const SHORT_MONTHS_ES = [
+  'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+  'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
+];
+const SHORT_MONTHS_EN = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/** Formats YYYY-MM-DD cleanly without UTC shift (e.g. "29 dic" / "Dec 29"). */
+export function formatShortDate(isoDate?: string | null, lang: 'es' | 'en' = 'es'): string {
+  if (!isoDate || isoDate.length < 10) return isoDate || '';
+  const [yStr, mStr, dStr] = isoDate.slice(0, 10).split('-');
+  const y = Number(yStr);
+  const m = Number(mStr) - 1;
+  const d = Number(dStr);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 0 || m > 11 || !Number.isFinite(d)) {
+    return isoDate;
+  }
+  const curYear = new Date().getFullYear();
+  if (lang === 'en') {
+    const mon = SHORT_MONTHS_EN[m];
+    return y === curYear ? `${mon} ${d}` : `${mon} ${d}, ${y}`;
+  }
+  const mon = SHORT_MONTHS_ES[m];
+  return y === curYear ? `${d} ${mon}` : `${d} ${mon} ${y}`;
+}

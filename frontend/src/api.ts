@@ -161,7 +161,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  health: () => request<HealthInfo>('/api/health'),
+  health: (pingDb = false) =>
+    request<HealthInfo>(pingDb ? '/api/health?db=1' : '/api/health'),
   authStatus: () =>
     request<{
       auth_required: boolean;
@@ -276,7 +277,13 @@ export const api = {
       }
     ),
 
-  zones: () => request<ZoneOption[]>('/api/zones'),
+  zones: (region?: string, tz?: string) => {
+    const qs = new URLSearchParams();
+    if (region) qs.set('region', region);
+    if (tz) qs.set('tz', tz);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<ZoneOption[]>(`/api/zones${suffix}`);
+  },
   searchPlaces: (q: string, lat?: number | null, lon?: number | null, lang?: string) => {
     const qs = new URLSearchParams({ q });
     if (lat != null && lon != null) {

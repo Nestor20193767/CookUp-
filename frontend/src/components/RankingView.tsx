@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import type { AnalyticsSummary, Category, Experience, OrbitInfo } from '../types';
 import { useI18n } from '../utils/i18n';
-import { formatMoney } from '../utils/locale';
+import { formatMoney, formatShortDate } from '../utils/locale';
 import { parsePhotos } from '../utils/photos';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
@@ -101,7 +101,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
   onOpenWishlist,
   onOpenDuels,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [showFilters, setShowFilters] = useState(false);
   const [lightboxExp, setLightboxExp] = useState<Experience | null>(null);
   const [albumView, setAlbumView] = useState<'list' | 'grid' | 'calendar'>(() => {
@@ -416,8 +416,49 @@ export const RankingView: React.FC<RankingViewProps> = ({
         </button>
       )}
 
-      {/* Compact KPI Strip */}
-      {summary && (
+      {/* Activation Progress Card (< 3 memories): keeps real photos above the fold */}
+      {summary && summary.total < 3 && (
+        <section className="activation-progress-card" aria-label="Progreso hacia tu primera Constelación">
+          {(() => {
+            const sourceList = allExperiences ?? experiences;
+            const locatedCount = Math.min(
+              3,
+              sourceList.filter(
+                (e) =>
+                  (e.lat != null && e.lon != null) ||
+                  Boolean(e.direccion && e.direccion.trim())
+              ).length
+            );
+            const pct = Math.round((locatedCount / 3) * 100);
+            return (
+              <>
+                <div className="activation-progress-head">
+                  <span className="activation-progress-kicker">
+                    <Sparkles size={13} strokeWidth={2} className="accent-icon" />
+                    <span>
+                      {lang === 'en' ? 'FIRST CONSTELLATION' : 'TU PRIMERA CONSTELACIÓN'}
+                    </span>
+                  </span>
+                  <strong className="activation-progress-count tabular">
+                    {locatedCount}/3
+                  </strong>
+                </div>
+                <p className="activation-progress-copy">
+                  {lang === 'en'
+                    ? `Save 3 memories with location to draw your first Constellation (${locatedCount}/3)`
+                    : `Guarda 3 recuerdos con ubicación para trazar tu primera Constelación (${locatedCount}/3)`}
+                </p>
+                <div className="activation-progress-track" aria-hidden="true">
+                  <span style={{ width: `${pct}%` }} />
+                </div>
+              </>
+            );
+          })()}
+        </section>
+      )}
+
+      {/* Compact KPI Strip (revealed once user has 3+ memories so Day-1 photos stay above the fold) */}
+      {summary && summary.total >= 3 && (
         <section className="kpi-grid">
           <div className="kpi-card kpi-gold">
             <span className="kpi-label">
@@ -455,7 +496,15 @@ export const RankingView: React.FC<RankingViewProps> = ({
               {summary.top_reason ? summary.top_reason.name : 'Por descubrir'}
             </strong>
             <span className="kpi-sub tabular">
-              {summary.top_reason ? `${summary.top_reason.count} veces` : 'Aún sin ocasiones'}
+              {summary.top_reason
+                ? summary.top_reason.count === 1
+                  ? lang === 'en'
+                    ? '1 time'
+                    : '1 vez'
+                  : lang === 'en'
+                  ? `${summary.top_reason.count} times`
+                  : `${summary.top_reason.count} veces`
+                : 'Aún sin ocasiones'}
             </span>
           </div>
 
@@ -465,7 +514,9 @@ export const RankingView: React.FC<RankingViewProps> = ({
             </span>
             <strong className="kpi-value tabular">{summary.would_return_pct}%</strong>
             <span className="kpi-sub tabular">
-              {summary.latest_date ? `Último: ${summary.latest_date}` : 'Califica el presente'}
+              {summary.latest_date
+                ? `${lang === 'en' ? 'Latest' : 'Último'}: ${formatShortDate(summary.latest_date, lang)}`
+                : 'Califica el presente'}
             </span>
           </div>
         </section>
@@ -618,13 +669,13 @@ export const RankingView: React.FC<RankingViewProps> = ({
         </section>
       )}
 
-      {/* Gold / Silver / Bronze Podium */}
-      {topThree.length >= 2 && (
+      {/* Gold / Silver / Bronze Podium (shown once space has 3+ memories) */}
+      {(summary?.total ?? (allExperiences ?? experiences).length) >= 3 && topThree.length >= 2 && (
         <section className="podium-section">
           <div className="section-heading">
             <h2 className="heading-with-icon">
               <Award size={18} strokeWidth={1.75} className="accent-icon" />
-              Podio de Honor
+              {lang === 'en' ? 'Hall of Fame' : 'Podio de Honor'}
             </h2>
           </div>
           <div className="podium-grid">
@@ -1029,7 +1080,8 @@ export const RankingView: React.FC<RankingViewProps> = ({
                             <AppIcon name={exp.category_icon} size={12} /> {exp.categoria}
                           </span>
                           <span className="pill pill-date tabular">
-                            <Calendar size={12} strokeWidth={1.75} /> {exp.fecha}
+                            <Calendar size={12} strokeWidth={1.75} />{' '}
+                            {formatShortDate(exp.fecha, lang)}
                           </span>
                           {exp.razon_especial && (
                             <span className="pill pill-occasion">

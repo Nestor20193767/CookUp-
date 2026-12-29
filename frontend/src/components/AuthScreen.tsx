@@ -351,7 +351,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   setAcceptedTerms(e.target.checked);
                 }}
               />
-              <span>
+              <span className="auth-terms-text">
                 {t('auth_terms_prefix')}
                 <button
                   type="button"
@@ -364,7 +364,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 >
                   {t('auth_terms_link')}
                 </button>
-                .
               </span>
             </label>
           )}

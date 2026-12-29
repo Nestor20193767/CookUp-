@@ -132,9 +132,13 @@ export const PlaceSearchPicker: React.FC<PlaceSearchPickerProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [direccion, dropdownOpen]);
 
+  const isPeruRegion = detectUserRegion().countryCode === 'PE';
   const quickZones = useMemo(
-    () => zones.filter((z) => z.lat != null && z.lon != null).slice(0, 8),
-    [zones]
+    () =>
+      isPeruRegion
+        ? zones.filter((z) => z.lat != null && z.lon != null).slice(0, 8)
+        : [],
+    [zones, isPeruRegion]
   );
 
   const handleSelectSuggestion = (item: PlaceSuggestion) => {

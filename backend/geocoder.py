@@ -10,14 +10,17 @@ Includes an in-memory TTL cache to stay gentle on community OSM servers and feel
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Optional
 
 from backend.constants import POPULAR_ZONES
 
+logger = logging.getLogger("dorulet.geocoder")
 USER_AGENT = "DoruletApp/3.0 (https://dorulet.app; private-memories-journal)"
 _GEO_CACHE_TTL = 600.0  # 10 minutes
 _GEO_LOCK = threading.Lock()
@@ -63,7 +66,14 @@ def _fetch_json(url: str, timeout: float = 4.5, lang: str = "es") -> Optional[An
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
             return json.loads(raw)
-    except Exception:
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 429):
+            logger.warning("Geocoder rate-limited/blocked (%s) for %s", exc.code, url.split("?")[0])
+        else:
+            logger.debug("Geocoder HTTP %s for %s", exc.code, url.split("?")[0])
+        return None
+    except Exception as exc:
+        logger.debug("Geocoder request failed (%s) for %s", type(exc).__name__, url.split("?")[0])
         return None
 
 
@@ -133,16 +143,20 @@ def _format_photon_feature(feat: dict[str, Any], idx: int) -> Optional[dict[str,
 
 
 def _search_photon(
-    query: str, bias_lat: float, bias_lon: float, limit: int = 6, lang: str = "es"
+    query: str,
+    bias_lat: Optional[float] = None,
+    bias_lon: Optional[float] = None,
+    limit: int = 6,
+    lang: str = "es",
 ) -> list[dict[str, Any]]:
-    params = urllib.parse.urlencode(
-        {
-            "q": query,
-            "lat": f"{bias_lat:.5f}",
-            "lon": f"{bias_lon:.5f}",
-            "limit": str(limit),
-        }
-    )
+    q_params: dict[str, str] = {
+        "q": query,
+        "limit": str(limit),
+    }
+    if bias_lat is not None and bias_lon is not None:
+        q_params["lat"] = f"{bias_lat:.5f}"
+        q_params["lon"] = f"{bias_lon:.5f}"
+    params = urllib.parse.urlencode(q_params)
     data = _fetch_json(f"https://photon.komoot.io/api/?{params}", lang=lang)
     if not isinstance(data, dict):
         return []
@@ -156,8 +170,8 @@ def _search_photon(
 
 def _search_nominatim(
     query: str,
-    bias_lat: float = 0.0,
-    bias_lon: float = 0.0,
+    bias_lat: Optional[float] = None,
+    bias_lon: Optional[float] = None,
     limit: int = 6,
     lang: str = "es",
 ) -> list[dict[str, Any]]:
@@ -168,7 +182,7 @@ def _search_nominatim(
         "limit": str(limit),
     }
     # Soft viewbox bias (~180 km around user's region) WITHOUT restricting countries globally!
-    if bias_lat != 0.0 or bias_lon != 0.0:
+    if bias_lat is not None and bias_lon is not None and (bias_lat != 0.0 or bias_lon != 0.0):
         d_lat, d_lon = 1.6, 1.8
         q_params["viewbox"] = f"{bias_lon - d_lon:.4f},{bias_lat + d_lat:.4f},{bias_lon + d_lon:.4f},{bias_lat - d_lat:.4f}"
         q_params["bounded"] = "0"
@@ -226,8 +240,8 @@ def _search_nominatim(
 
 def search_places(
     query: str,
-    bias_lat: float = -12.1165,
-    bias_lon: float = -77.0282,
+    bias_lat: Optional[float] = None,
+    bias_lon: Optional[float] = None,
     limit: int = 6,
     lang: str = "es",
 ) -> list[dict[str, Any]]:
@@ -236,7 +250,9 @@ def search_places(
         return []
 
     norm_lang = "en" if (lang or "").lower().startswith("en") else "es"
-    cache_key = f"s:{norm_lang}:{clean_q.lower()}:{round(bias_lat, 1)}:{round(bias_lon, 1)}"
+    lat_key = f"{round(bias_lat, 1)}" if bias_lat is not None else "global"
+    lon_key = f"{round(bias_lon, 1)}" if bias_lon is not None else "global"
+    cache_key = f"s:{norm_lang}:{clean_q.lower()}:{lat_key}:{lon_key}"
     cached = _geo_cache_get(cache_key)
     if cached is not None:
         return cached
@@ -252,8 +268,13 @@ def search_places(
             seen_keys.add(dedup)
             results.append(it)
 
-    # 1. Only boost curated Peru/Lima zones when the user is actually biased near Peru
-    is_near_peru = (-19.0 <= bias_lat <= 0.5) and (-82.5 <= bias_lon <= -68.0)
+    # 1. Only boost curated Peru/Lima zones when the user is explicitly biased inside Peru
+    is_near_peru = (
+        bias_lat is not None
+        and bias_lon is not None
+        and (-19.0 <= bias_lat <= 0.5)
+        and (-82.5 <= bias_lon <= -68.0)
+    )
     if is_near_peru:
         _add(_match_popular_zones(clean_q))
 

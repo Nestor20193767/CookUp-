@@ -91,6 +91,23 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 
+def is_azure_sql_waking_error(exc: Exception) -> bool:
+    """Detects Azure SQL Serverless AutoPause transient wake-up errors (40613, 40197, 40501)."""
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in (
+            "40613",
+            "not currently available",
+            "40197",
+            "40501",
+            "hyt00",
+            "login timeout expired",
+            "communication link failure",
+        )
+    )
+
+
 def wait_for_database_ready(max_attempts: int = 6, base_delay: float = 3.0) -> None:
     """
     Retries initial DB connection to gracefully wake up Azure SQL Serverless
@@ -112,7 +129,19 @@ def wait_for_database_ready(max_attempts: int = 6, base_delay: float = 3.0) -> N
 
 
 def get_db():
-    """FastAPI dependency yielding a database session."""
+    """FastAPI dependency yielding a database session with Azure SQL 40613 wake-up resilience."""
+    if DB_ENGINE_KIND == "azure_sql":
+        # Verify the pool connection can reach SQL, gently retrying if Azure SQL is waking from AutoPause
+        for attempt in range(1, 5):
+            try:
+                with engine.connect() as conn:
+                    conn.execute(text("SELECT 1"))
+                break
+            except SQLAlchemyError as exc:
+                if is_azure_sql_waking_error(exc) and attempt < 4:
+                    time.sleep(2.5 * attempt)
+                    continue
+                raise
     db = SessionLocal()
     try:
         yield db

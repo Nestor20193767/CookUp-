@@ -1,9 +1,11 @@
 name: Dorulet Daily Push Triggers (Wrapped & Nostalgia)
 
 on:
-  schedule:
-    # 14:00 UTC = 09:00 AM Peru time (UTC-5) every day
-    - cron: '0 14 * * *'
+  # Paused during closed beta to preserve Azure SQL Serverless Always Free quota
+  # (daily runs wake SQL for 60 min/day = ~54,000 of 100,000 free vCore-s/month).
+  # Re-enable weekly or daily once upgraded to Azure SQL Basic ($4.99/mo):
+  # schedule:
+  #   - cron: '0 14 * * 1'
   workflow_dispatch:
 
 jobs:

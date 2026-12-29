@@ -437,10 +437,10 @@ class DuelOut(BaseModel):
 class FeedbackCreate(BaseModel):
     category: Literal["idea", "bug", "account"] = "idea"
     message: str = Field(..., min_length=4, max_length=2500)
-    screenshot: str = Field(default="", max_length=1500000)
-    app_lang: str = Field(default="es", max_length=16)
-    timezone: str = Field(default="", max_length=64)
-    user_agent: str = Field(default="", max_length=250)
+    screenshot: Optional[str] = Field(default=None, max_length=1500000)
+    app_lang: Optional[str] = Field(default="es", max_length=16)
+    timezone: Optional[str] = Field(default="", max_length=64)
+    user_agent: Optional[str] = Field(default="", max_length=500)
 
     @field_validator("message")
     @classmethod
