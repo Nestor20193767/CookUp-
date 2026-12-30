@@ -403,7 +403,8 @@ def _dispatch_to_subscriptions(
             logger.warning("Push delivery failed (status=%s): %s", status, exc)
             failed += 1
             last_error = f"HTTP {status}" if status else str(exc)
-            if status in (404, 410):
+            # Prune expired (404/410) OR VAPID-mismatched (401/403) dead subscriptions
+            if status in (401, 403, 404, 410):
                 stale_ids.append(sub.id)
         except Exception as exc:
             logger.warning("Unexpected push error: %s", exc)

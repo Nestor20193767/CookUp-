@@ -84,13 +84,13 @@ class ExperienceBase(BaseModel):
     razon_especial: str = Field(default="Casual / Salida cotidiana", max_length=120)
     comentarios: str = Field(default="", max_length=3000)
     compania: str = Field(default="En Pareja", max_length=80)
-    quien_fue: str = Field(default="", max_length=120)
+    quien_fue: str = Field(default="", max_length=240)
     rango_costo: str = Field(default="$$", max_length=16)
     monto: Optional[float] = Field(default=None, ge=0.0, le=10000000.0)
     moneda: CurrencyCode = Field(default="PEN")
     volveria: str = Field(default="¡Sin duda!", max_length=40)
     etiquetas: str = Field(default="", max_length=300)
-    foto: str = Field(default="", max_length=3000000)
+    foto: str = Field(default="", max_length=6000000)
 
     @field_validator("nombre")
     @classmethod
@@ -137,13 +137,13 @@ class ExperienceUpdate(BaseModel):
     razon_especial: Optional[str] = Field(default=None, max_length=120)
     comentarios: Optional[str] = Field(default=None, max_length=3000)
     compania: Optional[str] = Field(default=None, max_length=80)
-    quien_fue: Optional[str] = Field(default=None, max_length=120)
+    quien_fue: Optional[str] = Field(default=None, max_length=240)
     rango_costo: Optional[str] = Field(default=None, max_length=16)
     monto: Optional[float] = Field(default=None, ge=0.0, le=10000000.0)
     moneda: Optional[CurrencyCode] = None
     volveria: Optional[str] = Field(default=None, max_length=40)
     etiquetas: Optional[str] = Field(default=None, max_length=300)
-    foto: Optional[str] = Field(default=None, max_length=3000000)
+    foto: Optional[str] = Field(default=None, max_length=6000000)
 
     @field_validator("nombre")
     @classmethod
@@ -429,6 +429,7 @@ class DuelOut(BaseModel):
     my_voted: bool = False
     votes_count: int = 0
     expected_voters: int = 2
+    can_reveal_early: bool = False
     avg_score: Optional[float] = None
     sync_pct: Optional[int] = None
     votes: list[DuelVoteOut] = Field(default_factory=list)

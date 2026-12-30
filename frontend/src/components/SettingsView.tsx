@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Bell,
   BellOff,
+  BookOpen,
   Check,
   Cloud,
   Coins,
@@ -63,6 +64,7 @@ interface SettingsViewProps {
   onOpenProfile?: () => void;
   onOpenOrbits?: () => void;
   onOpenFeedback?: () => void;
+  onOpenTour?: (track: 'album' | 'orbit') => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -82,6 +84,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenProfile,
   onOpenOrbits,
   onOpenFeedback,
+  onOpenTour,
 }) => {
   const { lang, setLang, t } = useI18n();
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(currency);
@@ -632,6 +635,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Guided Tutorials Replay Card */}
+      {onOpenTour && (
+        <section className="settings-card">
+          <h3 className="heading-with-icon">
+            <BookOpen size={16} strokeWidth={1.75} className="accent-icon" />
+            Tutorial y Guía rápida
+          </h3>
+          <p className="muted-sub">
+            Vuelve a ver cómo funcionan los Recuerdos, DORUs, Órbitas y Sincronía en 30 segundos.
+          </p>
+          <div className="backup-actions mt-12">
+            <button
+              type="button"
+              className="btn-ghost btn-sm"
+              onClick={() => {
+                soundEngine.playTap();
+                onOpenTour('album');
+              }}
+            >
+              <BookOpen size={14} strokeWidth={1.85} /> Tutorial de Mi Álbum
+            </button>
+            <button
+              type="button"
+              className="btn-ghost btn-sm"
+              onClick={() => {
+                soundEngine.playTap();
+                onOpenTour('orbit');
+              }}
+            >
+              <Orbit size={14} strokeWidth={1.85} /> Tutorial de Órbitas
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Beta Feedback & Bug Report Card */}
       {onOpenFeedback && (

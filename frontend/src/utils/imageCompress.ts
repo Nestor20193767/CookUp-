@@ -50,6 +50,8 @@ function drawToJpegDataUrl(
     throw new Error('No se pudo inicializar el compresor de imagen.');
   }
   // Fill subtle dark base before drawing so transparent PNG/WebP never produce artifacts
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = '#0E1320';
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(source, 0, 0, width, height);
@@ -111,14 +113,19 @@ async function decodeAndCompressBlob(
   maxDimension: number,
   quality: number
 ): Promise<string> {
-  // 1. Primary path: createImageBitmap (lowest RAM footprint on Android/iOS, honors EXIF orientation)
+  // 1. Primary path: createImageBitmap (honors EXIF orientation cleanly on iPhone 16 & Android)
   if (typeof createImageBitmap === 'function') {
     let bitmap: ImageBitmap | null = null;
     try {
-      bitmap = await createImageBitmap(blob);
+      bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
       return drawToJpegDataUrl(bitmap, bitmap.width, bitmap.height, maxDimension, quality);
     } catch {
-      // Fall through to objectURL + HTMLImageElement fallback
+      try {
+        bitmap = await createImageBitmap(blob);
+        return drawToJpegDataUrl(bitmap, bitmap.width, bitmap.height, maxDimension, quality);
+      } catch {
+        // Fall through to objectURL + HTMLImageElement fallback
+      }
     } finally {
       try {
         bitmap?.close();
@@ -158,8 +165,8 @@ async function decodeAndCompressBlob(
 
 export async function compressImageToDataUrl(
   file: File,
-  maxDimension = 760,
-  quality = 0.72
+  maxDimension = 1440,
+  quality = 0.86
 ): Promise<string> {
   if (RAW_EXT_RE.test(file.name || '')) {
     throw new Error(

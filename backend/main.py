@@ -3059,6 +3059,7 @@ def _serialize_duel(db: Session, duel: OrbitDuel, viewer_user_id: str) -> DuelOu
         my_voted=my_voted,
         votes_count=len(votes),
         expected_voters=max(2, int(member_count)),
+        can_reveal_early=(not is_revealed and len(votes) >= 2),
         avg_score=avg_score,
         sync_pct=sync_pct,
         votes=votes_out,
@@ -3206,6 +3207,60 @@ def vote_duel(
 
     db.commit()
     db.refresh(duel)
+    if just_revealed:
+        background_tasks.add_task(
+            send_duel_push_task,
+            SessionLocal,
+            space_id,
+            duel.id,
+            duel.nombre,
+            user.id,
+            user.display_name,
+            "revealed",
+        )
+    return _serialize_duel(db, duel, user.id)
+
+
+@app.post("/api/duels/{duel_id}/reveal", response_model=DuelOut)
+def reveal_duel_early(
+    duel_id: str,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    space_id: str = Depends(verify_access),
+    db: Session = Depends(get_db),
+):
+    """
+    Allows an Orbit with 3+ members to reveal a Sincronía once at least 2 participants
+    have voted (so groups never stay blocked waiting for members who didn't attend).
+    """
+    duel = (
+        db.query(OrbitDuel)
+        .filter(OrbitDuel.id == duel_id, OrbitDuel.space_id == space_id)
+        .first()
+    )
+    if not duel:
+        raise HTTPException(status_code=404, detail="Sincronía no encontrada.")
+
+    total_votes = (
+        db.query(func.count(OrbitDuelVote.id))
+        .filter(OrbitDuelVote.duel_id == duel.id)
+        .scalar()
+        or 0
+    )
+    if total_votes < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Se necesitan al menos 2 votos para revelar la Sincronía.",
+        )
+
+    just_revealed = False
+    if duel.status != "revealed":
+        duel.status = "revealed"
+        duel.revealed_at = utc_now_iso()
+        just_revealed = True
+        db.commit()
+        db.refresh(duel)
+
     if just_revealed:
         background_tasks.add_task(
             send_duel_push_task,

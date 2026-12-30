@@ -489,6 +489,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ puntaje, comentario }),
     }),
+  revealDuel: (id: string) =>
+    request<OrbitDuel>(`/api/duels/${encodeURIComponent(id)}/reveal`, {
+      method: 'POST',
+    }),
   deleteDuel: (id: string) =>
     request<{ deleted: boolean; id: string }>(`/api/duels/${encodeURIComponent(id)}`, {
       method: 'DELETE',

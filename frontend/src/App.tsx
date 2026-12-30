@@ -51,6 +51,11 @@ import { DoruDeleteSheet } from './components/DoruDeleteSheet';
 import { DoruletLogo } from './components/DoruletLogo';
 import { ExperienceModal, hasSavedMemoryDraft } from './components/ExperienceModal';
 import { FeedbackSheet } from './components/FeedbackSheet';
+import {
+  GuidedTourModal,
+  hasCompletedTour,
+  type GuidedTourTrack,
+} from './components/GuidedTourModal';
 import { NotificationCenterSheet } from './components/NotificationCenterSheet';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { OrbitDuelSheet } from './components/OrbitDuelSheet';
@@ -69,7 +74,7 @@ import {
   getPendingJoinCode,
   savePendingJoinCode,
 } from './utils/pendingJoin';
-import { registerDoruletServiceWorker } from './utils/push';
+import { registerDoruletServiceWorker, syncPushSubscriptionIfGranted } from './utils/push';
 import { soundEngine } from './utils/soundEngine';
 import {
   applyThemeToDocument,
@@ -225,6 +230,7 @@ export function App() {
   const [orbitPillPulseKey, setOrbitPillPulseKey] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [activeTour, setActiveTour] = useState<GuidedTourTrack | null>(null);
   const { lang, t } = useI18n();
   const [ritualEvent, setRitualEvent] = useState<CircleRitualEvent | null>(null);
 
@@ -275,6 +281,8 @@ export function App() {
     rango_costo?: string;
     puntaje?: number;
     comentarios?: string;
+    compania?: string;
+    quien_fue?: string;
   } | null>(null);
   const [wishlistSheet, setWishlistSheet] = useState<{
     open: boolean;
@@ -297,6 +305,8 @@ export function App() {
         rango_costo?: string;
         puntaje?: number;
         comentarios?: string;
+        compania?: string;
+        quien_fue?: string;
       } | null
     ) => {
       if (modalCloseTimerRef.current !== null) {
@@ -779,6 +789,7 @@ export function App() {
         }
         await refreshMe();
         await refreshAll();
+        syncPushSubscriptionIfGranted().catch(() => {});
         setWakingAlbum(false);
         finishWithTwitterLaunch(startedAt);
         return;
@@ -825,6 +836,49 @@ export function App() {
       notify('Recuperamos tu borrador automáticamente.');
     }
   }, [splashStage, locked, currentUser, openExperienceModal, notify]);
+
+  // Auto-launch first-time Guided Tour (once for Mi Álbum, once when entering first shared Órbita)
+  useEffect(() => {
+    if (
+      splashStage !== 'done' ||
+      locked ||
+      !currentUser ||
+      !currentUser.onboarding_done ||
+      modalOpen ||
+      orbitsSheetOpen ||
+      profileOpen ||
+      feedbackOpen ||
+      duelsSheetOpen ||
+      wishlistSheet.open ||
+      ritualEvent !== null ||
+      activeTour !== null
+    ) {
+      return;
+    }
+
+    const inSharedOrbit = activeSpaceId.startsWith('orbit_');
+    if (inSharedOrbit && !hasCompletedTour('orbit')) {
+      const tmr = window.setTimeout(() => setActiveTour('orbit'), 650);
+      return () => window.clearTimeout(tmr);
+    }
+    if (!inSharedOrbit && !hasCompletedTour('album')) {
+      const tmr = window.setTimeout(() => setActiveTour('album'), 650);
+      return () => window.clearTimeout(tmr);
+    }
+  }, [
+    splashStage,
+    locked,
+    currentUser,
+    activeSpaceId,
+    modalOpen,
+    orbitsSheetOpen,
+    profileOpen,
+    feedbackOpen,
+    duelsSheetOpen,
+    wishlistSheet.open,
+    ritualEvent,
+    activeTour,
+  ]);
 
   // Refetch ONLY experiences silently when filters/category change (never triggers splash!)
   useEffect(() => {
@@ -1199,6 +1253,7 @@ export function App() {
       setSplashStage('loading');
       try {
         await Promise.all([refreshMe(), refreshAll()]);
+        syncPushSubscriptionIfGranted().catch(() => {});
       } finally {
         finishWithTwitterLaunch(startedAt);
       }
@@ -1854,6 +1909,7 @@ export function App() {
                   }}
                   onOpenOrbits={() => openOrbitsSheet('list')}
                   onOpenFeedback={() => setFeedbackOpen(true)}
+                  onOpenTour={(track) => setActiveTour(track)}
                 />
               )}
             </div>
@@ -2177,26 +2233,58 @@ export function App() {
             open={duelsSheetOpen}
             categories={categories}
             activeSpaceName={activeSpaceName}
+            activeOrbit={activeOrbit}
             onClose={() => setDuelsSheetOpen(false)}
-            onSaveDuelAsMemory={(duel) => {
+            onSaveDuelAsMemory={(duel, extraPassengers) => {
               setDuelsSheetOpen(false);
-              const voteSummary = duel.votes
-                .map((v) => {
-                  const first = (v.display_name || 'Integrante').split(' ')[0];
-                  const sc = v.puntaje != null ? v.puntaje.toFixed(1) : '?';
-                  return v.comentario
-                    ? `${first} (${sc}): "${v.comentario}"`
-                    : `${first}: ${sc}/10`;
-                })
-                .join(' · ');
+              const voteLines = duel.votes.map((v) => {
+                const first = (v.display_name || 'Integrante').split(' ')[0];
+                const sc = v.puntaje != null ? v.puntaje.toFixed(1) : '?';
+                return v.comentario
+                  ? `• ${first} (${sc}/10): "${v.comentario}"`
+                  : `• ${first} (${sc}/10)`;
+              });
+              const participantNames = Array.from(
+                new Set(
+                  duel.votes
+                    .map((v) => (v.display_name || '').trim().split(' ')[0])
+                    .filter(Boolean)
+                )
+              );
+              const extras = (extraPassengers || '')
+                .split(',')
+                .map((p) => p.trim())
+                .filter(Boolean);
+              const mergedParticipants = Array.from(
+                new Set([...participantNames, ...extras])
+              ).join(', ');
+
+              const orbitCompania =
+                activeOrbit?.orbit_type === 'amigos'
+                  ? 'Con Amigos'
+                  : activeOrbit?.orbit_type === 'familia'
+                  ? 'En Familia'
+                  : activeOrbit?.orbit_type === 'trabajo'
+                  ? 'Trabajo'
+                  : 'En Pareja';
+
               openExperienceModal(null, null, {
                 nombre: duel.nombre,
                 categoriaName: duel.categoria,
                 direccion: duel.direccion,
                 puntaje: duel.avg_score ?? 9.0,
-                comentarios: `Sincronía ${duel.sync_pct ?? 100}% · ${voteSummary}`,
+                compania: orbitCompania,
+                quien_fue: mergedParticipants,
+                comentarios: `Sincronía ${duel.sync_pct ?? 100}%:\n${voteLines.join('\n')}`,
               });
             }}
+          />
+
+          {/* First-time & Replayable Interactive Guided Tours (Mi Álbum + Órbita) */}
+          <GuidedTourModal
+            track={activeTour}
+            orbitName={activeOrbit?.name || activeSpaceName}
+            onClose={() => setActiveTour(null)}
           />
 
           <WishlistIndecisoSheet

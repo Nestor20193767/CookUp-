@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Info,
   Lock,
   Plus,
   Sparkles,
   Star,
   Swords,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { api } from '../api';
-import type { Category, OrbitDuel } from '../types';
+import type { Category, OrbitDuel, OrbitInfo } from '../types';
 import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
@@ -21,14 +23,24 @@ interface OrbitDuelSheetProps {
   open: boolean;
   categories: Category[];
   activeSpaceName: string;
+  activeOrbit?: OrbitInfo | null;
   onClose: () => void;
-  onSaveDuelAsMemory: (duel: OrbitDuel) => void;
+  onSaveDuelAsMemory: (duel: OrbitDuel, extraPassengers?: string) => void;
+}
+
+function parseTypedScore(raw: string): number | null {
+  const cleaned = raw.trim().replace(',', '.');
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(10, Math.max(1, Math.round(n * 10) / 10));
 }
 
 export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
   open,
   categories,
   activeSpaceName,
+  activeOrbit = null,
   onClose,
   onSaveDuelAsMemory,
 }) => {
@@ -42,12 +54,15 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
     categories[0]?.name || 'Restaurantes & Gastronomía'
   );
   const [myScore, setMyScore] = useState(8.5);
+  const [myScoreText, setMyScoreText] = useState('8.5');
   const [myComment, setMyComment] = useState('');
+  const [extraPassengersMap, setExtraPassengersMap] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
   // Voting on an existing duel
   const [votingDuelId, setVotingDuelId] = useState<string | null>(null);
   const [voteScore, setVoteScore] = useState(8.5);
+  const [voteScoreText, setVoteScoreText] = useState('8.5');
   const [voteComment, setVoteComment] = useState('');
   const [scratchedMap, setScratchedMap] = useState<Record<string, boolean>>({});
   const [heroKey, setHeroKey] = useState(0);
@@ -70,6 +85,20 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
 
   if (!open) return null;
 
+  const updateCreateScore = (next: number) => {
+    const clamped = Math.min(10, Math.max(1, Math.round(next * 10) / 10));
+    if (myScore < 9 && clamped >= 9) soundEngine.playDoruThreshold();
+    setMyScore(clamped);
+    setMyScoreText(clamped.toFixed(1));
+  };
+
+  const updateVoteScore = (next: number) => {
+    const clamped = Math.min(10, Math.max(1, Math.round(next * 10) / 10));
+    if (voteScore < 9 && clamped >= 9) soundEngine.playDoruThreshold();
+    setVoteScore(clamped);
+    setVoteScoreText(clamped.toFixed(1));
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre.trim() || submitting) return;
@@ -87,6 +116,7 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
       setNombre('');
       setMyComment('');
       setMyScore(8.5);
+      setMyScoreText('8.5');
       setCreating(false);
       soundEngine.playSaveRecuerdo();
     } catch {
@@ -116,6 +146,20 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
     }
   };
 
+  const handleRevealEarly = async (duelId: string) => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const updated = await api.revealDuel(duelId);
+      setDuels((prev) => prev.map((d) => (d.id === duelId ? updated : d)));
+      soundEngine.playSaveDoru();
+    } catch {
+      soundEngine.playSoftError();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     soundEngine.playTap();
     setDuels((prev) => prev.filter((d) => d.id !== id));
@@ -125,6 +169,8 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
       // ignore
     }
   };
+
+  const orbitMemberCount = activeOrbit?.member_count ?? 2;
 
   return (
     <div className="doru-frameless-overlay" onClick={onClose} role="dialog" aria-modal="true">
@@ -183,17 +229,27 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
 
         <FeatureHeroArt key={heroKey} variant="sincronia" />
 
+        {/* Clear inline explainer so first-time users know WHY to use Sincronía & write comments */}
+        <div className="duel-explainer-pill">
+          <Info size={14} strokeWidth={2} className="accent-icon" />
+          <span>
+            Cada uno califica y comenta <strong>en secreto</strong> sin influenciarse. Desde{' '}
+            <strong>2 votos</strong> pueden despejar el Polvo Estelar y guardar el recuerdo con el
+            promedio y los comentarios de todos.
+          </span>
+        </div>
+
         <div className="doru-feature-body">
           {!creating ? (
             <button
               type="button"
-              className="btn-gold btn-full"
+              className="btn-gold full-width duel-primary-cta"
               onClick={() => {
                 soundEngine.playTap();
                 setCreating(true);
               }}
             >
-              <Plus size={16} strokeWidth={2} /> Nueva Sincronía
+              <Plus size={16} strokeWidth={2.2} /> Nueva Sincronía
             </button>
           ) : (
             <form className="duel-form" onSubmit={handleCreate}>
@@ -221,9 +277,29 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
               <div className="duel-score-picker">
                 <div className="duel-score-head">
                   <span>Tu puntaje secreto</span>
-                  <strong className={`tabular ${myScore >= 9 ? 'accent-gold-text' : ''}`}>
-                    ★ {myScore.toFixed(1)} / 10
-                  </strong>
+                  <div className={`duel-score-input-wrap tabular ${myScore >= 9 ? 'accent-gold-text' : ''}`}>
+                    <Star size={13} fill="currentColor" />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Escribir puntaje secreto"
+                      className="score-inline-input score-inline-input-sm tabular"
+                      value={myScoreText}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (/^[0-9.,]{0,4}$/.test(val)) {
+                          setMyScoreText(val);
+                          const parsed = parseTypedScore(val);
+                          if (parsed !== null) {
+                            if (myScore < 9 && parsed >= 9) soundEngine.playDoruThreshold();
+                            setMyScore(parsed);
+                          }
+                        }
+                      }}
+                      onBlur={() => setMyScoreText(myScore.toFixed(1))}
+                    />
+                    <small>/ 10</small>
+                  </div>
                 </div>
                 <input
                   type="range"
@@ -231,22 +307,24 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
                   max={10}
                   step={0.1}
                   value={myScore}
-                  onChange={(e) => {
-                    const next = parseFloat(e.target.value);
-                    if (myScore < 9 && next >= 9) soundEngine.playDoruThreshold();
-                    setMyScore(next);
-                  }}
+                  onChange={(e) => updateCreateScore(parseFloat(e.target.value))}
                 />
               </div>
 
-              <input
-                type="text"
-                className="doru-input"
+              <textarea
+                rows={2}
+                className="doru-input duel-comment-area"
                 value={myComment}
                 onChange={(e) => setMyComment(e.target.value)}
-                placeholder="Comentario secreto (opcional)"
-                maxLength={240}
+                placeholder="Tu comentario secreto (se guardará junto con los demás en el recuerdo final)"
+                maxLength={280}
               />
+
+              {orbitMemberCount > 2 && (
+                <p className="duel-group-hint">
+                  <Users size={12} strokeWidth={2} /> En grupos de {orbitMemberCount}, no hace falta que voten todos: podrán revelar apenas voten 2 o más personas.
+                </p>
+              )}
 
               <div className="duel-form-actions">
                 <button
@@ -266,14 +344,14 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
           {loading ? (
             <div className="wish-empty">
               <DoruletLogo size={34} mode="loading" />
-              <span>Cargando duelos...</span>
+              <span>Cargando rondas...</span>
             </div>
           ) : duels.length === 0 ? (
             <div className="wish-empty">
               <Swords size={26} className="accent-icon" />
               <strong>Aún no hay rondas de Sincronía</strong>
               <p className="muted-sub">
-                Cada uno califica en secreto; al votar ambos despejan el Polvo Estelar para descubrir su % de sincronía.
+                Úsala después de una comida, salida o viaje juntos: cada uno vota y comenta sin ver la nota del otro.
               </p>
             </div>
           ) : (
@@ -291,7 +369,7 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
                       type="button"
                       className="icon-btn"
                       onClick={() => handleDelete(d.id)}
-                      aria-label="Eliminar duelo"
+                      aria-label="Eliminar sincronía"
                     >
                       <Trash2 size={14} strokeWidth={1.8} />
                     </button>
@@ -303,31 +381,69 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
                         <Lock size={13} className="accent-icon" />
                         <span>
                           {d.my_voted
-                            ? `Tu voto está sellado (${d.votes_count}/${d.expected_voters}) · Esperando a los demás...`
+                            ? d.votes_count >= 2
+                              ? `${d.votes_count} de ${d.expected_voters} votos sellados · Ya pueden revelar o esperar a los demás.`
+                              : `Tu voto está sellado (${d.votes_count}/${d.expected_voters}) · Esperando al menos 1 voto más...`
                             : `${d.created_by_name} ya selló su puntaje secreto. ¡Te toca votar!`}
                         </span>
                       </div>
 
-                      {!d.my_voted && votingDuelId !== d.id && (
-                        <button
-                          type="button"
-                          className="btn-gold btn-sm"
-                          onClick={() => {
-                            soundEngine.playTap();
-                            setVotingDuelId(d.id);
-                            setVoteScore(8.5);
-                            setVoteComment('');
-                          }}
-                        >
-                          <Star size={13} /> Calificar en secreto
-                        </button>
-                      )}
+                      <div className="duel-open-actions">
+                        {!d.my_voted && votingDuelId !== d.id && (
+                          <button
+                            type="button"
+                            className="btn-gold full-width duel-primary-cta"
+                            onClick={() => {
+                              soundEngine.playTap();
+                              setVotingDuelId(d.id);
+                              setVoteScore(8.5);
+                              setVoteScoreText('8.5');
+                              setVoteComment('');
+                            }}
+                          >
+                            <Star size={14} fill="currentColor" /> Calificar en secreto
+                          </button>
+                        )}
+
+                        {d.can_reveal_early && votingDuelId !== d.id && (
+                          <button
+                            type="button"
+                            className="btn-gold full-width duel-primary-cta"
+                            disabled={submitting}
+                            onClick={() => handleRevealEarly(d.id)}
+                          >
+                            <Sparkles size={14} /> Revelar ahora ({d.votes_count} votos)
+                          </button>
+                        )}
+                      </div>
 
                       {votingDuelId === d.id && (
                         <div className="duel-inline-vote">
                           <div className="duel-score-head">
                             <span>Tu voto secreto</span>
-                            <strong className="tabular">★ {voteScore.toFixed(1)}</strong>
+                            <div className={`duel-score-input-wrap tabular ${voteScore >= 9 ? 'accent-gold-text' : ''}`}>
+                              <Star size={13} fill="currentColor" />
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                aria-label="Escribir tu voto secreto"
+                                className="score-inline-input score-inline-input-sm tabular"
+                                value={voteScoreText}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  if (/^[0-9.,]{0,4}$/.test(val)) {
+                                    setVoteScoreText(val);
+                                    const parsed = parseTypedScore(val);
+                                    if (parsed !== null) {
+                                      if (voteScore < 9 && parsed >= 9) soundEngine.playDoruThreshold();
+                                      setVoteScore(parsed);
+                                    }
+                                  }
+                                }}
+                                onBlur={() => setVoteScoreText(voteScore.toFixed(1))}
+                              />
+                              <small>/ 10</small>
+                            </div>
                           </div>
                           <input
                             type="range"
@@ -335,19 +451,15 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
                             max={10}
                             step={0.1}
                             value={voteScore}
-                            onChange={(e) => {
-                              const next = parseFloat(e.target.value);
-                              if (voteScore < 9 && next >= 9) soundEngine.playDoruThreshold();
-                              setVoteScore(next);
-                            }}
+                            onChange={(e) => updateVoteScore(parseFloat(e.target.value))}
                           />
-                          <input
-                            type="text"
-                            className="doru-input"
+                          <textarea
+                            rows={2}
+                            className="doru-input duel-comment-area"
                             value={voteComment}
                             onChange={(e) => setVoteComment(e.target.value)}
-                            placeholder="Tu veredicto (opcional)"
-                            maxLength={200}
+                            placeholder="Tu veredicto secreto (se guardará en el recuerdo final)"
+                            maxLength={240}
                           />
                           <div className="duel-form-actions">
                             <button
@@ -363,7 +475,10 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
                               disabled={submitting}
                               onClick={() => handleVote(d.id)}
                             >
-                              <Sparkles size={13} /> Revelar resultado
+                              <Sparkles size={13} />{' '}
+                              {d.votes_count + 1 >= d.expected_voters
+                                ? 'Revelar resultado'
+                                : 'Sellar mi voto'}
                             </button>
                           </div>
                         </div>
@@ -407,16 +522,32 @@ export const OrbitDuelSheet: React.FC<OrbitDuelSheetProps> = ({
                       </ScratchRevealCanvas>
 
                       {scratchedMap[d.id] && (
-                        <button
-                          type="button"
-                          className="btn-gold btn-full mt-8 wish-card"
-                          onClick={() => {
-                            soundEngine.playTap();
-                            onSaveDuelAsMemory(d);
-                          }}
-                        >
-                          <Sparkles size={14} strokeWidth={2} /> Completar y guardar en el Álbum
-                        </button>
+                        <div className="duel-save-block">
+                          <input
+                            type="text"
+                            className="doru-input"
+                            placeholder="¿Hubo pasajeros externos? (Ej: Mamá, Carlos... opcional)"
+                            value={extraPassengersMap[d.id] || ''}
+                            onChange={(e) =>
+                              setExtraPassengersMap((prev) => ({
+                                ...prev,
+                                [d.id]: e.target.value,
+                              }))
+                            }
+                            maxLength={120}
+                          />
+                          <button
+                            type="button"
+                            className="btn-gold full-width duel-reveal-cta"
+                            onClick={() => {
+                              soundEngine.playTap();
+                              onSaveDuelAsMemory(d, (extraPassengersMap[d.id] || '').trim());
+                            }}
+                          >
+                            <Sparkles size={15} strokeWidth={2.1} />
+                            <span>Completar y guardar en el Álbum</span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   )}

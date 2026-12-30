@@ -34,6 +34,7 @@ import { soundEngine } from '../utils/soundEngine';
 import { AppIcon } from './AppIcon';
 import { DoruletLogo } from './DoruletLogo';
 import { PlaceSearchPicker } from './PlaceSearchPicker';
+import { UserAvatar } from './UserAvatar';
 
 interface ExperienceModalProps {
   isOpen: boolean;
@@ -52,6 +53,8 @@ interface ExperienceModalProps {
     rango_costo?: string;
     puntaje?: number;
     comentarios?: string;
+    compania?: string;
+    quien_fue?: string;
   } | null;
   personalSpaceId?: string;
   activeSpaceId?: string;
@@ -78,7 +81,7 @@ const REASONS = [
   'Otra razón...',
 ];
 
-const COMPANIONS = ['En Pareja', 'Con Amigos', 'En Familia', 'Solo', 'Trabajo'];
+const COMPANIONS = ['En Pareja', 'Con Amigos', 'En Familia', 'Solo', 'Trabajo', 'Pasajeros'];
 const COSTS = ['$', '$$', '$$$', '$$$$'];
 const WOULD_RETURN = ['¡Sin duda!', 'Tal vez', 'No volvería'];
 
@@ -103,10 +106,11 @@ export function clearMemoryDraft(): void {
 }
 
 function getCompanionPlaceholder(compania: string): string {
-  if (compania === 'En Pareja') return 'Ej: Lucía';
-  if (compania === 'Con Amigos') return 'Ej: Valeria, Pablo...';
-  if (compania === 'En Familia') return 'Ej: Mamá, Papá, Hermano...';
-  if (compania === 'Trabajo') return 'Ej: Team Diseño, Oficina...';
+  if (compania === 'En Pareja') return 'Pasajeros externos (ej: Lucía, amigos...)';
+  if (compania === 'Con Amigos') return 'Pasajeros externos (ej: Valeria, Pablo...)';
+  if (compania === 'En Familia') return 'Pasajeros externos (ej: Mamá, Papá, Hermano...)';
+  if (compania === 'Trabajo') return 'Pasajeros externos (ej: Team Diseño, Oficina...)';
+  if (compania === 'Pasajeros') return 'Ej: Personas fuera de la Órbita, invitados...';
   return 'Nombre de quien te acompañó';
 }
 
@@ -142,6 +146,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
   const [categoryId, setCategoryId] = useState<number>(categories[0]?.id ?? 0);
   const [nombre, setNombre] = useState('');
   const [puntaje, setPuntaje] = useState(9.0);
+  const [puntajeText, setPuntajeText] = useState('9.0');
   const [fecha, setFecha] = useState(today);
   const [direccion, setDireccion] = useState('');
   const [lat, setLat] = useState<number | null>(null);
@@ -189,6 +194,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
       setCategoryId(editing.category_id);
       setNombre(editing.nombre);
       setPuntaje(editing.puntaje);
+      setPuntajeText(editing.puntaje.toFixed(1));
       prevScoreRef.current = editing.puntaje;
       setFecha(editing.fecha || today);
       setDireccion(editing.direccion || '');
@@ -228,8 +234,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         setCategoryId(validCat);
         setNombre(String(restored.nombre || ''));
         const p = Number(restored.puntaje ?? 9.0);
-        setPuntaje(Number.isFinite(p) ? p : 9.0);
-        prevScoreRef.current = Number.isFinite(p) ? p : 9.0;
+        const safeP = Number.isFinite(p) ? p : 9.0;
+        setPuntaje(safeP);
+        setPuntajeText(safeP.toFixed(1));
+        prevScoreRef.current = safeP;
         setFecha(String(restored.fecha || initialDate || today));
         setDireccion(String(restored.direccion || ''));
         setLat(typeof restored.lat === 'number' ? restored.lat : null);
@@ -263,6 +271,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         setNombre(initialDraft?.nombre || '');
         const initScore = initialDraft?.puntaje ?? 9.0;
         setPuntaje(initScore);
+        setPuntajeText(initScore.toFixed(1));
         prevScoreRef.current = initScore;
         setFecha(initialDate || today);
         setDireccion(initialDraft?.direccion || '');
@@ -270,9 +279,10 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
         setLon(initialDraft?.lon ?? null);
         setRazonChoice('Cita Romántica');
         setRazonCustom('');
-        // In private Mi Álbum default to 'Solo' (no redundant name prompt!); in Pareja Orbit default to 'En Pareja'
-        setCompania(
-          activeOrbit
+        // Pre-fill companion & participants (from Sincronía or Orbit defaults)
+        const defaultCompania =
+          initialDraft?.compania ||
+          (activeOrbit
             ? activeOrbit.orbit_type === 'amigos'
               ? 'Con Amigos'
               : activeOrbit.orbit_type === 'familia'
@@ -280,16 +290,14 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
               : activeOrbit.orbit_type === 'trabajo'
               ? 'Trabajo'
               : 'En Pareja'
-            : 'Solo'
-        );
-        setQuienFue('');
-        if (initialDraft?.rango_costo) setRangoCosto(initialDraft.rango_costo);
-        if (initialDraft?.comentarios) setComentarios(initialDraft.comentarios);
-        setRangoCosto('$$');
+            : 'Solo');
+        setCompania(defaultCompania);
+        setQuienFue(initialDraft?.quien_fue || '');
+        setRangoCosto(initialDraft?.rango_costo || '$$');
         setMontoText('');
         setMoneda(defaultCurrency);
         setVolveria('¡Sin duda!');
-        setComentarios('');
+        setComentarios(initialDraft?.comentarios || '');
         setEtiquetas('');
         setFotos([]);
         const defaultDest = activeSpaceId || personalSpaceId;
@@ -403,13 +411,17 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
 
   const feedback = getDoruletRatingMicrocopy(puntaje);
 
-  const handleScoreChange = (nextScore: number) => {
+  const handleScoreChange = (nextScore: number, syncText = true) => {
+    const clamped = Math.min(10, Math.max(1, Math.round(nextScore * 10) / 10));
     const prev = prevScoreRef.current;
-    prevScoreRef.current = nextScore;
-    setPuntaje(nextScore);
+    prevScoreRef.current = clamped;
+    setPuntaje(clamped);
+    if (syncText) {
+      setPuntajeText(clamped.toFixed(1));
+    }
 
     // Fire 1 Medium haptic + crystal chime + star pop + golden sheen ONLY when crossing < 9.0 -> >= 9.0
-    if (prev < 9.0 && nextScore >= 9.0) {
+    if (prev < 9.0 && clamped >= 9.0) {
       setDoruCrossKey((k) => k + 1);
       soundEngine.playDoruThreshold();
       try {
@@ -837,7 +849,27 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
               </div>
               <div className="score-big tabular">
                 <Star size={18} strokeWidth={1.75} fill="currentColor" />
-                <span>{puntaje.toFixed(1)}</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label="Escribir puntaje del 1 al 10"
+                  className="score-inline-input tabular"
+                  value={puntajeText}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (/^[0-9.,]{0,4}$/.test(val)) {
+                      setPuntajeText(val);
+                      const cleaned = val.trim().replace(',', '.');
+                      if (cleaned) {
+                        const parsed = Number(cleaned);
+                        if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 10) {
+                          handleScoreChange(parsed, false);
+                        }
+                      }
+                    }
+                  }}
+                  onBlur={() => setPuntajeText(puntaje.toFixed(1))}
+                />
                 <small>/ 10</small>
               </div>
             </div>
@@ -947,52 +979,60 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             {compania !== 'Solo' && (
               <div className="solo-name-box mt-8">
                 <label className="label-with-icon">
-                  <User size={14} strokeWidth={1.75} /> ¿Con quién estuviste? (opcional)
+                  <User size={14} strokeWidth={1.75} />{' '}
+                  {activeOrbit
+                    ? 'Participantes de la Órbita y Pasajeros externos'
+                    : 'Pasajeros / acompañantes (opcional)'}
                 </label>
-                {activeOrbit && activeOrbit.members.length > 1 && (
+                {activeOrbit && activeOrbit.members.length > 0 && (
                   <div className="companion-quick-chips">
-                    {activeOrbit.members
-                      .filter(
-                        (m) =>
-                          m.display_name.trim().toLowerCase() !==
-                          currentUserName.trim().toLowerCase()
-                      )
-                      .map((m) => {
-                        const firstName = m.display_name.split(' ')[0];
-                        const included = quienFue
-                          .toLowerCase()
-                          .includes(firstName.toLowerCase());
-                        return (
-                          <button
-                            key={m.user_id}
-                            type="button"
-                            className={`dest-chip ${included ? 'active' : ''}`}
-                            onClick={() => {
-                              soundEngine.playChipTick();
-                              setQuienFue((prev) => {
-                                const parts = prev
-                                  .split(',')
-                                  .map((p) => p.trim())
-                                  .filter(Boolean);
-                                if (
-                                  parts.some(
-                                    (p) => p.toLowerCase() === firstName.toLowerCase()
+                    {activeOrbit.members.map((m) => {
+                      const firstName = m.display_name.split(' ')[0];
+                      const parts = quienFue
+                        .split(',')
+                        .map((p) => p.trim())
+                        .filter(Boolean);
+                      const included = parts.some(
+                        (p) => p.toLowerCase() === firstName.toLowerCase()
+                      );
+                      return (
+                        <button
+                          key={m.user_id}
+                          type="button"
+                          className={`dest-chip dest-chip-member ${included ? 'active' : ''}`}
+                          onClick={() => {
+                            soundEngine.playChipTick();
+                            setQuienFue((prev) => {
+                              const curParts = prev
+                                .split(',')
+                                .map((p) => p.trim())
+                                .filter(Boolean);
+                              if (
+                                curParts.some(
+                                  (p) => p.toLowerCase() === firstName.toLowerCase()
+                                )
+                              ) {
+                                return curParts
+                                  .filter(
+                                    (p) => p.toLowerCase() !== firstName.toLowerCase()
                                   )
-                                ) {
-                                  return parts
-                                    .filter(
-                                      (p) => p.toLowerCase() !== firstName.toLowerCase()
-                                    )
-                                    .join(', ');
-                                }
-                                return [...parts, firstName].join(', ');
-                              });
-                            }}
-                          >
-                            <span>{firstName}</span>
-                          </button>
-                        );
-                      })}
+                                  .join(', ');
+                              }
+                              return [...curParts, firstName].join(', ');
+                            });
+                          }}
+                        >
+                          <UserAvatar
+                            name={m.display_name}
+                            avatar={m.avatar}
+                            color={m.avatar_color}
+                            size={18}
+                          />
+                          <span>{firstName}</span>
+                          {included && <Check size={12} strokeWidth={2.5} />}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
                 <input
@@ -1000,6 +1040,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                   placeholder={getCompanionPlaceholder(compania)}
                   value={quienFue}
                   onChange={(e) => setQuienFue(e.target.value)}
+                  maxLength={240}
                 />
               </div>
             )}
@@ -1186,7 +1227,7 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
             </button>
             <button
               type="submit"
-              className={`btn-gold ${!editing && puntaje >= 9.0 ? 'btn-doru-morph' : ''}`}
+              className={`btn-gold modal-submit-btn ${!editing && puntaje >= 9.0 ? 'btn-doru-morph' : ''}`}
               disabled={saving}
             >
               {saving ? (
@@ -1195,8 +1236,8 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({
                 'Guardar cambios'
               ) : puntaje >= 9.0 ? (
                 <>
-                  <span>Guardar como Doru</span>
-                  <Star size={15} strokeWidth={2} fill="currentColor" />
+                  <span>Crear DORU</span>
+                  <Star size={14} strokeWidth={2.1} fill="currentColor" />
                 </>
               ) : (
                 'Guardar recuerdo'

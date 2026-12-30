@@ -76,18 +76,23 @@ self.addEventListener('push', (event) => {
           (c) => c.visibilityState === 'visible' && c.url.startsWith(self.location.origin)
         );
 
-        // If Dorulet is open right now, deliver interactive in-app banner + custom Web Audio sound
+        // Notify any open Dorulet tab to refresh data & play in-app chime/banner
         if (visibleClients.length > 0 && payload.tag !== 'dorulet-test') {
           visibleClients.forEach((client) => {
-            client.postMessage({
-              type: 'DORULET_PUSH_IN_APP',
-              payload,
-            });
+            try {
+              client.postMessage({
+                type: 'DORULET_PUSH_IN_APP',
+                payload,
+              });
+            } catch {
+              // ignore postMessage error
+            }
           });
-          return undefined;
         }
 
-        // Otherwise (app closed/background or explicit test push), show native OS rich notification
+        // CRITICAL for iOS Safari 16.4+ & Android PWA reliability:
+        // ALWAYS call showNotification() on every push event so Apple WebKit never revokes
+        // the PushSubscription under userVisibleOnly:true and locked-screen alerts never get dropped.
         return self.registration.showNotification(payload.title, options);
       })
   );

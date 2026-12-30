@@ -431,6 +431,7 @@ export interface OrbitDuel {
   my_voted: boolean;
   votes_count: number;
   expected_voters: number;
+  can_reveal_early?: boolean;
   avg_score: number | null;
   sync_pct: number | null;
   votes: OrbitDuelVote[];
